@@ -1,0 +1,11 @@
+[lint]
+select = ["ALL"]
+fixable = ["ALL"]
+ignore = [ "DPLYR" ]
+default-exclude = true
+exclude = ["R/000-wrappers.R"]
+
+fix-roxygen = true
+
+[lint.assignment]
+operator = "<-"

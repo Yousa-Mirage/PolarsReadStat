@@ -1,0 +1,23 @@
+# R project
+.Rproj.user
+.Rhistory
+.RData
+.httr-oauth
+.quarto
+
+# System files
+.DS_Store
+
+# Agents
+Claude.md
+AGENTS.md
+
+# IDEs
+.vscode
+.zed
+
+# Reference
+*.xml
+
+# Test Files
+tests/testthat/fixtures
