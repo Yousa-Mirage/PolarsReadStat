@@ -6,9 +6,8 @@ Authors@R:
              family = "Cheng",
              role = c("aut", "cre", "cph"),
              email = "Yousa-Mirage@foxmail.com"))
-Description: Reads SAS ('.sas7bdat', '.xpt'), Stata ('.dta') and SPSS
-    ('.sav', '.zsav') files into 'polars' DataFrames using a multi-threaded
-    Rust parser, handing data over through the Arrow C stream interface.
+Description: Reads 'SAS', 'Stata' and 'SPSS' files into 'Polars' DataFrames
+    using a multi-threaded Rust parser.
 License: MIT + file LICENSE
 Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
