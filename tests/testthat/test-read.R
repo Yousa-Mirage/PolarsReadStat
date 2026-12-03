@@ -106,3 +106,11 @@ test_that("Stata period formats (%tw/%tm/%tq/%th/%ty) map to the period's first 
   expect_equal(row$monthly_date, as.Date("2010-01-01"))
   expect_equal(row$yearly_date, as.Date("2010-01-01"))
 })
+
+test_that("SAS rows marked deleted are dropped (haven keeps them)", {
+  # Header: 2097 physical rows, 9 marked deleted in the page bitmaps
+  # (rows 69-72, 97, 1218-1221 in haven's output). SAS itself reports 2088.
+  path <- fixture("sas", "data_pandas", "load_log.sas7bdat")
+  skip_if_no_fixture(path)
+  expect_identical(read_readstat(path)$height, 2088L)
+})
