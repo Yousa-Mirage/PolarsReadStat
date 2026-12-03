@@ -27,7 +27,7 @@ build:
 
 test:
     TESTTHAT_CPUS=4 Rscript -e "devtools::test(reporter = 'summary')"
-    cargo test --quiet --manifest-path src/rust/Cargo.toml
+    cargo test --quiet --manifest-path src/rust/Cargo.toml --workspace
 
 pkg-build:
     Rscript -e "devtools::build(path = '.')"

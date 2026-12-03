@@ -11,7 +11,6 @@ use crate::value::Value;
 use polars::prelude::*;
 use std::cmp::min;
 use std::io::{BufReader, Seek, SeekFrom};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 
@@ -354,12 +353,6 @@ fn to_time(value: Option<f64>) -> Option<i64> {
     value.map(|sas_seconds| (sas_seconds * 1_000_000_000.0) as i64)
 }
 
-/// Returns microseconds since midnight — matches DuckDB TIME (`duckdb_time.micros`).
-#[cfg(feature = "row_reader")]
-pub(crate) fn to_time_value(sas_seconds: f64) -> i64 {
-    (sas_seconds * 1_000_000.0) as i64
-}
-
 /// Check if format string indicates a date column
 fn is_date_format(format: &str) -> bool {
     if format.is_empty() {
@@ -388,41 +381,6 @@ fn is_time_format(format: &str) -> bool {
 }
 
 // --- Anonymous Scan Implementation ---
-
-pub struct SasScan {
-    path: PathBuf,
-    num_threads: Option<usize>,
-    missing_string_as_null: bool,
-    chunk_size: Option<usize>,
-    preserve_order: bool,
-    row_index_name: Option<String>,
-    compress_opts: crate::CompressOptionsLite,
-    informative_nulls: Option<crate::InformativeNullOpts>,
-}
-
-impl SasScan {
-    pub fn new(
-        path: PathBuf,
-        threads: Option<usize>,
-        missing_string_as_null: bool,
-        chunk_size: Option<usize>,
-        preserve_order: bool,
-        row_index_name: Option<String>,
-        compress_opts: crate::CompressOptionsLite,
-        informative_nulls: Option<crate::InformativeNullOpts>,
-    ) -> Self {
-        Self {
-            path,
-            num_threads: threads,
-            missing_string_as_null,
-            chunk_size,
-            preserve_order,
-            row_index_name,
-            compress_opts,
-            informative_nulls,
-        }
-    }
-}
 
 pub(crate) type SasBatchIter = Box<dyn Iterator<Item = PolarsResult<DataFrame>> + Send>;
 
@@ -887,8 +845,9 @@ impl Iterator for SerialSasBatchIter {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn sas_batch_iter(
-    path: PathBuf,
+    path: std::path::PathBuf,
     threads: Option<usize>,
     missing_string_as_null: bool,
     chunk_size: Option<usize>,
@@ -1357,88 +1316,6 @@ fn sas_batch_iter_unchecked(
     }
 }
 
-impl AnonymousScan for SasScan {
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn scan(&self, opts: AnonymousScanArgs) -> PolarsResult<DataFrame> {
-        let reader = Sas7bdatReader::open(&self.path)
-            .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
-
-        // Resolve Column Names -> Indices
-        let col_indices = if let Some(cols) = opts.with_columns {
-            let col_name_to_idx: std::collections::HashMap<&str, usize> = reader
-                .metadata()
-                .columns
-                .iter()
-                .enumerate()
-                .map(|(i, c)| (c.name.as_str(), i))
-                .collect();
-            let mut indices = Vec::with_capacity(cols.len());
-            for name in cols.iter() {
-                let idx = col_name_to_idx
-                    .get(name.as_str())
-                    .copied()
-                    .ok_or_else(|| {
-                        let err_msg = name.as_str().to_string();
-                        PolarsError::ColumnNotFound(err_msg.into())
-                    })?;
-                indices.push(idx);
-            }
-            Some(indices)
-        } else {
-            None
-        };
-
-        let iter = sas_batch_iter_with_reader(
-            &reader,
-            reader.source(),
-            self.num_threads,
-            self.missing_string_as_null,
-            self.chunk_size,
-            col_indices,
-            0,
-            opts.n_rows,
-            self.preserve_order,
-            self.row_index_name.clone(),
-            self.informative_nulls.clone(),
-        )?;
-
-        let prefetch = crate::scan_prefetch::spawn_prefetcher(iter.map(|batch| batch));
-        let mut out: Option<DataFrame> = None;
-        while let Some(df) = prefetch.next()? {
-            if let Some(acc) = out.as_mut() {
-                acc.vstack_mut(&df)
-                    .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
-            } else {
-                out = Some(df);
-            }
-        }
-        let df = out.unwrap_or_else(DataFrame::empty);
-
-        if self.compress_opts.enabled {
-            let compressed = crate::compress_df_if_enabled(&df, &self.compress_opts)
-                .map_err(|e| PolarsError::ComputeError(e.into()))?;
-            Ok(compressed)
-        } else {
-            Ok(df)
-        }
-    }
-
-    // FIX: method signature updated to include Option<usize>
-    fn schema(&self, _n_rows: Option<usize>) -> PolarsResult<SchemaRef> {
-        let reader = Sas7bdatReader::open(&self.path)
-            .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
-        let schema = schema_from_sas_metadata(
-            reader.metadata(),
-            self.informative_nulls.as_ref(),
-            self.row_index_name.as_deref(),
-        )?;
-        Ok(Arc::new(schema))
-    }
-}
-
 /// Build the output `Schema` for a SAS7BDAT file directly from its metadata —
 /// no data is read, so this is correct even for a zero-row file. Shared by
 /// [`SasScan::schema`] (lazy, path-based) and callers that only have an
@@ -1536,25 +1413,6 @@ pub fn schema_from_sas_metadata(
     }
 
     Ok(schema)
-}
-
-pub fn scan_sas7bdat(
-    path: impl Into<std::path::PathBuf>,
-    opts: crate::ScanOptions,
-) -> PolarsResult<LazyFrame> {
-    let path = path.into();
-    let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);
-    let scan_ptr = Arc::new(SasScan::new(
-        path,
-        opts.threads,
-        missing_string_as_null,
-        opts.chunk_size,
-        opts.preserve_order.unwrap_or(false),
-        opts.row_index_name,
-        opts.compress_opts,
-        opts.informative_nulls,
-    ));
-    LazyFrame::anonymous_scan(scan_ptr, Default::default())
 }
 
 #[cfg(test)]

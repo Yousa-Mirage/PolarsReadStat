@@ -7,24 +7,6 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Arc;
 
-pub fn scan_sav(path: impl Into<PathBuf>, opts: crate::ScanOptions) -> PolarsResult<LazyFrame> {
-    let path = path.into();
-    let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);
-    let preserve_order = opts.preserve_order.unwrap_or(false);
-    let scan_ptr = Arc::new(SpssScan::new(
-        path,
-        opts.threads,
-        missing_string_as_null,
-        opts.value_labels_as_strings,
-        opts.chunk_size,
-        preserve_order,
-        opts.informative_nulls,
-        opts.row_index_name,
-        opts.compress_opts,
-    ));
-    LazyFrame::anonymous_scan(scan_ptr, Default::default())
-}
-
 #[cfg(test)]
 mod tests {
     use super::spss_batch_iter;
@@ -431,100 +413,6 @@ pub(crate) fn spss_batch_iter_with_reader(
         rx,
         handle: Some(handle),
     }))
-}
-
-pub struct SpssScan {
-    path: PathBuf,
-    threads: Option<usize>,
-    missing_string_as_null: bool,
-    value_labels_as_strings: Option<bool>,
-    chunk_size: Option<usize>,
-    preserve_order: bool,
-    informative_nulls: Option<crate::InformativeNullOpts>,
-    row_index_name: Option<String>,
-    compress_opts: crate::CompressOptionsLite,
-}
-
-impl SpssScan {
-    pub fn new(
-        path: PathBuf,
-        threads: Option<usize>,
-        missing_string_as_null: bool,
-        value_labels_as_strings: Option<bool>,
-        chunk_size: Option<usize>,
-        preserve_order: bool,
-        informative_nulls: Option<crate::InformativeNullOpts>,
-        row_index_name: Option<String>,
-        compress_opts: crate::CompressOptionsLite,
-    ) -> Self {
-        Self {
-            path,
-            threads,
-            missing_string_as_null,
-            value_labels_as_strings,
-            chunk_size,
-            preserve_order,
-            informative_nulls,
-            row_index_name,
-            compress_opts,
-        }
-    }
-}
-
-impl AnonymousScan for SpssScan {
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn scan(&self, opts: AnonymousScanArgs) -> PolarsResult<DataFrame> {
-        let cols = opts
-            .with_columns
-            .map(|c| c.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        let iter = spss_batch_iter(
-            self.path.clone(),
-            self.threads,
-            self.missing_string_as_null,
-            self.value_labels_as_strings.unwrap_or(true),
-            self.chunk_size,
-            self.preserve_order,
-            self.row_index_name.clone(),
-            cols,
-            0,
-            opts.n_rows,
-            self.informative_nulls.clone(),
-        )?;
-
-        let prefetch = crate::scan_prefetch::spawn_prefetcher(iter.map(|batch| batch));
-        let mut out: Option<DataFrame> = None;
-        while let Some(df) = prefetch.next()? {
-            if let Some(acc) = out.as_mut() {
-                acc.vstack_mut(&df)
-                    .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
-            } else {
-                out = Some(df);
-            }
-        }
-        let df = out.unwrap_or_else(DataFrame::empty);
-        if self.compress_opts.enabled {
-            let compressed = crate::compress_df_if_enabled(&df, &self.compress_opts)
-                .map_err(|e| PolarsError::ComputeError(e.into()))?;
-            Ok(compressed)
-        } else {
-            Ok(df)
-        }
-    }
-
-    fn schema(&self, _n_rows: Option<usize>) -> PolarsResult<SchemaRef> {
-        let reader = SpssReader::open(&self.path)
-            .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
-        let schema = schema_from_spss_metadata(
-            reader.metadata(),
-            self.value_labels_as_strings.unwrap_or(true),
-            self.informative_nulls.as_ref(),
-            self.row_index_name.as_deref(),
-        )?;
-        Ok(Arc::new(schema))
-    }
 }
 
 /// Build the output `Schema` for an SPSS .sav/.zsav file directly from its

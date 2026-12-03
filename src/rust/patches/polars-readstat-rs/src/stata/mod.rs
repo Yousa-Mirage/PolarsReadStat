@@ -9,20 +9,12 @@ pub(crate) mod value;
 
 pub mod polars_output;
 
-pub mod arrow_output;
 pub mod reader;
-pub mod writer;
 
 pub use compress::{compress_df, CompressOptions};
 pub use error::{Error, Result};
-pub use polars_output::scan_dta;
 pub use reader::StataReader;
 pub use types::{Endian, Header, Metadata, NumericType, VarType};
-pub use writer::{
-    pandas_make_stata_column_names, pandas_prepare_df_for_stata, pandas_rename_df,
-    StataWriteColumn, StataWriteSchema, StataWriter, ValueLabelMap, ValueLabels, VariableFormats,
-    VariableLabels,
-};
 
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;

@@ -21,6 +21,9 @@ unwrap_used = "deny"
 [lints.rust]
 warnings = "deny"
 
+[workspace]
+members = ["patches/polars-readstat-rs"]
+
 [profile.release]
 opt-level = 3
 strip = true

@@ -7,7 +7,6 @@
 ^LICENSE\.md$
 ^bench$
 ^docs$
-^src/rust/vendor$
 ^\.jj$
 ^AGENTS\.md$
 ^_pkgdown\.yml$

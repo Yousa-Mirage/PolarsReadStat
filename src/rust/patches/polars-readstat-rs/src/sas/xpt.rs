@@ -2,7 +2,7 @@ use crate::sas::constants::{DATE_FORMATS, DATETIME_FORMATS, TIME_FORMATS};
 use crate::source::{LocalFileSource, ReadSeek, ReadSource};
 use polars::prelude::*;
 use std::io::{BufReader, Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 const LINE_LEN: usize = 80;
@@ -875,103 +875,9 @@ pub fn schema_from_xpt_metadata(
 // AnonymousScan implementation
 // ────────────────────────────────────────────────────────────────
 
-struct XptScan {
-    path: PathBuf,
-    threads: Option<usize>,
-    preserve_order: bool,
-    missing_string_as_null: bool,
-    chunk_size: Option<usize>,
-    row_index_name: Option<String>,
-    compress_opts: crate::CompressOptionsLite,
-    col_plan: Vec<(XptColumn, ColKind)>,
-}
-
-impl XptScan {
-    fn new(path: PathBuf, opts: &crate::ScanOptions) -> PolarsResult<Self> {
-        let meta = read_xpt_metadata(&path)?;
-        let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);
-        let col_plan = build_col_plan(&meta, None);
-        Ok(Self {
-            path,
-            threads: opts.threads,
-            preserve_order: opts.preserve_order.unwrap_or(true),
-            missing_string_as_null,
-            chunk_size: opts.chunk_size,
-            row_index_name: opts.row_index_name.clone(),
-            compress_opts: opts.compress_opts.clone(),
-            col_plan,
-        })
-    }
-}
-
-impl AnonymousScan for XptScan {
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn schema(&self, _n_rows: Option<usize>) -> PolarsResult<SchemaRef> {
-        let mut schema = build_schema(&self.col_plan);
-        if let Some(ref name) = self.row_index_name {
-            schema = crate::append_row_index_schema(schema, name)?;
-        }
-        Ok(Arc::new(schema))
-    }
-
-    fn scan(&self, opts: AnonymousScanArgs) -> PolarsResult<DataFrame> {
-        let columns = opts.with_columns.map(|cols| {
-            let name_set: std::collections::HashSet<&str> =
-                cols.iter().map(|s| s.as_str()).collect();
-            self.col_plan
-                .iter()
-                .filter(|(c, _)| name_set.contains(c.name.as_str()))
-                .map(|(c, _)| c.name.clone())
-                .collect::<Vec<_>>()
-        });
-
-        let iter = xpt_batch_iter(
-            Arc::new(LocalFileSource::new(&self.path)),
-            self.threads,
-            self.missing_string_as_null,
-            self.chunk_size,
-            self.preserve_order,
-            self.row_index_name.clone(),
-            columns,
-            0,
-            opts.n_rows,
-        )?;
-
-        let mut out: Option<DataFrame> = None;
-        for batch in iter {
-            let df = batch?;
-            if let Some(acc) = out.as_mut() {
-                acc.vstack_mut(&df)?;
-            } else {
-                out = Some(df);
-            }
-        }
-        let df = out.unwrap_or_else(DataFrame::empty);
-
-        if self.compress_opts.enabled {
-            crate::compress_df_if_enabled(&df, &self.compress_opts)
-                .map_err(|e| PolarsError::ComputeError(e.into()))
-        } else {
-            Ok(df)
-        }
-    }
-}
-
 // ────────────────────────────────────────────────────────────────
 // Public entry points
 // ────────────────────────────────────────────────────────────────
-
-pub fn scan_xpt(
-    path: impl Into<PathBuf>,
-    opts: crate::ScanOptions,
-) -> PolarsResult<LazyFrame> {
-    let path = path.into();
-    let scan = Arc::new(XptScan::new(path, &opts)?);
-    LazyFrame::anonymous_scan(scan, Default::default())
-}
 
 /// Batch iterator for XPT files (used by readstat_batch_iter).
 pub fn xpt_batch_iter(
@@ -1093,7 +999,12 @@ mod projection_tests {
 
     #[test]
     fn projected_columns_match_full_read() {
-        let path = Path::new("tests/sas/data/xpt/sample.xpt");
+        // Upstream's test data is not vendored; use the R package's fixture (gitignored).
+        let path = &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../tests/testthat/fixtures/sas/xpt/sample.xpt");
+        if !path.exists() {
+            return;
+        }
         let full = read(path, None);
         for name in full.get_column_names() {
             let one = read(path, Some(vec![name.to_string()]));

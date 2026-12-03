@@ -10,28 +10,6 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub fn scan_dta(
-    path: impl Into<std::path::PathBuf>,
-    opts: crate::ScanOptions,
-) -> PolarsResult<LazyFrame> {
-    let path = path.into();
-    let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);
-    let value_labels_as_strings = opts.value_labels_as_strings;
-    let preserve_order = opts.preserve_order.unwrap_or(false);
-    let scan_ptr = Arc::new(StataScan::new(
-        path,
-        opts.threads,
-        missing_string_as_null,
-        value_labels_as_strings,
-        opts.chunk_size,
-        preserve_order,
-        opts.row_index_name,
-        opts.compress_opts,
-        opts.informative_nulls,
-    ));
-    LazyFrame::anonymous_scan(scan_ptr, Default::default())
-}
-
 #[cfg(test)]
 mod tests {
     use super::stata_batch_iter;
@@ -84,44 +62,6 @@ mod tests {
         }
         assert!(batches >= 1);
         assert!(rows <= 25);
-    }
-}
-
-pub struct StataScan {
-    path: PathBuf,
-    threads: Option<usize>,
-    missing_string_as_null: bool,
-    value_labels_as_strings: Option<bool>,
-    chunk_size: Option<usize>,
-    preserve_order: bool,
-    row_index_name: Option<String>,
-    compress_opts: crate::CompressOptionsLite,
-    informative_nulls: Option<crate::InformativeNullOpts>,
-}
-
-impl StataScan {
-    pub fn new(
-        path: PathBuf,
-        threads: Option<usize>,
-        missing_string_as_null: bool,
-        value_labels_as_strings: Option<bool>,
-        chunk_size: Option<usize>,
-        preserve_order: bool,
-        row_index_name: Option<String>,
-        compress_opts: crate::CompressOptionsLite,
-        informative_nulls: Option<crate::InformativeNullOpts>,
-    ) -> Self {
-        Self {
-            path,
-            threads,
-            missing_string_as_null,
-            value_labels_as_strings,
-            chunk_size,
-            preserve_order,
-            row_index_name,
-            compress_opts,
-            informative_nulls,
-        }
     }
 }
 
@@ -447,62 +387,6 @@ pub(crate) fn stata_batch_iter_with_reader(
     }))
 }
 
-impl AnonymousScan for StataScan {
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn scan(&self, opts: AnonymousScanArgs) -> PolarsResult<DataFrame> {
-        let cols = opts
-            .with_columns
-            .map(|c| c.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        let iter = stata_batch_iter(
-            self.path.clone(),
-            self.threads,
-            self.missing_string_as_null,
-            self.value_labels_as_strings.unwrap_or(true),
-            self.chunk_size,
-            self.preserve_order,
-            self.row_index_name.clone(),
-            cols,
-            0,
-            opts.n_rows,
-            self.informative_nulls.clone(),
-        )?;
-
-        let prefetch = crate::scan_prefetch::spawn_prefetcher(iter.map(|batch| batch));
-        let mut out: Option<DataFrame> = None;
-        while let Some(df) = prefetch.next()? {
-            if let Some(acc) = out.as_mut() {
-                acc.vstack_mut(&df)
-                    .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
-            } else {
-                out = Some(df);
-            }
-        }
-        let df = out.unwrap_or_else(DataFrame::empty);
-        if self.compress_opts.enabled {
-            let compressed = crate::compress_df_if_enabled(&df, &self.compress_opts)
-                .map_err(|e| PolarsError::ComputeError(e.into()))?;
-            Ok(compressed)
-        } else {
-            Ok(df)
-        }
-    }
-
-    fn schema(&self, _n_rows: Option<usize>) -> PolarsResult<SchemaRef> {
-        let reader = StataReader::open(&self.path)
-            .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
-        let schema = schema_from_stata_metadata(
-            reader.metadata(),
-            self.value_labels_as_strings.unwrap_or(true),
-            self.informative_nulls.as_ref(),
-            self.row_index_name.as_deref(),
-        )?;
-        Ok(Arc::new(schema))
-    }
-}
-
 /// Build the output `Schema` for a Stata .dta file directly from its
 /// metadata — no data is read, so this is correct even for a zero-row file.
 /// Shared by [`StataScan::schema`] (lazy, path-based) and callers that only
@@ -727,13 +611,25 @@ pub(crate) fn apply_stata_time_formats(
     df: &mut DataFrame,
     formats: &[(String, StataTimeFormatKind)],
 ) -> PolarsResult<()> {
-    if formats.is_empty() {
-        return Ok(());
+    const OFFSET_DAYS: i64 = 3653;
+    const DAY_MS: i64 = 86_400_000;
+    const OFFSET_MS: i64 = OFFSET_DAYS * DAY_MS;
+
+    // Cast the column to Int64 (truncating, null on failure) and map each value.
+    fn map_i64(
+        df: &DataFrame,
+        name: &str,
+        f: impl Fn(i64) -> Option<i64>,
+    ) -> PolarsResult<Int64Chunked> {
+        let values = df.column(name)?.cast(&DataType::Int64)?;
+        Ok(values
+            .i64()?
+            .iter()
+            .map(|v| v.and_then(&f))
+            .collect::<Int64Chunked>()
+            .with_name(name.into()))
     }
-    let offset_days: i64 = 3653;
-    let offset_ms: i64 = offset_days * 86_400_000;
-    let day_ms: i64 = 86_400_000;
-    let mut exprs = Vec::with_capacity(formats.len());
+
     for (name, kind) in formats {
         let dtype_ok = df
             .column(name)
@@ -742,50 +638,44 @@ pub(crate) fn apply_stata_time_formats(
         if !dtype_ok {
             continue;
         }
-        let expr = match kind {
-            StataTimeFormatKind::Date(StataDateUnit::Day) => (col(name).cast(DataType::Int64)
-                - lit(offset_days))
-            .cast(DataType::Date)
-            .alias(name),
+        let out: Series = match kind {
+            StataTimeFormatKind::Date(StataDateUnit::Day) => {
+                map_i64(df, name, |v| {
+                    v.checked_sub(OFFSET_DAYS)
+                        .filter(|d| i32::try_from(*d).is_ok())
+                })?
+                .into_series()
+                .cast(&DataType::Int32)?
+                .cast(&DataType::Date)?
+            }
             StataTimeFormatKind::Date(unit) => {
-                // Calendar arithmetic (variable-length months/years) is done
-                // eagerly; replace the column in place and skip the lazy pass.
+                // Calendar arithmetic (variable-length months/years).
                 let unit = *unit;
                 let values = df.column(name)?.cast(&DataType::Float64)?;
-                let days: Int32Chunked = values
+                values
                     .f64()?
                     .iter()
                     .map(|v| v.and_then(|v| stata_period_to_days(v, unit)))
-                    .collect();
-                let dates = days
+                    .collect::<Int32Chunked>()
                     .with_name(name.as_str().into())
                     .into_series()
-                    .cast(&DataType::Date)?;
-                df.with_column(dates.into_column())?;
-                continue;
+                    .cast(&DataType::Date)?
             }
-            StataTimeFormatKind::DateTime => (col(name).cast(DataType::Int64) - lit(offset_ms))
-                .cast(DataType::Datetime(TimeUnit::Milliseconds, None))
-                .alias(name),
+            StataTimeFormatKind::DateTime => map_i64(df, name, |v| v.checked_sub(OFFSET_MS))?
+                .into_series()
+                .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))?,
             StataTimeFormatKind::Time { null_on_datetime } => {
                 if *null_on_datetime {
-                    lit(NULL).cast(DataType::Time).alias(name)
+                    Series::full_null(name.as_str().into(), df.height(), &DataType::Time)
                 } else {
-                    ((col(name).cast(DataType::Int64) % lit(day_ms) + lit(day_ms)) % lit(day_ms)
-                        * lit(1_000_000i64))
-                    .cast(DataType::Time)
-                    .alias(name)
+                    map_i64(df, name, |v| v.rem_euclid(DAY_MS).checked_mul(1_000_000))?
+                        .into_series()
+                        .cast(&DataType::Time)?
                 }
             }
         };
-        exprs.push(expr);
+        df.with_column(out.into_column())?;
     }
-    let df_owned = std::mem::take(df);
-    *df = df_owned
-        .lazy()
-        .with_columns(exprs)
-        .collect()
-        .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
     Ok(())
 }
 

@@ -206,6 +206,7 @@ impl Drop for ParallelBatches {
 mod tests {
     use super::*;
     use polars::prelude::*;
+    use std::time::Duration;
     use std::sync::atomic::AtomicUsize;
 
     fn job_df(i: usize) -> DataFrame {

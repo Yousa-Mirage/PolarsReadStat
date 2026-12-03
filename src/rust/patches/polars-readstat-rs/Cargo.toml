@@ -10,42 +10,34 @@
 # See Cargo.toml.orig for the original contents.
 
 [package]
-edition = "2021"
-rust-version = "1.95"
 name = "polars-readstat-rs"
 version = "0.27.1"
+edition = "2021"
+rust-version = "1.95"
+description = "Pure Rust readers for SAS, Stata, and SPSS with Polars and Arrow outputs"
+readme = "README.md"
+repository = "https://github.com/jrothbaum/polars_readstat"
+license = "MIT"
 build = false
 exclude = [
-    "tests/**/*.sas7bdat",
-    "tests/**/*.sas7bcat",
-    "tests/**/*.sas7bndx",
-    "tests/**/*.dta",
-    "tests/**/*.dta.gz",
-    "tests/**/*.sav",
-    "tests/**/*.zsav",
-    "tests/**/*.xpt",
-    "tests/**/*.xpt5",
-    "tests/**/*.xpt8",
-    "tests/**/*.por",
-    "tests/**/*.csv",
+  "tests/**/*.sas7bdat",
+  "tests/**/*.sas7bcat",
+  "tests/**/*.sas7bndx",
+  "tests/**/*.dta",
+  "tests/**/*.dta.gz",
+  "tests/**/*.sav",
+  "tests/**/*.zsav",
+  "tests/**/*.xpt",
+  "tests/**/*.xpt5",
+  "tests/**/*.xpt8",
+  "tests/**/*.por",
+  "tests/**/*.csv",
 ]
 autolib = false
 autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Pure Rust readers for SAS, Stata, and SPSS with Polars and Arrow outputs"
-readme = "README.md"
-license = "MIT"
-repository = "https://github.com/jrothbaum/polars_readstat"
-
-[features]
-cloud = [
-    "dep:object_store",
-    "dep:tokio",
-    "dep:url",
-]
-row_reader = []
 
 [lib]
 name = "polars_readstat_rs"
@@ -66,26 +58,17 @@ version = "1.0"
 [dependencies.num_cpus]
 version = "1"
 
-[dependencies.object_store]
-version = "0.14"
-features = [
-    "aws",
-    "gcp",
-    "azure",
-]
-optional = true
-
 [dependencies.polars]
 version = "0.55"
 features = [
-    "lazy",
-    "decompress",
-    "dtype-datetime",
-    "dtype-date",
-    "dtype-duration",
-    "dtype-u8",
-    "dtype-u16",
-    "dtype-struct",
+  "dtype-date",
+  "dtype-datetime",
+  "dtype-duration",
+  "dtype-i8",
+  "dtype-i16",
+  "dtype-struct",
+  "dtype-u8",
+  "dtype-u16",
 ]
 
 [dependencies.polars-arrow]
@@ -104,32 +87,9 @@ version = "1.0"
 [dependencies.thiserror]
 version = "1.0"
 
-[dependencies.tokio]
-version = "1"
-features = ["rt-multi-thread"]
-optional = true
-
-[dependencies.url]
-version = "2"
-optional = true
-
-[dev-dependencies.criterion]
-version = "0.5"
-
-[dev-dependencies.glob]
-version = "0.3"
-
-[dev-dependencies.polars]
-version = "0.55"
-features = [
-    "parquet",
-    "dtype-u8",
-    "dtype-u16",
-]
-
 [target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies.libc]
 version = "0.2"
 
-[profile.test]
-debug = 0
-incremental = false
+# Upstream code: don't fail our `cargo clippy -- -D warnings` on its style.
+[lints.clippy]
+all = { level = "allow", priority = -1 }

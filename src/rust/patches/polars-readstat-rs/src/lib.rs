@@ -4,32 +4,17 @@
 //! It supports all format variants (32/64-bit, big/little endian) and
 //! all compression types (None, RLE, RDC).
 
-pub mod arrow_write;
-#[cfg(feature = "cloud")]
-pub mod cloud_destination;
-#[cfg(feature = "cloud")]
-pub(crate) mod cloud_config;
-#[cfg(feature = "cloud")]
-pub mod cloud_source;
-pub mod destination;
 pub mod metadata_df;
 pub(crate) mod parallel;
 mod readstat_stream;
 pub mod sas;
-pub(crate) mod scan_prefetch;
 pub mod source;
 pub mod spss;
 pub mod stata;
 pub(crate) mod text_utils;
 
-#[cfg(feature = "cloud")]
-pub use cloud_destination::CloudWriteTarget;
-#[cfg(feature = "cloud")]
-pub use cloud_source::ObjectStoreSource;
-pub use destination::{DestinationWriter, WriteTarget};
 pub use source::{InMemorySource, LocalFileSource, ReadSeek, ReadSource};
 
-pub use sas::arrow_output as sas_arrow_output;
 pub(crate) use sas::buffer;
 pub use sas::catalog::{read_sas7bcat, read_sas7bcat_from_source, CatalogKey, CatalogMap};
 pub(crate) use sas::constants;
@@ -39,12 +24,9 @@ pub(crate) use sas::encoding;
 pub(crate) use sas::error;
 pub(crate) use sas::page;
 pub use sas::polars_output as sas_polars_output;
-pub(crate) use sas::polars_output;
 pub(crate) use sas::types;
 pub(crate) use sas::value;
-pub use spss::arrow_output as spss_arrow_output;
 pub use spss::polars_output as spss_polars_output;
-pub use stata::arrow_output as stata_arrow_output;
 pub use stata::polars_output as stata_polars_output;
 
 pub use sas::header;
@@ -54,13 +36,11 @@ pub use sas::reader;
 pub use sas::metadata_json_from_meta as sas_metadata_json_from_meta;
 pub use sas::{
     read_xpt_metadata, read_xpt_metadata_from_source, schema_from_xpt_metadata, XptMetadata,
-    XptStorageWidths, XptVariableFormats, XptVariableLabels, XptWriter,
 };
 pub use sas::{
     Compression, Endian, Format, Header as SasHeader, Metadata as SasMetadata, Platform,
 };
 pub use sas::{Error, Result, Sas7bdatReader};
-pub use sas::{SasValueLabelKey, SasValueLabelMap, SasValueLabels, SasVariableLabels, SasWriter};
 
 pub use readstat_stream::{
     readstat_batch_iter, readstat_batch_iter_from_source,
@@ -68,32 +48,20 @@ pub use readstat_stream::{
     ReadstatBatchIter, ReadstatBatchStream,
 };
 
-#[cfg(feature = "row_reader")]
-pub use sas::row_reader::{sas_row_readers, SasColumnInfo, SasColumnKind, SasRowReader};
-pub use sas::scan_sas7bdat;
 
 pub use spss::metadata_json_from_meta as spss_metadata_json_from_meta;
 pub use spss::{
-    merge_informative_null_columns, SpssMissingValue, SpssStringWidths, SpssValueLabelKey,
-    SpssValueLabelMap, SpssValueLabels, SpssVariableAlignments, SpssVariableDisplayWidths,
-    SpssVariableFormat, SpssVariableFormats, SpssVariableLabels, SpssVariableMeasures,
-    SpssVariableMissingValues, SpssWriteColumn, SpssWriteSchema, SpssWriter,
-};
-pub use spss::{
     metadata_json_por, metadata_json_por_from_source, metadata_por, metadata_por_from_source,
-    read_por, read_por_from_source, scan_por, schema_from_por_metadata, write_por,
-    write_por_to_destination, PorMetadata, PorVariable, PorWriteOptions,
+    read_por, read_por_from_source, schema_from_por_metadata, PorMetadata, PorVariable,
 };
 pub use spss::{
-    scan_sav, Alignment as SpssAlignment, Error as SpssError, Header as SpssHeader,
+    Alignment as SpssAlignment, Error as SpssError, Header as SpssHeader,
     Measure as SpssMeasure, Metadata as SpssMetadata, Result as SpssResult, SpssReader,
 };
 pub use stata::metadata_json_from_meta as stata_metadata_json_from_meta;
 pub use stata::{
-    compress_df, pandas_make_stata_column_names, pandas_prepare_df_for_stata, pandas_rename_df,
-    scan_dta, CompressOptions, Error as StataError, Header as StataHeader,
-    Metadata as StataMetadata, Result as StataResult, StataReader, StataWriteColumn,
-    StataWriteSchema, StataWriter, ValueLabelMap, ValueLabels, VariableFormats, VariableLabels,
+    compress_df, CompressOptions, Error as StataError, Header as StataHeader,
+    Metadata as StataMetadata, Result as StataResult, StataReader,
 };
 
 use polars::prelude::DataFrame;
@@ -389,39 +357,33 @@ pub fn apply_informative_null_mode(
         }
         InformativeNullMode::Struct => {
             // Combine each (main, indicator) pair into a Struct column, replacing the main
-            let mut exprs: Vec<Expr> = Vec::with_capacity(pairs.len());
-            let mut drop_cols: Vec<String> = Vec::with_capacity(pairs.len());
+            let mut df = df;
+            let height = df.height();
             for (main, ind) in pairs {
-                exprs
-                    .push(as_struct(vec![col(main), col(ind).alias("null_indicator")]).alias(main));
-                drop_cols.push(ind.clone());
+                let main_s = df.column(main)?.as_materialized_series().clone();
+                let ind_s = df
+                    .column(ind)?
+                    .as_materialized_series()
+                    .clone()
+                    .with_name("null_indicator".into());
+                let st = StructChunked::from_series(main.as_str().into(), height, [main_s, ind_s].iter())?;
+                df.with_column(st.into_series().into_column())?;
             }
-            df.lazy()
-                .with_columns(exprs)
-                .drop(Selector::ByName {
-                    names: drop_cols.into_iter().map(Into::into).collect(),
-                    strict: false,
-                })
-                .collect()
+            Ok(df.drop_many(pairs.iter().map(|(_, ind)| ind.as_str())))
         }
         InformativeNullMode::MergedString => {
             // coalesce(cast(main, String), indicator) → replaces main column
-            let mut exprs: Vec<Expr> = Vec::with_capacity(pairs.len());
-            let mut drop_cols: Vec<String> = Vec::with_capacity(pairs.len());
+            let mut df = df;
             for (main, ind) in pairs {
-                exprs.push(
-                    polars::prelude::coalesce(&[col(main).cast(DataType::String), col(ind)])
-                        .alias(main),
-                );
-                drop_cols.push(ind.clone());
+                let main_s = df.column(main)?.cast(&DataType::String)?;
+                let ind_s = df.column(ind)?.cast(&DataType::String)?;
+                let main_ca = main_s.str()?;
+                let merged = main_ca
+                    .zip_with(&main_ca.is_not_null(), ind_s.str()?)?
+                    .with_name(main.as_str().into());
+                df.with_column(merged.into_series().into_column())?;
             }
-            df.lazy()
-                .with_columns(exprs)
-                .drop(Selector::ByName {
-                    names: drop_cols.into_iter().map(Into::into).collect(),
-                    strict: false,
-                })
-                .collect()
+            Ok(df.drop_many(pairs.iter().map(|(_, ind)| ind.as_str())))
         }
     }
 }
@@ -494,73 +456,6 @@ pub(crate) fn append_row_index_schema(
     Ok(schema)
 }
 
-/// A requested subset of the columns an Arrow FFI schema function declares.
-///
-/// Indices refer to that schema: the file's columns in order, then the row-index
-/// column last when one was asked for.
-pub(crate) struct ColumnSubset {
-    /// Data columns to decode, by index into the file's columns; `None` = all.
-    pub decode_indices: Option<Vec<usize>>,
-    /// The same columns by name, for readers that select by name.
-    pub decode_names: Option<Vec<String>>,
-    /// Whether the row-index column is part of the output.
-    pub want_row_index: bool,
-    /// The schema to export: the requested columns, in request order.
-    pub schema: polars::prelude::Schema,
-}
-
-pub(crate) fn resolve_column_subset(
-    full: polars::prelude::Schema,
-    columns: Option<&[usize]>,
-    has_row_index: bool,
-) -> polars::prelude::PolarsResult<ColumnSubset> {
-    use polars::prelude::{PolarsError, Schema};
-
-    let Some(columns) = columns else {
-        return Ok(ColumnSubset {
-            decode_indices: None,
-            decode_names: None,
-            want_row_index: has_row_index,
-            schema: full,
-        });
-    };
-    let n_data = full.len() - usize::from(has_row_index);
-
-    let mut seen = std::collections::HashSet::new();
-    let mut schema = Schema::with_capacity(columns.len());
-    let mut indices = Vec::new();
-    let mut names = Vec::new();
-    for &i in columns {
-        let (name, dtype) = full.get_at_index(i).ok_or_else(|| {
-            PolarsError::ComputeError(format!("column index {i} out of range ({} columns)", full.len()).into())
-        })?;
-        if !seen.insert(i) {
-            return Err(PolarsError::ComputeError(format!("column index {i} requested twice").into()));
-        }
-        schema.with_column(name.clone(), dtype.clone());
-        if i < n_data {
-            indices.push(i);
-            names.push(name.to_string());
-        }
-    }
-    let want_row_index = has_row_index && seen.contains(&n_data);
-
-    // A batch with no columns has no row count, so when only the row index (or
-    // nothing) is wanted still decode one column to carry it; it is not exported.
-    if indices.is_empty() && n_data > 0 {
-        let (name, _) = full.get_at_index(0).expect("n_data > 0");
-        indices.push(0);
-        names.push(name.to_string());
-    }
-
-    Ok(ColumnSubset {
-        decode_indices: Some(indices),
-        decode_names: Some(names),
-        want_row_index,
-        schema,
-    })
-}
-
 pub fn compress_df_if_enabled(
     df: &DataFrame,
     opts: &CompressOptionsLite,
@@ -602,33 +497,55 @@ fn detect_format(path: &Path) -> Option<ReadStatFormat> {
     }
 }
 
-/// Format-agnostic scan that dispatches by file extension.
-pub fn readstat_scan(
-    path: impl AsRef<Path>,
-    opts: Option<ScanOptions>,
-    format: Option<ReadStatFormat>,
-) -> polars::prelude::PolarsResult<polars::prelude::LazyFrame> {
-    let path = path.as_ref();
-    let opts = opts.unwrap_or_default();
-    let format = format.or_else(|| detect_format(path)).ok_or_else(|| {
-        polars::prelude::PolarsError::ComputeError("unknown file extension".into())
-    })?;
-
-    match format {
-        ReadStatFormat::Sas => sas::scan_sas7bdat(path, opts),
-        ReadStatFormat::SasXpt => sas::xpt::scan_xpt(path, opts),
-        ReadStatFormat::Stata => stata::scan_dta(path, opts),
-        ReadStatFormat::Spss => spss::scan_sav(path, opts),
-    }
-}
-
-/// Format-agnostic schema (delegates to AnonymousScan).
+/// Format-agnostic output schema, built from the file's metadata (no data is read).
 pub fn readstat_schema(
     path: impl AsRef<Path>,
     opts: Option<ScanOptions>,
     format: Option<ReadStatFormat>,
 ) -> polars::prelude::PolarsResult<polars::prelude::SchemaRef> {
-    readstat_scan(path, opts, format)?.collect_schema()
+    use polars::prelude::PolarsError;
+    let path = path.as_ref();
+    let opts = opts.unwrap_or_default();
+    let format = format
+        .or_else(|| detect_format(path))
+        .ok_or_else(|| PolarsError::ComputeError("unknown file extension".into()))?;
+    let err = |e: &dyn std::fmt::Display| PolarsError::ComputeError(e.to_string().into());
+    let informative_nulls = opts.informative_nulls.as_ref();
+    let row_index_name = opts.row_index_name.as_deref();
+    let value_labels_as_strings = opts.value_labels_as_strings.unwrap_or(true);
+    let schema = match format {
+        ReadStatFormat::Sas => {
+            let reader = sas::Sas7bdatReader::open(path).map_err(|e| err(&e))?;
+            sas::polars_output::schema_from_sas_metadata(
+                reader.metadata(),
+                informative_nulls,
+                row_index_name,
+            )?
+        }
+        ReadStatFormat::SasXpt => {
+            let meta = sas::read_xpt_metadata(path)?;
+            sas::schema_from_xpt_metadata(&meta, None, row_index_name)?
+        }
+        ReadStatFormat::Stata => {
+            let reader = stata::StataReader::open(path).map_err(|e| err(&e))?;
+            stata::polars_output::schema_from_stata_metadata(
+                reader.metadata(),
+                value_labels_as_strings,
+                informative_nulls,
+                row_index_name,
+            )?
+        }
+        ReadStatFormat::Spss => {
+            let reader = spss::SpssReader::open(path).map_err(|e| err(&e))?;
+            spss::polars_output::schema_from_spss_metadata(
+                reader.metadata(),
+                value_labels_as_strings,
+                informative_nulls,
+                row_index_name,
+            )?
+        }
+    };
+    Ok(std::sync::Arc::new(schema))
 }
 
 /// Format-agnostic metadata JSON (dispatches by extension).

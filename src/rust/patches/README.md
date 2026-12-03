@@ -37,3 +37,35 @@ Changes:
    are converted eagerly to the first day of the period (`stata_period_to_days`,
    52 Stata weeks per year starting Jan 1; `%ty` holds the calendar year).
    Unit tests in `period_tests`.
+
+4. Trimmed to the read path we use (28.4k → 18.8k lines), dropping polars'
+   `lazy` and `decompress` features (and with them polars-lazy/plan/expr/
+   mem-engine/stream/ooc; 273 → 145 crates in the build):
+   - Deleted: all writers (`sas/writer.rs`, `sas/xpt_writer.rs`,
+     `stata/writer.rs`, `spss/writer.rs`, the `.por` writer at the end of
+     `spss/por.rs`, `arrow_write.rs`, `destination.rs`), cloud I/O
+     (`cloud_*.rs`, `cloud` feature, object_store/tokio/url), the
+     `*/arrow_output.rs` modules, `sas/row_reader.rs` (`row_reader` feature),
+     and the lazy scans (`scan_sas7bdat/scan_xpt/scan_dta/scan_sav/scan_por`,
+     the `*Scan` structs with their `AnonymousScan` impls, `readstat_scan`,
+     `scan_prefetch.rs`), plus dead helpers they left behind.
+   - `readstat_schema` (lib.rs) now builds the schema straight from each
+     format's `schema_from_*_metadata` instead of a LazyFrame.
+   - Rewritten eagerly (were `df.lazy().with_columns(..)`):
+     `apply_stata_time_formats` (stata/polars_output.rs) and the `Struct` /
+     `MergedString` arms of `apply_informative_null_mode` (lib.rs).
+   - `Cargo.toml`: polars features `dtype-i8`/`dtype-i16` added explicitly
+     (`lazy` used to enable them; without them Int8/Int16 columns panic at
+     runtime); dev-dependencies and `[profile.test]` removed; clippy
+     disabled for this crate (`[lints.clippy] all = "allow"`).
+   - Kept for planned features: `spss/por.rs` reader, `sas/catalog.rs`,
+     metadata/JSON code, `stata/compress.rs` (`ScanOptions.compress_opts`).
+   - `base30.rs` float-to-text (writer side) is `#[cfg(test)]` only, for its
+     round-trip tests. `sas::xpt` projection test reads our fixture.
+   - The crate is a workspace member of `src/rust`, so its unit tests run:
+     `cargo test --manifest-path src/rust/Cargo.toml -p polars-readstat-rs`.
+
+   Verified: identical schema and data, before vs after, on all 585 fixtures
+   (full read and `n_max = 0`).
+   Cold release `R CMD INSTALL` (Apple M5): 306 s → 214 s wall, 995 s → 599 s
+   CPU, `.so` 67.0 MB → 32.7 MB; peak RSS ~4 GB either way (LTO link).

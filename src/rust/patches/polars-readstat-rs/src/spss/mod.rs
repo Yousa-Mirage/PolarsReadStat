@@ -1,4 +1,3 @@
-pub mod arrow_output;
 pub(crate) mod data;
 pub(crate) mod error;
 pub(crate) mod header;
@@ -8,23 +7,14 @@ mod base30;
 pub mod por;
 pub(crate) mod reader;
 pub(crate) mod types;
-pub mod writer;
 
 pub use error::{Error, Result};
-pub use polars_output::scan_sav;
 pub use por::{
     metadata_json_por, metadata_json_por_from_source, metadata_por, metadata_por_from_source,
-    read_por, read_por_from_source, scan_por, schema_from_por_metadata, write_por,
-    write_por_to_destination, PorMetadata, PorVariable, PorWriteOptions,
+    read_por, read_por_from_source, schema_from_por_metadata, PorMetadata, PorVariable,
 };
 pub use reader::SpssReader;
 pub use types::{Alignment, Endian, Header, Measure, Metadata, VarType};
-pub use writer::{
-    merge_informative_null_columns, SpssMissingValue, SpssStringWidths, SpssValueLabelKey,
-    SpssValueLabelMap, SpssValueLabels, SpssVariableAlignments, SpssVariableDisplayWidths,
-    SpssVariableFormat, SpssVariableFormats, SpssVariableLabels, SpssVariableMeasures,
-    SpssVariableMissingValues, SpssWriteColumn, SpssWriteSchema, SpssWriter,
-};
 
 const SPSS_DURATION_MICROS_PER_SECOND: f64 = 1_000_000.0;
 
@@ -37,34 +27,6 @@ pub(crate) fn spss_duration_to_micros(seconds: f64) -> Result<i64> {
         ));
     }
     Ok(micros as i64)
-}
-
-pub(crate) fn duration_to_spss_seconds(value: i64, unit: polars::prelude::TimeUnit) -> Result<f64> {
-    let micros = match unit {
-        polars::prelude::TimeUnit::Milliseconds => value.checked_mul(1_000).ok_or_else(|| {
-            Error::Unsupported(
-                "duration is outside the SPSS DTIME microsecond range".to_string(),
-            )
-        })?,
-        polars::prelude::TimeUnit::Microseconds => value,
-        polars::prelude::TimeUnit::Nanoseconds => {
-            if value % 1_000 != 0 {
-                return Err(Error::Unsupported(
-                    "SPSS DTIME supports microsecond precision, not nanosecond precision"
-                        .to_string(),
-                ));
-            }
-            value / 1_000
-        }
-    };
-
-    let seconds = micros as f64 / SPSS_DURATION_MICROS_PER_SECOND;
-    if spss_duration_to_micros(seconds)? != micros {
-        return Err(Error::Unsupported(
-            "duration is too large for SPSS DTIME to preserve microsecond precision".to_string(),
-        ));
-    }
-    Ok(seconds)
 }
 
 use serde_json::{json, Map, Value};

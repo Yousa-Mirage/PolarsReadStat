@@ -11,6 +11,7 @@
 //! written value is within half an ulp of the original and every finite double reads back
 //! bit-identical, at any magnitude, subnormals included.
 
+#[cfg(test)]
 /// Significant base-30 digits the writer emits, and declares in the precision record.
 pub(crate) const PRECISION: u32 = 12;
 
@@ -24,6 +25,7 @@ pub(crate) fn digit_value(c: u8) -> Option<u32> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn digit_char(d: u32) -> u8 {
     if d < 10 { b'0' + d as u8 } else { b'A' + (d - 10) as u8 }
 }
@@ -153,6 +155,7 @@ const POW30_EXACT: [f64; 14] = {
 
 // ─── Writing ──────────────────────────────────────────────────────────────────
 
+#[cfg(test)]
 /// `abs` (finite, above zero) rounded to [`PRECISION`] significant base-30 digits (ties to
 /// even), as `(m, q)` with value `m * 30^q` and no trailing zero digits in `m`.
 pub(crate) fn decompose(abs: f64) -> (u64, i64) {
@@ -226,6 +229,7 @@ pub(crate) fn decompose(abs: f64) -> (u64, i64) {
     (m, q)
 }
 
+#[cfg(test)]
 /// 30^k for k <= 26 (30^26 < 2^128).
 const POW30_U128: [u128; 27] = {
     let mut t = [1u128; 27];
@@ -237,6 +241,7 @@ const POW30_U128: [u128; 27] = {
     t
 };
 
+#[cfg(test)]
 /// The shortest `(m, q)` of at most [`PRECISION`] digits that reads back as exactly `abs`
 /// (finite, above zero). Typical data is short in base 30: 1.1 is `1.3`, 0.01 is `0.09`.
 pub(crate) fn shortest(abs: f64) -> (u64, i64) {
@@ -267,6 +272,7 @@ pub(crate) fn shortest(abs: f64) -> (u64, i64) {
     best
 }
 
+#[cfg(test)]
 fn count_digits(mut m: u64) -> u32 {
     let mut n = 0;
     while m > 0 {
@@ -276,6 +282,7 @@ fn count_digits(mut m: u64) -> u32 {
     n
 }
 
+#[cfg(test)]
 /// `m * 30^q` (m with n digits) rounded to p digits, ties to even, trailing zeros dropped.
 fn round_to_digits(m: u64, q: i64, n: u32, p: u32) -> (u64, i64) {
     let div = 30u64.pow(n - p);
@@ -291,6 +298,7 @@ fn round_to_digits(m: u64, q: i64, n: u32, p: u32) -> (u64, i64) {
     (r, q)
 }
 
+#[cfg(test)]
 /// Set in the result of `reduce_to_u128` when the digits it dropped were not all zero. The
 /// values it returns are below 2^127, so the top bit is free.
 const STICKY_FLAG: u128 = 1u128 << 127;
@@ -417,6 +425,7 @@ impl Big {
     /// Divide by powers of 30 until the value fits below 2^127, keeping more than
     /// PRECISION + 1 digits. Returns the value (with STICKY_FLAG set if a dropped digit was
     /// nonzero) and how many digits were dropped.
+    #[cfg(test)]
     fn reduce_to_u128(mut self) -> (u128, i64) {
         let mut dropped = 0i64;
         let mut inexact = false;
