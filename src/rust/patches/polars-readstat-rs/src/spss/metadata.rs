@@ -138,8 +138,8 @@ pub fn read_metadata<R: Read + Seek>(reader: &mut R, header: &Header) -> Result<
     let mut variables: Vec<ColumnPlan> = Vec::with_capacity(capacity);
     let mut acc = MetadataAccumulator::with_capacity(capacity);
 
-    let mut row_count = header.row_count.max(0) as u64;
-    let mut data_offset: Option<u64> = None;
+    let row_count = header.row_count.max(0) as u64;
+    let data_offset: Option<u64>;
     let mut value_labels_out: Vec<crate::spss::types::ValueLabel> = Vec::new();
 
     let mut last_var_index: Option<usize> = None;

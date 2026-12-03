@@ -1077,27 +1077,7 @@ fn is_missing_numeric(plan: &ColumnPlan, v: f64, bits: u64) -> bool {
     }
 }
 
-fn reconstruct_very_long_string_bytes(buf: &[u8], declared_len: usize) -> Vec<u8> {
-    let target_len = declared_len.min(buf.len());
-    if target_len <= 255 {
-        return buf[..target_len].to_vec();
-    }
-
-    // ReadStat/SPSS SAV very-long strings store 255 payload bytes per 256-byte chunk.
-    let mut out = Vec::with_capacity(target_len);
-    let mut row_offset = 0usize;
-    while target_len.saturating_sub(out.len()) > 255 && row_offset + 255 <= buf.len() {
-        out.extend_from_slice(&buf[row_offset..row_offset + 255]);
-        row_offset += 256;
-    }
-    let remaining = target_len.saturating_sub(out.len());
-    if remaining > 0 && row_offset + remaining <= buf.len() {
-        out.extend_from_slice(&buf[row_offset..row_offset + remaining]);
-    }
-    out
-}
-
-/// Like `reconstruct_very_long_string_bytes` but writes into a caller-provided buffer,
+/// Reconstruct a very-long string (255 payload bytes per 256-byte chunk), writing into a caller-provided buffer,
 /// avoiding the per-row allocation. `out` is cleared before writing.
 fn reconstruct_very_long_string_bytes_into(buf: &[u8], declared_len: usize, out: &mut Vec<u8>) {
     out.clear();

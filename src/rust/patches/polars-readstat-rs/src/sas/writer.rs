@@ -153,7 +153,7 @@ impl SasWriter {
             .as_ref()
             .map(|v| rename_variable_labels(v, &name_map));
 
-        let mut df_out = prepare_df_for_csv(&df_renamed)?;
+        let df_out = prepare_df_for_csv(&df_renamed)?;
 
         let csv_options = CsvWriterOptions {
             include_header: true,

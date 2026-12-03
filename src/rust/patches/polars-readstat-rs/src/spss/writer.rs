@@ -19,7 +19,6 @@ const SUBTYPE_VAR_DISPLAY: u32 = 11;
 const SUBTYPE_LONG_VAR_NAME: u32 = 13;
 const SUBTYPE_VERY_LONG_STR: u32 = 14;
 const SUBTYPE_NUMBER_OF_CASES: u32 = 16;
-const SUBTYPE_CHAR_ENCODING: u32 = 20;
 const SPSS_SEC_SHIFT: i64 = 12_219_379_200;
 
 const SPSS_FORMAT_A: u8 = 1;
@@ -1356,23 +1355,6 @@ fn write_number_of_cases_record<W: Write>(writer: &mut W, row_count: u64) -> Res
     write_u32(writer, 2)?;
     writer.write_all(&1u64.to_le_bytes())?;
     writer.write_all(&row_count.to_le_bytes())?;
-    Ok(())
-}
-
-fn write_encoding_record<W: Write>(
-    writer: &mut W,
-    encoding: &'static encoding_rs::Encoding,
-) -> Result<()> {
-    if encoding == encoding_rs::WINDOWS_1252 {
-        return Ok(());
-    }
-    let label = encoding.name();
-    let bytes = label.as_bytes();
-    write_u32(writer, SAV_RECORD_HAS_DATA)?;
-    write_u32(writer, SUBTYPE_CHAR_ENCODING)?;
-    write_u32(writer, 1)?;
-    write_u32(writer, bytes.len() as u32)?;
-    writer.write_all(bytes)?;
     Ok(())
 }
 

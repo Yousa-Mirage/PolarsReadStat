@@ -18,3 +18,13 @@ Changes:
    loaded, so such files fall back to the full scan.
 
 Drop the patch once upstream ships an equivalent fix.
+
+2. Warning cleanup (vendoring as a path dependency drops Cargo's
+   `--cap-lints`, so upstream's rustc warnings became visible):
+   - `src/sas/writer.rs`: drop unneeded `mut` on `df_out`.
+   - `src/spss/metadata.rs`: drop unneeded `mut` on `row_count`; declare
+     `data_offset` without a dead `None` initialiser.
+   - `src/spss/data.rs`: remove unused `reconstruct_very_long_string_bytes`
+     (superseded by `reconstruct_very_long_string_bytes_into`).
+   - `src/spss/writer.rs`: remove unused `write_encoding_record` and its
+     `SUBTYPE_CHAR_ENCODING` constant.
