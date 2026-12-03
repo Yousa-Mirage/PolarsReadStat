@@ -2,9 +2,7 @@
 
 ## polars-readstat-rs (0.27.1)
 
-Vendored from crates.io (`src/`, `LICENSE`, `README.md`, `Cargo.toml` with the
-bin/bench/example/test targets removed) and wired in via `[patch.crates-io]` in
-`../Cargo.toml`. Licensed Apache-2.0 (see `polars-readstat-rs/LICENSE`).
+Vendored from crates.io (`src/`, `LICENSE`, `README.md`, `Cargo.toml`) and wired in via `[patch.crates-io]` in `../Cargo.toml`. Licensed MIT (see `polars-readstat-rs/LICENSE`).
 
 Changes:
 
