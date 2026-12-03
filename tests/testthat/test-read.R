@@ -1,63 +1,124 @@
-fixture <- function(...) test_path("fixtures", ...)
+# Columns (or whole files, `NA`) where we intentionally or knowingly differ
+# from haven. Each entry has a dedicated test below or is a known bug.
+known_differences <- list(
+  # SAS rows marked deleted: we drop them like SAS, haven keeps them.
+  "sas/data_pandas/load_log.sas7bdat" = NA,
+  # SAS MONNAME stores a date: we return Date, haven a number.
+  "sas/data_pandas/productsales.sas7bdat" = "MONTH",
+  # BUG: SPSS TIME loses fractional seconds.
+  "spss/datetime.sav" = "time",
+  # Stata %tc with a time-of-day display format: we return Time.
+  "stata/sample_pyreadstat.dta" = "mytime",
+  # Stata %tw/%tm/%tq/%th/%ty: we return the period's first day as Date.
+  # BUG: ms_fmt (%tc with a custom date display format) is read as all null.
+  "stata/stata13_dates.dta" = c(
+    "ms_fmt",
+    "week",
+    "week_fmt",
+    "month",
+    "month_fmt",
+    "qtr",
+    "qtr_fmt",
+    "half",
+    "half_fmt",
+    "yr",
+    "yr_fmt"
+  ),
+  "stata/stata2_113.dta" = c(
+    "weekly_date",
+    "monthly_date",
+    "quarterly_date",
+    "half_yearly_date",
+    "yearly_date"
+  ),
+  "stata/stata2_114.dta" = c(
+    "weekly_date",
+    "monthly_date",
+    "quarterly_date",
+    "half_yearly_date",
+    "yearly_date"
+  ),
+  "stata/stata2_115.dta" = c(
+    "weekly_date",
+    "monthly_date",
+    "quarterly_date",
+    "half_yearly_date",
+    "yearly_date"
+  ),
+  "stata/stata2_117.dta" = c(
+    "weekly_date",
+    "monthly_date",
+    "quarterly_date",
+    "half_yearly_date",
+    "yearly_date"
+  ),
+  "stata/stata9_115.dta" = c("date_tw", "date_tm", "date_tq", "date_th", "date_ty"),
+  "stata/stata9_117.dta" = c("date_tw", "date_tm", "date_tq", "date_th", "date_ty"),
+  # BUG: an empty strL in a big-endian file is "" instead of null.
+  "stata/stata16_be_119.dta" = "utf8_strl",
+  # Invalid bytes become U+FFFD; haven keeps the raw bytes.
+  "stata/stata1_encoding_118.dta" = "kreis1849",
+  # Old Stata long -2147483648 is a value; R integers can't hold it (NA).
+  "stata/stata_int_validranges_104.dta" = "long",
+  "stata/stata_int_validranges_105.dta" = "long",
+  "stata/stata_int_validranges_108.dta" = "long",
+  "stata/stata_int_validranges_110.dta" = "long",
+  "stata/stata_int_validranges_111.dta" = "long"
+)
 
-skip_if_no_fixture <- function(path) {
-  skip_if_not(file.exists(path), "fixtures not available")
-}
-
-to_df <- function(x) as.data.frame(x)
-
-test_that("each format reads with the same shape as haven", {
+test_that("every fixture haven can read is read the same way", {
   skip_if_not_installed("haven")
-  cases <- list(
-    list(fixture("stata", "sample.dta"), haven::read_dta),
-    list(fixture("spss", "sample_large.sav"), haven::read_sav),
-    list(fixture("spss", "sample.zsav"), haven::read_sav),
-    list(fixture("sas", "xpt", "ACQ_G.xpt"), haven::read_xpt),
-    list(fixture("sas", "data_AHS2013", "rmov.sas7bdat"), haven::read_sas)
+  skip_if_no_fixture(fixture())
+  files <- list.files(
+    fixture(),
+    pattern = "[.](dta|sas7bdat|sav|zsav|xpt)$",
+    recursive = TRUE
   )
-  for (case in cases) {
-    skip_if_no_fixture(case[[1]])
-    ours <- read_readstat(case[[1]])
-    theirs <- case[[2]](case[[1]])
-    expect_s3_class(ours, "polars_data_frame")
-    expect_identical(ours$height, nrow(theirs), info = case[[1]])
-    expect_identical(ours$columns, names(theirs), info = case[[1]])
+  for (file in files) {
+    ignore <- known_differences[[file]]
+    if (identical(ignore, NA)) {
+      next
+    }
+    path <- fixture(file)
+    theirs <- tryCatch(read_haven(path), error = function(e) NULL)
+    if (is.null(theirs)) {
+      next
+    }
+    keep <- setdiff(names(theirs), ignore)
+    expect_equal(read_ours(path)[keep], theirs[keep], info = file)
   }
 })
 
-test_that("numeric columns match haven", {
+test_that("value labels are returned like haven::as_factor()", {
   skip_if_not_installed("haven")
-  path <- fixture("sas", "data_AHS2013", "rmov.sas7bdat")
+  path <- fixture("spss", "sample.sav")
   skip_if_no_fixture(path)
-  ours <- to_df(read_readstat(path))
-  theirs <- haven::zap_labels(haven::read_sas(path))
-  num <- names(theirs)[vapply(theirs, is.double, logical(1))]
-  for (nm in num) {
-    expect_equal(as.double(ours[[nm]]), as.double(theirs[[nm]]), info = nm)
+  theirs <- haven::read_sav(path)
+  ours <- as_plain_df(read_readstat(path))
+  for (col in c("mylabl", "myord")) {
+    expect_identical(ours[[col]], as.character(haven::as_factor(theirs[[col]])), info = col)
   }
 })
 
 test_that("col_select keeps requested order, skip/n_max slice rows", {
+  skip_if_not_installed("haven")
   path <- fixture("stata", "sample.dta")
   skip_if_no_fixture(path)
-  full <- read_readstat(path)
-  cols <- rev(full$columns[1:3])
+  theirs <- read_haven(path)
 
-  sel <- read_readstat(path, col_select = cols)
-  expect_identical(sel$columns, cols)
+  cols <- rev(names(theirs)[1:3])
+  expect_equal(read_ours(path, col_select = cols), theirs[cols])
+  expect_equal(read_ours(path, skip = 5, n_max = 10), theirs[6:15, ])
 
-  sliced <- read_readstat(path, skip = 5, n_max = 10)
-  expect_identical(sliced$height, 10L)
-  expect_equal(to_df(sliced), to_df(full$slice(5, 10)))
-
-  expect_identical(read_readstat(path, n_max = 0)$height, 0L)
-  expect_identical(read_readstat(path, n_max = 0)$columns, full$columns)
+  empty <- read_readstat(path, n_max = 0)
+  expect_identical(empty$height, 0L)
+  expect_identical(empty$columns, names(theirs))
 })
 
 test_that("format-specific readers and threads give identical results", {
   path <- fixture("stata", "sample.dta")
   skip_if_no_fixture(path)
-  expect_equal(to_df(read_dta(path)), to_df(read_readstat(path, threads = 1)))
+  expect_equal(read_dta(path), read_readstat(path, threads = 1))
 })
 
 test_that("bad input is an R error, not a crash", {
@@ -72,55 +133,31 @@ test_that("bad input is an R error, not a crash", {
   expect_error(read_readstat(bad, format = "sas"))
 })
 
-test_that("SAS column names stored on a trailing AMD page are read (patched crate)", {
-  path <- fixture("sas", "sas_to_csv", "flightdelays.sas7bdat")
+test_that("SAS rows marked deleted are dropped (haven keeps them)", {
+  # Header: 2097 physical rows, 9 marked deleted in the page bitmaps
+  # (rows 69-72, 97, 1218-1221 in haven's output). SAS itself reports 2088.
+  skip_if_not_installed("haven")
+  path <- fixture("sas", "data_pandas", "load_log.sas7bdat")
   skip_if_no_fixture(path)
-  expect_identical(
-    read_readstat(path)$columns,
-    c(
-      "FlightNumber",
-      "Date",
-      "Origin",
-      "Destination",
-      "DelayCategory",
-      "DestinationType",
-      "DayOfWeek",
-      "Delay"
-    )
-  )
+  theirs <- read_haven(path)
+  expect_equal(read_ours(path), theirs[-c(69:72, 97, 1218:1221), ])
 })
 
 test_that("Stata period formats (%tw/%tm/%tq/%th/%ty) map to the period's first day (patched crate)", {
   path <- fixture("stata", "stata9_117.dta")
   skip_if_no_fixture(path)
-  df <- to_df(read_readstat(path)$head(2))
+  df <- read_ours(path)[1:2, ]
   exp <- as.Date(c("1960-01-01", "2000-01-01"))
-  for (nm in c("date_tw", "date_tm", "date_tq", "date_th", "date_ty")) {
-    expect_equal(df[[nm]], exp, info = nm)
+  for (col in c("date_tw", "date_tm", "date_tq", "date_th", "date_ty")) {
+    expect_equal(df[[col]], exp, info = col)
   }
 
   path <- fixture("stata", "stata2_117.dta")
   skip_if_no_fixture(path)
-  row <- to_df(read_readstat(path)$head(1))
+  row <- read_ours(path)[1, ]
   expect_equal(row$weekly_date, as.Date("2010-01-08"))
   expect_equal(row$monthly_date, as.Date("2010-01-01"))
   expect_equal(row$yearly_date, as.Date("2010-01-01"))
-})
-
-test_that("SAS rows marked deleted are dropped (haven keeps them)", {
-  # Header: 2097 physical rows, 9 marked deleted in the page bitmaps
-  # (rows 69-72, 97, 1218-1221 in haven's output). SAS itself reports 2088.
-  path <- fixture("sas", "data_pandas", "load_log.sas7bdat")
-  skip_if_no_fixture(path)
-  expect_identical(read_readstat(path)$height, 2088L)
-})
-
-test_that("SAS DATE-formatted columns are read as Date", {
-  path <- fixture("sas", "sas_to_csv", "salesbyday.sas7bdat")
-  skip_if_no_fixture(path)
-  date <- to_df(read_readstat(path)$head(1))$Date
-  expect_s3_class(date, "Date")
-  expect_equal(date, as.Date("2001-04-01"))
 })
 
 test_that("old Stata (104-111) long -2147483648 is a value, not missing", {

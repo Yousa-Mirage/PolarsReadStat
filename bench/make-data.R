@@ -16,7 +16,7 @@ for (i in 1:3) {
   df[[paste0("s", i)]] <- sample(c("alpha", "beta", "gamma", "delta", NA), n, TRUE)
 }
 df$d <- as.Date("2000-01-01") + sample.int(9000L, n, replace = TRUE)
-df$g <- haven::labelled(sample(1:3, n, TRUE), c(low = 1, mid = 2, high = 3), label = "group")
+df$g <- haven::labelled(sample.int(3, n, TRUE), c(low = 1, mid = 2, high = 3), label = "group")
 
 haven::write_dta(df, file.path(out_dir, "big.dta"))
 haven::write_sav(df, file.path(out_dir, "big.sav"))
