@@ -5,14 +5,10 @@ known_differences <- list(
   "sas/data_pandas/load_log.sas7bdat" = NA,
   # SAS MONNAME stores a date: we return Date, haven a number.
   "sas/data_pandas/productsales.sas7bdat" = "MONTH",
-  # BUG: SPSS TIME loses fractional seconds.
-  "spss/datetime.sav" = "time",
   # Stata %tc with a time-of-day display format: we return Time.
   "stata/sample_pyreadstat.dta" = "mytime",
   # Stata %tw/%tm/%tq/%th/%ty: we return the period's first day as Date.
-  # BUG: ms_fmt (%tc with a custom date display format) is read as all null.
   "stata/stata13_dates.dta" = c(
-    "ms_fmt",
     "week",
     "week_fmt",
     "month",
@@ -54,8 +50,11 @@ known_differences <- list(
   ),
   "stata/stata9_115.dta" = c("date_tw", "date_tm", "date_tq", "date_th", "date_ty"),
   "stata/stata9_117.dta" = c("date_tw", "date_tm", "date_tq", "date_th", "date_ty"),
-  # BUG: an empty strL in a big-endian file is "" instead of null.
-  "stata/stata16_be_119.dta" = "utf8_strl",
+  # haven misreads format-119 strLs (all NA, or another column's values).
+  "stata/stata12_119.dta" = "z",
+  "stata/stata14_119.dta" = "Unicode_Cities_Strl",
+  "stata/stata16_119.dta" = c("utf8_strl", "ascii_strl"),
+  "stata/stata16_be_119.dta" = c("utf8_strl", "ascii_strl"),
   # Invalid bytes become U+FFFD; haven keeps the raw bytes.
   "stata/stata1_encoding_118.dta" = "kreis1849",
   # Old Stata long -2147483648 is a value; R integers can't hold it (NA).
@@ -87,6 +86,37 @@ test_that("every fixture haven can read is read the same way", {
     keep <- setdiff(names(theirs), ignore)
     expect_equal(read_ours(path)[keep], theirs[keep], info = file)
   }
+})
+
+test_that("empty_string_as_null = FALSE keeps empty strings like haven", {
+  skip_if_not_installed("haven")
+  files <- c(
+    "sas/data_pandas/test1.sas7bdat",
+    "spss/sample_missing.sav",
+    "stata/stata12_118.dta"
+  )
+  for (file in files) {
+    path <- fixture(file)
+    skip_if_no_fixture(path)
+    ours <- read_ours(path, empty_string_as_null = FALSE)
+    theirs <- read_haven(path, empty_string_as_null = FALSE)
+    expect_true(any(vapply(ours, function(col) any(col %in% ""), logical(1))), info = file)
+    expect_equal(ours, theirs, info = file)
+  }
+})
+
+test_that("Stata format 119 strLs read like format 118 (haven misreads them)", {
+  for (file in c("stata12", "stata14", "stata16", "stata16_be")) {
+    path_118 <- fixture("stata", paste0(file, "_118.dta"))
+    path_119 <- fixture("stata", paste0(file, "_119.dta"))
+    skip_if_no_fixture(path_118)
+    skip_if_no_fixture(path_119)
+    expect_equal(read_ours(path_119), read_ours(path_118), info = file)
+  }
+  # Spaces are data, only empty strLs are null.
+  ours <- read_ours(fixture("stata", "stata16_be_119.dta"))
+  expect_identical(ours$utf8_strl[4:7], c("      ", " ", NA, NA))
+  expect_identical(ours$ascii_strl[5:7], c("a", "s", " "))
 })
 
 test_that("value labels are returned like haven::as_factor()", {

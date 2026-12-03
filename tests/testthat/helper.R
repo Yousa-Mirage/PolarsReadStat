@@ -30,8 +30,8 @@ read_ours <- function(path, ...) {
 
 # Read `path` with haven and strip what polarsreadstat doesn't return:
 # value labels, variable labels, formats and widths. Empty strings become NA,
-# since polarsreadstat reads them as null.
-read_haven <- function(path) {
+# as polarsreadstat reads them by default.
+read_haven <- function(path, empty_string_as_null = TRUE) {
   reader <- switch(
     tolower(tools::file_ext(path)),
     dta = haven::read_dta,
@@ -42,11 +42,14 @@ read_haven <- function(path) {
     stop("no haven reader for ", path, call. = FALSE)
   )
   df <- haven::zap_widths(haven::zap_formats(haven::zap_label(haven::zap_labels(reader(path)))))
-  df[] <- lapply(df, function(col) {
-    if (is.character(col)) {
-      col[!nzchar(col, keepNA = TRUE) & !is.na(col)] <- NA
-    }
-    col
-  })
+  if (empty_string_as_null) {
+    df[] <- lapply(df, function(col) {
+      if (is.character(col)) {
+        col[!nzchar(col, keepNA = TRUE) & !is.na(col)] <- NA
+      }
+      col
+    })
+  }
+  attr(df, "notes") <- NULL
   as.data.frame(df)
 }

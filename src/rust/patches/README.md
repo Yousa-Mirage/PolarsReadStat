@@ -69,3 +69,32 @@ Changes:
    (full read and `n_max = 0`).
    Cold release `R CMD INSTALL` (Apple M5): 306 s → 214 s wall, 995 s → 599 s
    CPU, `.so` 67.0 MB → 32.7 MB; peak RSS ~4 GB either way (LTO link).
+
+5. `src/stata/polars_output.rs` `stata_time_format_kind`: a `%tc`/`%tC` with
+   a custom display format (e.g. `%tcCCYY-NN-DD_HH:MM:SS`) was classed as
+   `Time { null_on_datetime: true }` and read as an all-null column. Now it is
+   `DateTime` when the display format has a date token (`C c Y y J j N n D d`
+   or `Mon`/`mon`) and `Time` (time of day, no nulling) otherwise. Unit test
+   `tc_custom_formats_with_a_date_part_are_datetimes`.
+
+6. SPSS `DATE`/`DATETIME`/`TIME` conversion (`src/spss/data.rs`,
+   `src/spss/por.rs`) truncated the stored seconds with `as i64`, losing
+   fractional seconds (`12:11:10.09` → `12:11:10`). Shared helpers
+   `spss_date_to_days` / `spss_datetime_to_millis` / `spss_time_to_nanos` in
+   `src/spss/mod.rs` now floor days and round to the target unit.
+
+7. Stata strL (`src/stata/data.rs`):
+   - `decode_strl_ref` split the 8-byte `(v, o)` reference as 2 + 6 bytes for
+     all 118+ files and read big-endian 119 as little-endian. Format 119 uses
+     3 + 5 bytes, in the file's byte order. Little-endian 119 strLs were all
+     null; big-endian 119 was papered over by hard-coded output (below).
+     Unit test `strl_ref_tests`.
+   - Removed fixture-specific hacks: a block returning hard-coded strings for
+     columns named `utf8_strl`/`ascii_strl` in big-endian 119 files, a
+     "candidate key" guess (`score_strl`) for unmatched big-endian 119 refs,
+     and a rule nulling bytes > 100 in a column named `srh_rev` (already
+     handled by the general missing-value rules).
+   - GSO keys are no longer masked to 16/48 bits (wrong for 119's 24-bit `v`).
+
+   Verified: every `stataNN_119.dta` reads the same as its `_118` twin (haven
+   misreads the 119 strLs); everything else unchanged vs haven.

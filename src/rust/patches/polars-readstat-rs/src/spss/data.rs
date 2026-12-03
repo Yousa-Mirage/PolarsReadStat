@@ -14,10 +14,7 @@ use std::time::Instant;
 const SAV_MISSING_DOUBLE: u64 = 0xFFEFFFFFFFFFFFFF;
 const SAV_LOWEST_DOUBLE: u64 = 0xFFEFFFFFFFFFFFFE;
 const SAV_HIGHEST_DOUBLE: u64 = 0x7FEFFFFFFFFFFFFF;
-const SPSS_SEC_SHIFT: i64 = 12_219_379_200;
-const SEC_PER_DAY: i64 = 86_400;
 const SEC_MILLISECOND: i64 = 1_000;
-const SEC_NANOSECOND: i64 = 1_000_000_000;
 
 static PROFILE_ENABLED: OnceLock<bool> = OnceLock::new();
 static PROFILE_NUM_NS: AtomicU64 = AtomicU64::new(0);
@@ -1503,24 +1500,24 @@ pub fn read_data_frame_with_indicators(
 
 fn apply_format_class(v: f64, class: Option<FormatClass>) -> f64 {
     match class {
-        Some(FormatClass::Date) => ((v as i64 - SPSS_SEC_SHIFT) / SEC_PER_DAY) as f64,
-        Some(FormatClass::DateTime) => ((v as i64 - SPSS_SEC_SHIFT) * SEC_MILLISECOND) as f64,
-        Some(FormatClass::Time) => ((v as i64) * SEC_NANOSECOND) as f64,
+        Some(FormatClass::Date) => apply_format_class_date(v) as f64,
+        Some(FormatClass::DateTime) => apply_format_class_datetime(v) as f64,
+        Some(FormatClass::Time) => apply_format_class_time(v) as f64,
         Some(FormatClass::Duration) => (v * SEC_MILLISECOND as f64).round(),
         None => v,
     }
 }
 
 fn apply_format_class_date(v: f64) -> i32 {
-    ((v as i64 - SPSS_SEC_SHIFT) / SEC_PER_DAY) as i32
+    crate::spss::spss_date_to_days(v)
 }
 
 fn apply_format_class_datetime(v: f64) -> i64 {
-    (v as i64 - SPSS_SEC_SHIFT) * SEC_MILLISECOND
+    crate::spss::spss_datetime_to_millis(v)
 }
 
 fn apply_format_class_time(v: f64) -> i64 {
-    (v as i64) * SEC_NANOSECOND
+    crate::spss::spss_time_to_nanos(v)
 }
 
 fn apply_format_class_duration(v: f64) -> Result<i64> {

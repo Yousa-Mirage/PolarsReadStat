@@ -1,6 +1,6 @@
 mod stream;
 
-use savvy::{savvy, StringSexp};
+use savvy::{StringSexp, savvy};
 
 /// Read a SAS/Stata/SPSS file into an Arrow C stream allocated on the R side.
 ///
@@ -14,6 +14,7 @@ fn readstat_to_arrow_stream(
     path: &str,
     skip: f64,
     value_labels: bool,
+    empty_string_as_null: bool,
     stream_addr: &str,
     format: Option<&str>,
     columns: Option<StringSexp>,
@@ -30,6 +31,7 @@ fn readstat_to_arrow_stream(
             .map(|t| stream::to_count(f64::from(t), "threads"))
             .transpose()?,
         value_labels,
+        empty_string_as_null,
     };
     stream::export_to(opts, stream_addr)
 }

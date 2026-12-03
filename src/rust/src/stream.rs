@@ -7,14 +7,14 @@
 //! fields are the selected columns.
 
 use std::any::Any;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use polars::prelude::{CompatLevel, DataFrame, PolarsError, PolarsResult, Schema, SchemaExt};
 use polars_arrow::array::{Array, StructArray};
 use polars_arrow::datatypes::{ArrowDataType, Field as ArrowField};
-use polars_arrow::ffi::{export_iterator, ArrowArrayStream};
+use polars_arrow::ffi::{ArrowArrayStream, export_iterator};
 use polars_readstat_rs::{
-    readstat_batch_iter_with_offset, readstat_schema, ReadStatFormat, ScanOptions,
+    ReadStatFormat, ScanOptions, readstat_batch_iter_with_offset, readstat_schema,
 };
 
 pub struct ReadArgs {
@@ -25,6 +25,7 @@ pub struct ReadArgs {
     pub n_max: Option<usize>,
     pub threads: Option<usize>,
     pub value_labels: bool,
+    pub empty_string_as_null: bool,
 }
 
 pub fn parse_format(s: &str) -> savvy::Result<ReadStatFormat> {
@@ -124,6 +125,7 @@ pub fn export_to(args: ReadArgs, stream_addr: &str) -> savvy::Result<()> {
     let opts = ScanOptions {
         threads: args.threads,
         value_labels_as_strings: Some(args.value_labels),
+        missing_string_as_null: Some(args.empty_string_as_null),
         preserve_order: Some(true),
         ..ScanOptions::default()
     };

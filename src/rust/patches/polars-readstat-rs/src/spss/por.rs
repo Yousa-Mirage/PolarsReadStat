@@ -9,8 +9,6 @@ use std::path::Path;
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const POR_LINE_LEN: usize = 80;
-const SPSS_SEC_SHIFT: i64 = 12_219_379_200;
-const SEC_PER_DAY: i64 = 86_400;
 
 // ─── SPSS POR character table ─────────────────────────────────────────────────
 //
@@ -502,24 +500,21 @@ fn read_por_data<R: Read>(
                                 if is_null {
                                     b.append_null();
                                 } else {
-                                    let days = ((v as i64) - SPSS_SEC_SHIFT) / SEC_PER_DAY;
-                                    b.append_value(days as i32);
+                                    b.append_value(crate::spss::spss_date_to_days(v));
                                 }
                             }
                             ColBuilder::DatetimeI64(b) => {
                                 if is_null {
                                     b.append_null();
                                 } else {
-                                    let ms = ((v as i64) - SPSS_SEC_SHIFT) * 1_000;
-                                    b.append_value(ms);
+                                    b.append_value(crate::spss::spss_datetime_to_millis(v));
                                 }
                             }
                             ColBuilder::TimeI64(b) => {
                                 if is_null {
                                     b.append_null();
                                 } else {
-                                    let ns = (v as i64) * 1_000_000_000;
-                                    b.append_value(ns);
+                                    b.append_value(crate::spss::spss_time_to_nanos(v));
                                 }
                             }
                             ColBuilder::DurationI64(b) => {

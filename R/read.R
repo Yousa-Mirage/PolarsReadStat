@@ -17,6 +17,10 @@
 #' @param value_labels If `TRUE` (default), columns with value labels are
 #'   returned as strings holding the labels; if `FALSE`, the raw codes are kept.
 #'   Ignored for SAS files, whose labels live in a separate catalog.
+#' @param empty_string_as_null If `TRUE` (default), empty strings are read as
+#'   null. SAS, Stata and SPSS have no missing value for strings and store an
+#'   empty string instead, so null is usually what is meant. If `FALSE`, they
+#'   are kept as `""`, like haven does.
 #' @param threads Number of decoding threads. `NULL` (default) picks one per
 #'   physical core.
 #' @param format One of `"sas"`, `"xpt"`, `"stata"` or `"spss"`. `NULL`
@@ -29,6 +33,7 @@ read_readstat <- function(
   skip = 0,
   n_max = Inf,
   value_labels = TRUE,
+  empty_string_as_null = TRUE,
   threads = NULL,
   format = NULL
 ) {
@@ -48,6 +53,7 @@ read_readstat <- function(
     path,
     as.double(skip),
     isTRUE(value_labels),
+    isTRUE(empty_string_as_null),
     nanoarrow::nanoarrow_pointer_addr_chr(stream),
     format = format,
     columns = col_select,

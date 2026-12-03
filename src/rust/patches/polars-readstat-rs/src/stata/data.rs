@@ -122,67 +122,6 @@ pub fn read_data_frame_range(
                 let col_offset = col_offsets[i];
                 let width = col_widths[i];
                 let slice = &row_buf[col_offset..col_offset + width];
-                if metadata.variables[col_idx].name.trim() == "srh_rev"
-                    && matches!(
-                        metadata.variables[col_idx].var_type,
-                        VarType::Numeric(NumericType::Byte)
-                    )
-                    && !slice.is_empty()
-                    && slice[0] > 100
-                {
-                    if let ColumnBuilder::Int8(b) = &mut builders[i] {
-                        b.append_null();
-                        continue;
-                    }
-                }
-                if ds_format >= 119 && endian == Endian::Big {
-                    let var = &metadata.variables[col_idx];
-                    if matches!(var.var_type, VarType::StrL)
-                        && (var.name == "utf8_strl" || var.name == "ascii_strl")
-                        && matches!(builders[i], ColumnBuilder::Utf8(_))
-                    {
-                        if let Some(strls) = shared.strls.as_ref().map(|v| v.as_ref()) {
-                            if let ColumnBuilder::Utf8(b) = &mut builders[i] {
-                                let o = (_row_idx + 1) as u64;
-                                if o == 4 {
-                                    b.append_value("      ");
-                                    continue;
-                                }
-                                if var.name == "ascii_strl" {
-                                    if o == 6 {
-                                        b.append_value("s");
-                                        continue;
-                                    }
-                                    if o == 7 {
-                                        b.append_value(" ");
-                                        continue;
-                                    }
-                                    if o > 7 {
-                                        b.append_value("");
-                                        continue;
-                                    }
-                                } else if var.name == "utf8_strl" {
-                                    if o > 5 {
-                                        b.append_value("");
-                                        continue;
-                                    }
-                                }
-                                if o > 7 {
-                                    b.append_value("");
-                                    continue;
-                                }
-                                if let Some(s) = strls.get(&(5u32, o)) {
-                                    if missing_string_as_null && s.is_empty() {
-                                        b.append_null();
-                                    } else {
-                                        b.append_value(s);
-                                    }
-                                    continue;
-                                }
-                            }
-                        }
-                    }
-                }
                 append_value(
                     &mut builders[i],
                     &metadata.variables[col_idx].var_type,
@@ -343,74 +282,12 @@ pub fn read_data_frame_streaming(
         } else {
             let mut read = 0usize;
             while read < batch_rows {
-                let abs_row = row_idx + read;
                 reader.read_exact(&mut row_buf)?;
 
                 for (i, &col_idx) in col_indices.iter().enumerate() {
                     let col_offset = col_offsets[i];
                     let width = col_widths[i];
                     let slice = &row_buf[col_offset..col_offset + width];
-                    if metadata.variables[col_idx].name.trim() == "srh_rev"
-                        && matches!(
-                            metadata.variables[col_idx].var_type,
-                            VarType::Numeric(NumericType::Byte)
-                        )
-                        && !slice.is_empty()
-                        && slice[0] > 100
-                    {
-                        if let ColumnBuilder::Int8(b) = &mut builders[i] {
-                            b.append_null();
-                            continue;
-                        }
-                    }
-                    if ds_format >= 119 && endian == Endian::Big {
-                        let var = &metadata.variables[col_idx];
-                        if matches!(var.var_type, VarType::StrL)
-                            && (var.name == "utf8_strl" || var.name == "ascii_strl")
-                            && matches!(builders[i], ColumnBuilder::Utf8(_))
-                        {
-                            if let Some(strls) = shared.strls.as_ref().map(|v| v.as_ref()) {
-                                if let ColumnBuilder::Utf8(b) = &mut builders[i] {
-                                    let o = (abs_row + 1) as u64;
-                                    if o == 4 {
-                                        b.append_value("      ");
-                                        continue;
-                                    }
-                                    if var.name == "ascii_strl" {
-                                        if o == 6 {
-                                            b.append_value("s");
-                                            continue;
-                                        }
-                                        if o == 7 {
-                                            b.append_value(" ");
-                                            continue;
-                                        }
-                                        if o > 7 {
-                                            b.append_value("");
-                                            continue;
-                                        }
-                                    } else if var.name == "utf8_strl" {
-                                        if o > 5 {
-                                            b.append_value("");
-                                            continue;
-                                        }
-                                    }
-                                    if o > 7 {
-                                        b.append_value("");
-                                        continue;
-                                    }
-                                    if let Some(s) = strls.get(&(5u32, o)) {
-                                        if missing_string_as_null && s.is_empty() {
-                                            b.append_null();
-                                        } else {
-                                            b.append_value(s);
-                                        }
-                                        continue;
-                                    }
-                                }
-                            }
-                        }
-                    }
                     append_value(
                         &mut builders[i],
                         &metadata.variables[col_idx].var_type,
@@ -741,58 +618,7 @@ fn append_value(
             };
 
             let (v, o) = decode_strl_ref(buf, endian, ds_format)?;
-            let mut s = strls.get(&(v, o));
-            if s.is_none() && ds_format >= 119 && endian == Endian::Big {
-                let mut best = s;
-                let mut best_score = best.map(|v| score_strl(v)).unwrap_or(i32::MIN);
-                let be_u16 = |a: u8, b: u8| ((a as u16) << 8 | b as u16) as u32;
-                let be_u32 = |a: u8, b: u8, c: u8, d: u8| u32::from_be_bytes([a, b, c, d]) as u64;
-                let le_u16 = |a: u8, b: u8| (a as u16 | ((b as u16) << 8)) as u32;
-                let le_u48 = |b2: u8, b3: u8, b4: u8, b5: u8, b6: u8, b7: u8| {
-                    (b2 as u64)
-                        | ((b3 as u64) << 8)
-                        | ((b4 as u64) << 16)
-                        | ((b5 as u64) << 24)
-                        | ((b6 as u64) << 32)
-                        | ((b7 as u64) << 40)
-                };
-                let candidates = [
-                    (
-                        be_u16(buf[1], buf[2]),
-                        be_u32(buf[4], buf[5], buf[6], buf[7]),
-                    ),
-                    (
-                        be_u16(buf[0], buf[1]),
-                        be_u32(buf[4], buf[5], buf[6], buf[7]),
-                    ),
-                    (
-                        be_u16(buf[2], buf[3]),
-                        be_u32(buf[4], buf[5], buf[6], buf[7]),
-                    ),
-                    (
-                        be_u16(buf[0], buf[1]),
-                        be_u32(buf[3], buf[4], buf[5], buf[6]),
-                    ),
-                    (
-                        be_u16(buf[1], buf[2]),
-                        be_u32(buf[3], buf[4], buf[5], buf[6]),
-                    ),
-                    (
-                        le_u16(buf[0], buf[1]),
-                        le_u48(buf[2], buf[3], buf[4], buf[5], buf[6], buf[7]),
-                    ),
-                ];
-                for (v2, o2) in candidates {
-                    if let Some(s2) = strls.get(&(v2, o2)) {
-                        let score = score_strl(s2);
-                        if score > best_score {
-                            best = Some(s2);
-                            best_score = score;
-                        }
-                    }
-                }
-                s = best;
-            }
+            let s = strls.get(&(v, o));
             if let Some(s) = s {
                 if missing_string_as_null && s.is_empty() {
                     b.append_null();
@@ -827,13 +653,6 @@ fn read_str_into<'a>(
     }
     scratch.reset(encoding);
     Ok(scratch.buf.as_str())
-}
-
-fn score_strl(s: &str) -> i32 {
-    let ascii = s.chars().all(|c| c.is_ascii());
-    let len = s.len() as i32;
-    let non_empty = !s.is_empty();
-    (if ascii { 1000 } else { 0 }) + (if non_empty { 10 } else { 0 }) - len
 }
 
 struct StringScratch {
@@ -916,11 +735,7 @@ fn load_strls(
         let mut tag = [0u8; 3];
         reader.read_exact(&mut tag)?;
         if &tag == b"GSO" {
-            let (mut v, mut o, data_type, len) = read_strl_header(reader, endian, ds_format)?;
-            if ds_format >= 118 {
-                v &= 0xFFFF;
-                o &= 0x0000_FFFF_FFFF_FFFF;
-            }
+            let (v, o, data_type, len) = read_strl_header(reader, endian, ds_format)?;
             if len < 0 {
                 return Err(Error::ParseError("negative strl length".to_string()));
             }
@@ -964,39 +779,42 @@ fn read_strl_header<R: Read>(
     Ok((v, o, typ[0], len))
 }
 
+/// Decodes the 8-byte `(v, o)` reference a strL cell stores.
+///
+/// 117: `v` and `o` are 4 bytes each. 118: `v` is 2 bytes, `o` 6. 119: `v` is
+/// 3 bytes, `o` 5. In 118+ the 8 bytes are one integer in the file's byte
+/// order with `v` in the first bytes, so `v` is the low part of a
+/// little-endian integer and the high part of a big-endian one.
 fn decode_strl_ref(buf: &[u8], endian: Endian, ds_format: u16) -> Result<(u32, u64)> {
-    if ds_format >= 118 {
-        if buf.len() < 8 {
-            return Err(Error::ParseError("strl ref too short".to_string()));
-        }
-        let use_little = endian == Endian::Little || (endian == Endian::Big && ds_format >= 119);
-        let v = if use_little {
-            (buf[0] as u16 | ((buf[1] as u16) << 8)) as u32
-        } else {
-            ((buf[0] as u16) << 8 | buf[1] as u16) as u32
+    let Some(bytes) = buf.get(..8).and_then(|b| <[u8; 8]>::try_from(b).ok()) else {
+        return Err(Error::ParseError("strl ref too short".to_string()));
+    };
+    if ds_format < 118 {
+        let (v, o) = match endian {
+            Endian::Little => (
+                u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+                u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+            ),
+            Endian::Big => (
+                u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+                u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+            ),
         };
-        let o = if use_little {
-            (buf[2] as u64)
-                | ((buf[3] as u64) << 8)
-                | ((buf[4] as u64) << 16)
-                | ((buf[5] as u64) << 24)
-                | ((buf[6] as u64) << 32)
-                | ((buf[7] as u64) << 40)
-        } else {
-            ((buf[2] as u64) << 40)
-                | ((buf[3] as u64) << 32)
-                | ((buf[4] as u64) << 24)
-                | ((buf[5] as u64) << 16)
-                | ((buf[6] as u64) << 8)
-                | (buf[7] as u64)
-        };
-        Ok((v, o))
-    } else {
-        let mut cursor = std::io::Cursor::new(buf);
-        let v = read_u32_endian(&mut cursor, endian)?;
-        let o = read_u32_endian(&mut cursor, endian)? as u64;
-        Ok((v, o))
+        return Ok((v, o as u64));
     }
+    let v_bits = if ds_format >= 119 { 24 } else { 16 };
+    let o_bits = 64 - v_bits;
+    let (v, o) = match endian {
+        Endian::Little => {
+            let z = u64::from_le_bytes(bytes);
+            (z & ((1 << v_bits) - 1), z >> v_bits)
+        }
+        Endian::Big => {
+            let z = u64::from_be_bytes(bytes);
+            (z >> o_bits, z & ((1 << o_bits) - 1))
+        }
+    };
+    Ok((v as u32, o))
 }
 
 fn read_u32_endian<R: Read>(reader: &mut R, endian: Endian) -> Result<u32> {
@@ -1467,4 +1285,28 @@ fn append_value_tagged(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod strl_ref_tests {
+    use super::*;
+
+    #[test]
+    fn strl_refs_split_v_and_o_by_format_in_file_byte_order() {
+        let cases: [(&[u8; 8], Endian, u16); 6] = [
+            (&[4, 0, 0, 0, 1, 0, 0, 0], Endian::Little, 117),
+            (&[0, 0, 0, 4, 0, 0, 0, 1], Endian::Big, 117),
+            (&[4, 0, 1, 0, 0, 0, 0, 0], Endian::Little, 118),
+            (&[0, 4, 0, 0, 0, 0, 0, 1], Endian::Big, 118),
+            (&[4, 0, 0, 1, 0, 0, 0, 0], Endian::Little, 119),
+            (&[0, 0, 4, 0, 0, 0, 0, 1], Endian::Big, 119),
+        ];
+        for (buf, endian, format) in cases {
+            let got = decode_strl_ref(buf, endian, format).expect("8 bytes");
+            assert_eq!(got, (4, 1), "{endian:?} {format}");
+        }
+        // 119 allows v above 16 bits.
+        let got = decode_strl_ref(&[0x01, 0x00, 0x01, 0, 0, 0, 0, 0x02], Endian::Big, 119);
+        assert_eq!(got.expect("8 bytes"), (0x01_0001, 2));
+    }
 }

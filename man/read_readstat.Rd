@@ -14,6 +14,7 @@ read_readstat(
   skip = 0,
   n_max = Inf,
   value_labels = TRUE,
+  empty_string_as_null = TRUE,
   threads = NULL,
   format = NULL
 )
@@ -40,6 +41,11 @@ are never decoded.}
 \item{value_labels}{If \code{TRUE} (default), columns with value labels are
 returned as strings holding the labels; if \code{FALSE}, the raw codes are kept.
 Ignored for SAS files, whose labels live in a separate catalog.}
+
+\item{empty_string_as_null}{If \code{TRUE} (default), empty strings are read as
+null. SAS, Stata and SPSS have no missing value for strings and store an
+empty string instead, so null is usually what is meant. If \code{FALSE}, they
+are kept as \code{""}, like haven does.}
 
 \item{threads}{Number of decoding threads. \code{NULL} (default) picks one per
 physical core.}

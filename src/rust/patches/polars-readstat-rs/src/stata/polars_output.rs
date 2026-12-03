@@ -409,7 +409,7 @@ pub fn schema_from_stata_metadata(
                     StataTimeFormatKind::DateTime => {
                         DataType::Datetime(TimeUnit::Milliseconds, None)
                     }
-                    StataTimeFormatKind::Time { .. } => DataType::Time,
+                    StataTimeFormatKind::Time => DataType::Time,
                 }
             } else {
                 match var.var_type {
@@ -452,7 +452,7 @@ pub fn schema_from_stata_metadata(
 pub(crate) enum StataTimeFormatKind {
     Date(StataDateUnit),
     DateTime,
-    Time { null_on_datetime: bool },
+    Time,
 }
 
 /// Unit of a Stata date-like display format. Only `Day` (`%td`) counts days
@@ -557,17 +557,22 @@ pub(crate) fn stata_time_format_kind(
                     } else {
                         None
                     }
-                } else {
-                    if allow_datetime(var_type) {
-                        let has_date_tokens = rest
-                            .chars()
-                            .any(|c| matches!(c, 'C' | 'c' | 'Y' | 'y' | 'N' | 'n' | 'D' | 'd'));
-                        Some(StataTimeFormatKind::Time {
-                            null_on_datetime: has_date_tokens,
-                        })
+                } else if allow_datetime(var_type) {
+                    // A custom display format: time of day only if it shows no
+                    // date part (century/year/day-of-year/month/day/day name).
+                    // `M` alone is minutes, `Mon`/`Month` a month name.
+                    let has_date_tokens = rest.contains("Mon")
+                        || rest.contains("mon")
+                        || rest.chars().any(|c| {
+                            matches!(c, 'C' | 'c' | 'Y' | 'y' | 'J' | 'j' | 'N' | 'n' | 'D' | 'd')
+                        });
+                    if has_date_tokens {
+                        Some(StataTimeFormatKind::DateTime)
                     } else {
-                        None
+                        Some(StataTimeFormatKind::Time)
                     }
+                } else {
+                    None
                 }
             }
             'd' | 'w' | 'm' | 'q' | 'h' | 'y' => {
@@ -664,14 +669,10 @@ pub(crate) fn apply_stata_time_formats(
             StataTimeFormatKind::DateTime => map_i64(df, name, |v| v.checked_sub(OFFSET_MS))?
                 .into_series()
                 .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))?,
-            StataTimeFormatKind::Time { null_on_datetime } => {
-                if *null_on_datetime {
-                    Series::full_null(name.as_str().into(), df.height(), &DataType::Time)
-                } else {
-                    map_i64(df, name, |v| v.rem_euclid(DAY_MS).checked_mul(1_000_000))?
-                        .into_series()
-                        .cast(&DataType::Time)?
-                }
+            StataTimeFormatKind::Time => {
+                map_i64(df, name, |v| v.rem_euclid(DAY_MS).checked_mul(1_000_000))?
+                    .into_series()
+                    .cast(&DataType::Time)?
             }
         };
         df.with_column(out.into_column())?;
@@ -692,6 +693,19 @@ mod period_tests {
         assert_eq!(days_from_civil(1970, 1, 1), 0);
         assert_eq!(days_from_civil(1960, 1, 1), -3653);
         assert_eq!(days_from_civil(2000, 3, 1), 11_017);
+    }
+
+    #[test]
+    fn tc_custom_formats_with_a_date_part_are_datetimes() {
+        use super::{stata_time_format_kind, StataTimeFormatKind as K};
+        use crate::stata::types::{NumericType, VarType};
+        let dbl = VarType::Numeric(NumericType::Double);
+        let kind = |f: &str| stata_time_format_kind(Some(f), &dbl);
+        assert!(matches!(kind("%tc"), Some(K::DateTime)));
+        assert!(matches!(kind("%tcCCYY-NN-DD_HH:MM:SS"), Some(K::DateTime)));
+        assert!(matches!(kind("%tcDD_Mon_CCYY"), Some(K::DateTime)));
+        assert!(matches!(kind("%tcHH:MM:SS"), Some(K::Time)));
+        assert!(matches!(kind("%tchh:MM_am"), Some(K::Time)));
     }
 
     #[test]

@@ -18,6 +18,25 @@ pub use types::{Alignment, Endian, Header, Measure, Metadata, VarType};
 
 const SPSS_DURATION_MICROS_PER_SECOND: f64 = 1_000_000.0;
 
+/// Seconds from SPSS's epoch (1582-10-14) to 1970-01-01.
+const SPSS_EPOCH_SHIFT_SECS: f64 = 12_219_379_200.0;
+
+/// SPSS date (seconds since 1582-10-14) → days since 1970-01-01.
+pub(crate) fn spss_date_to_days(seconds: f64) -> i32 {
+    ((seconds - SPSS_EPOCH_SHIFT_SECS) / 86_400.0).floor() as i32
+}
+
+/// SPSS datetime (seconds since 1582-10-14) → milliseconds since 1970-01-01,
+/// keeping fractional seconds.
+pub(crate) fn spss_datetime_to_millis(seconds: f64) -> i64 {
+    ((seconds - SPSS_EPOCH_SHIFT_SECS) * 1_000.0).round() as i64
+}
+
+/// SPSS time (seconds since midnight) → nanoseconds, keeping fractional seconds.
+pub(crate) fn spss_time_to_nanos(seconds: f64) -> i64 {
+    (seconds * 1_000_000_000.0).round() as i64
+}
+
 pub(crate) fn spss_duration_to_micros(seconds: f64) -> Result<i64> {
     let micros = (seconds * SPSS_DURATION_MICROS_PER_SECOND).round();
     let upper_exclusive = -(i64::MIN as f64);
