@@ -114,3 +114,21 @@ test_that("SAS rows marked deleted are dropped (haven keeps them)", {
   skip_if_no_fixture(path)
   expect_identical(read_readstat(path)$height, 2088L)
 })
+
+test_that("SAS DATE-formatted columns are read as Date", {
+  path <- fixture("sas", "sas_to_csv", "salesbyday.sas7bdat")
+  skip_if_no_fixture(path)
+  date <- to_df(read_readstat(path)$head(1))$Date
+  expect_s3_class(date, "Date")
+  expect_equal(date, as.Date("2001-04-01"))
+})
+
+test_that("old Stata (104-111) long -2147483648 is a value, not missing", {
+  # Valid in formats < 113 (only 2147483647 is missing). It is kept in polars;
+  # converting to an R integer vector turns it into NA, since R uses INT_MIN
+  # for NA_integer_.
+  path <- fixture("stata", "stata_int_validranges_104.dta")
+  skip_if_no_fixture(path)
+  long <- read_readstat(path)$get_column("long")
+  expect_identical(as.vector(long$cast(polars::pl$Float64)), c(-2147483648, 2147483646))
+})
