@@ -89,3 +89,20 @@ test_that("SAS column names stored on a trailing AMD page are read (patched crat
     )
   )
 })
+
+test_that("Stata period formats (%tw/%tm/%tq/%th/%ty) map to the period's first day (patched crate)", {
+  path <- fixture("stata", "stata9_117.dta")
+  skip_if_no_fixture(path)
+  df <- to_df(read_readstat(path)$head(2))
+  exp <- as.Date(c("1960-01-01", "2000-01-01"))
+  for (nm in c("date_tw", "date_tm", "date_tq", "date_th", "date_ty")) {
+    expect_equal(df[[nm]], exp, info = nm)
+  }
+
+  path <- fixture("stata", "stata2_117.dta")
+  skip_if_no_fixture(path)
+  row <- to_df(read_readstat(path)$head(1))
+  expect_equal(row$weekly_date, as.Date("2010-01-08"))
+  expect_equal(row$monthly_date, as.Date("2010-01-01"))
+  expect_equal(row$yearly_date, as.Date("2010-01-01"))
+})

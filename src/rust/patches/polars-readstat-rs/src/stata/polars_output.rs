@@ -521,7 +521,7 @@ pub fn schema_from_stata_metadata(
         } else {
             if let Some(kind) = stata_time_format_kind(var.format.as_deref(), &var.var_type) {
                 match kind {
-                    StataTimeFormatKind::Date => DataType::Date,
+                    StataTimeFormatKind::Date(_) => DataType::Date,
                     StataTimeFormatKind::DateTime => {
                         DataType::Datetime(TimeUnit::Milliseconds, None)
                     }
@@ -566,9 +566,72 @@ pub fn schema_from_stata_metadata(
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum StataTimeFormatKind {
-    Date,
+    Date(StataDateUnit),
     DateTime,
     Time { null_on_datetime: bool },
+}
+
+/// Unit of a Stata date-like display format. Only `Day` (`%td`) counts days
+/// since 1960-01-01; the others count periods since 1960 (`%ty` holds the
+/// calendar year itself) and are mapped to the first day of the period.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StataDateUnit {
+    Day,
+    Week,
+    Month,
+    Quarter,
+    Half,
+    Year,
+}
+
+impl StataDateUnit {
+    fn from_char(c: char) -> Option<Self> {
+        match c {
+            'd' => Some(Self::Day),
+            'w' => Some(Self::Week),
+            'm' => Some(Self::Month),
+            'q' => Some(Self::Quarter),
+            'h' => Some(Self::Half),
+            'y' => Some(Self::Year),
+            _ => None,
+        }
+    }
+}
+
+/// Days from 1970-01-01 to the given proleptic Gregorian date
+/// (Howard Hinnant's `days_from_civil`).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Convert a Stata period value (`%tw/%tm/%tq/%th/%ty`) to days since
+/// 1970-01-01, i.e. the first day of that period. Stata weeks are 52 per
+/// year, starting on Jan 1 (week 52 absorbs the remaining 1–2 days).
+fn stata_period_to_days(value: f64, unit: StataDateUnit) -> Option<i32> {
+    if !value.is_finite() {
+        return None;
+    }
+    let v = value.floor();
+    // Far outside any representable date; avoids i64 overflow below.
+    if v.abs() > 1e12 {
+        return None;
+    }
+    let v = v as i64;
+    let (year, month, extra_days) = match unit {
+        StataDateUnit::Day => return i32::try_from(v - 3653).ok(),
+        StataDateUnit::Week => (1960 + v.div_euclid(52), 1, 7 * v.rem_euclid(52)),
+        StataDateUnit::Month => (1960 + v.div_euclid(12), v.rem_euclid(12) + 1, 0),
+        StataDateUnit::Quarter => (1960 + v.div_euclid(4), 3 * v.rem_euclid(4) + 1, 0),
+        StataDateUnit::Half => (1960 + v.div_euclid(2), 6 * v.rem_euclid(2) + 1, 0),
+        StataDateUnit::Year => (v, 1, 0),
+    };
+    i32::try_from(days_from_civil(year, month, 1) + extra_days).ok()
 }
 
 fn allow_date(var_type: &VarType) -> bool {
@@ -625,7 +688,7 @@ pub(crate) fn stata_time_format_kind(
             }
             'd' | 'w' | 'm' | 'q' | 'h' | 'y' => {
                 if allow_date(var_type) {
-                    Some(StataTimeFormatKind::Date)
+                    StataDateUnit::from_char(unit).map(StataTimeFormatKind::Date)
                 } else {
                     None
                 }
@@ -648,7 +711,7 @@ pub(crate) fn stata_time_format_kind(
             }
             'd' | 'w' | 'm' | 'q' | 'h' | 'y' => {
                 if allow_date(var_type) {
-                    Some(StataTimeFormatKind::Date)
+                    StataDateUnit::from_char(unit).map(StataTimeFormatKind::Date)
                 } else {
                     None
                 }
@@ -680,9 +743,27 @@ pub(crate) fn apply_stata_time_formats(
             continue;
         }
         let expr = match kind {
-            StataTimeFormatKind::Date => (col(name).cast(DataType::Int64) - lit(offset_days))
-                .cast(DataType::Date)
-                .alias(name),
+            StataTimeFormatKind::Date(StataDateUnit::Day) => (col(name).cast(DataType::Int64)
+                - lit(offset_days))
+            .cast(DataType::Date)
+            .alias(name),
+            StataTimeFormatKind::Date(unit) => {
+                // Calendar arithmetic (variable-length months/years) is done
+                // eagerly; replace the column in place and skip the lazy pass.
+                let unit = *unit;
+                let values = df.column(name)?.cast(&DataType::Float64)?;
+                let days: Int32Chunked = values
+                    .f64()?
+                    .iter()
+                    .map(|v| v.and_then(|v| stata_period_to_days(v, unit)))
+                    .collect();
+                let dates = days
+                    .with_name(name.as_str().into())
+                    .into_series()
+                    .cast(&DataType::Date)?;
+                df.with_column(dates.into_column())?;
+                continue;
+            }
             StataTimeFormatKind::DateTime => (col(name).cast(DataType::Int64) - lit(offset_ms))
                 .cast(DataType::Datetime(TimeUnit::Milliseconds, None))
                 .alias(name),
@@ -706,4 +787,33 @@ pub(crate) fn apply_stata_time_formats(
         .collect()
         .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod period_tests {
+    use super::{days_from_civil, stata_period_to_days, StataDateUnit};
+
+    fn days(y: i64, m: i64, d: i64) -> Option<i32> {
+        i32::try_from(days_from_civil(y, m, d)).ok()
+    }
+
+    #[test]
+    fn civil_epoch() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(1960, 1, 1), -3653);
+        assert_eq!(days_from_civil(2000, 3, 1), 11_017);
+    }
+
+    #[test]
+    fn stata_periods_map_to_period_start() {
+        use StataDateUnit::*;
+        assert_eq!(stata_period_to_days(0.0, Day), days(1960, 1, 1));
+        assert_eq!(stata_period_to_days(600.0, Month), days(2010, 1, 1));
+        assert_eq!(stata_period_to_days(-1.0, Month), days(1959, 12, 1));
+        assert_eq!(stata_period_to_days(201.0, Quarter), days(2010, 4, 1));
+        assert_eq!(stata_period_to_days(101.0, Half), days(2010, 7, 1));
+        assert_eq!(stata_period_to_days(2010.0, Year), days(2010, 1, 1));
+        assert_eq!(stata_period_to_days(52.0 * 50.0 + 1.0, Week), days(2010, 1, 8));
+        assert_eq!(stata_period_to_days(f64::NAN, Month), None);
+    }
 }
