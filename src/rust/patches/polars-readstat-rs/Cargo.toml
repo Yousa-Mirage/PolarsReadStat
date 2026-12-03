@@ -36,7 +36,7 @@ autotests = false
 autobenches = false
 description = "Pure Rust readers for SAS, Stata, and SPSS with Polars and Arrow outputs"
 readme = "README.md"
-license = "Apache-2.0"
+license = "MIT"
 repository = "https://github.com/jrothbaum/polars_readstat"
 
 [features]
