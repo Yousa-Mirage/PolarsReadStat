@@ -19,6 +19,7 @@ Imports:
 Suggests:
     bench,
     haven,
+    spelling,
     testthat (>= 3.0.0)
 Additional_repositories: https://community.r-multiverse.org
 Config/testthat/edition: 3

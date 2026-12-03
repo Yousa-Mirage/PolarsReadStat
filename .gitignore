@@ -19,5 +19,8 @@ AGENTS.md
 # Reference
 *.xml
 
+# Site
+docs
+
 # Test Files
 tests/testthat/fixtures
