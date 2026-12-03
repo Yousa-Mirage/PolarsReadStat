@@ -1,0 +1,27 @@
+Package: polarsreadstat
+Title: Fast Reading of SAS, Stata and SPSS Files into 'Polars'
+Version: 0.0.0.9000
+Authors@R: 
+    c(person(given = "Hao",
+             family = "Cheng",
+             role = c("aut", "cre", "cph"),
+             email = "Yousa-Mirage@foxmail.com"))
+Description: Reads SAS ('.sas7bdat', '.xpt'), Stata ('.dta') and SPSS
+    ('.sav', '.zsav') files into 'polars' DataFrames using a multi-threaded
+    Rust parser, handing data over through the Arrow C stream interface.
+License: MIT + file LICENSE
+Config/roxygen2/version: 8.1.1
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+SystemRequirements: Cargo (Rust's package manager), rustc
+Imports:
+    nanoarrow,
+    polars
+Suggests:
+    bench,
+    haven,
+    testthat (>= 3.0.0)
+Additional_repositories: https://community.r-multiverse.org
+Config/testthat/edition: 3
+Config/testthat/parallel: true
+Language: en-US

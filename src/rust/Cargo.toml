@@ -1,0 +1,31 @@
+[package]
+name = "polarsreadstat"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+savvy = "0.11"
+polars-readstat-rs = "0.27"
+# Same major as polars-readstat-rs so Cargo unifies to a single polars build.
+polars = { version = "0.55", default-features = false }
+polars-arrow = "0.55"
+
+[lints.clippy]
+expect_used = "deny"
+unwrap_used = "deny"
+
+[lints.rust]
+warnings = "deny"
+
+[profile.release]
+opt-level = 3
+strip = true
+lto = true
+# Unwind (not abort) so savvy's catch_unwind turns parser panics on malformed
+# files into R errors instead of killing the R session.
+panic = "unwind"
+codegen-units = 1

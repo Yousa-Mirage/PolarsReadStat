@@ -1,0 +1,73 @@
+fixture <- function(...) test_path("fixtures", ...)
+
+skip_if_no_fixture <- function(path) {
+  skip_if_not(file.exists(path), "fixtures not available")
+}
+
+to_df <- function(x) as.data.frame(x)
+
+test_that("each format reads with the same shape as haven", {
+  skip_if_not_installed("haven")
+  cases <- list(
+    list(fixture("stata", "sample.dta"), haven::read_dta),
+    list(fixture("spss", "sample_large.sav"), haven::read_sav),
+    list(fixture("spss", "sample.zsav"), haven::read_sav),
+    list(fixture("sas", "xpt", "ACQ_G.xpt"), haven::read_xpt),
+    list(fixture("sas", "data_AHS2013", "rmov.sas7bdat"), haven::read_sas)
+  )
+  for (case in cases) {
+    skip_if_no_fixture(case[[1]])
+    ours <- read_readstat(case[[1]])
+    theirs <- case[[2]](case[[1]])
+    expect_s3_class(ours, "polars_data_frame")
+    expect_identical(ours$height, nrow(theirs), info = case[[1]])
+    expect_identical(ours$columns, names(theirs), info = case[[1]])
+  }
+})
+
+test_that("numeric columns match haven", {
+  skip_if_not_installed("haven")
+  path <- fixture("sas", "data_AHS2013", "rmov.sas7bdat")
+  skip_if_no_fixture(path)
+  ours <- to_df(read_readstat(path))
+  theirs <- haven::zap_labels(haven::read_sas(path))
+  num <- names(theirs)[vapply(theirs, is.double, logical(1))]
+  for (nm in num) {
+    expect_equal(as.double(ours[[nm]]), as.double(theirs[[nm]]), info = nm)
+  }
+})
+
+test_that("col_select keeps requested order, skip/n_max slice rows", {
+  path <- fixture("stata", "sample.dta")
+  skip_if_no_fixture(path)
+  full <- read_readstat(path)
+  cols <- rev(full$columns[1:3])
+
+  sel <- read_readstat(path, col_select = cols)
+  expect_identical(sel$columns, cols)
+
+  sliced <- read_readstat(path, skip = 5, n_max = 10)
+  expect_identical(sliced$height, 10L)
+  expect_equal(to_df(sliced), to_df(full$slice(5, 10)))
+
+  expect_identical(read_readstat(path, n_max = 0)$height, 0L)
+  expect_identical(read_readstat(path, n_max = 0)$columns, full$columns)
+})
+
+test_that("format-specific readers and threads give identical results", {
+  path <- fixture("stata", "sample.dta")
+  skip_if_no_fixture(path)
+  expect_equal(to_df(read_dta(path)), to_df(read_readstat(path, threads = 1)))
+})
+
+test_that("bad input is an R error, not a crash", {
+  expect_error(read_readstat("does-not-exist.dta"))
+  path <- fixture("stata", "sample.dta")
+  skip_if_no_fixture(path)
+  expect_error(read_readstat(path, col_select = "no_such_column"), "no_such_column")
+  expect_error(read_readstat(path, skip = -1), "skip")
+
+  bad <- fixture("sas", "data", "invalid_magic_number.err")
+  skip_if_no_fixture(bad)
+  expect_error(read_readstat(bad, format = "sas"))
+})
