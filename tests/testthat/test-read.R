@@ -71,3 +71,21 @@ test_that("bad input is an R error, not a crash", {
   skip_if_no_fixture(bad)
   expect_error(read_readstat(bad, format = "sas"))
 })
+
+test_that("SAS column names stored on a trailing AMD page are read (patched crate)", {
+  path <- fixture("sas", "sas_to_csv", "flightdelays.sas7bdat")
+  skip_if_no_fixture(path)
+  expect_identical(
+    read_readstat(path)$columns,
+    c(
+      "FlightNumber",
+      "Date",
+      "Origin",
+      "Destination",
+      "DelayCategory",
+      "DestinationType",
+      "DayOfWeek",
+      "Delay"
+    )
+  )
+})

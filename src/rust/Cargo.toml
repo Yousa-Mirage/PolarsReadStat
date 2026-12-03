@@ -29,3 +29,7 @@ lto = true
 # files into R errors instead of killing the R session.
 panic = "unwind"
 codegen-units = 1
+
+# Locally patched copy of polars-readstat-rs 0.27.1. See src/rust/patches/README.md.
+[patch.crates-io]
+polars-readstat-rs = { path = "patches/polars-readstat-rs" }

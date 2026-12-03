@@ -1,0 +1,1633 @@
+use crate::constants::{
+    DATETIME_FORMATS, DATE_FORMATS, SAS_EPOCH_OFFSET_DAYS, SECONDS_PER_DAY, TIME_FORMATS,
+};
+use crate::data::DataReader;
+use crate::error::{Error, Result};
+use crate::page::PageReader;
+use crate::reader::{data_reader_at_page_range, Sas7bdatReader};
+use crate::source::{ReadSeek, ReadSource};
+use crate::types::{Column as SasColumn, ColumnType, Endian, Format, Header, Metadata};
+use crate::value::Value;
+use polars::prelude::*;
+use std::cmp::min;
+use std::io::{BufReader, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+
+/// Build a Polars DataFrame from rows of parsed values
+pub struct DataFrameBuilder {
+    columns_meta: Vec<SasColumn>,
+    buffers: Vec<ColumnBuffer>,
+    /// Reused across `add_row_raw` calls to decode each string cell without a
+    /// fresh heap allocation per cell (most SAS files are dominated by narrow
+    /// flag/code character columns, so per-cell allocation is the hot cost).
+    str_scratch: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ColumnKind {
+    Numeric,
+    Date,
+    DateTime,
+    Time,
+    Character,
+}
+
+/// Pre-computed plan for parsing a column directly from raw row bytes.
+#[derive(Clone)]
+pub(crate) struct ColumnPlan {
+    pub start: usize,
+    pub end: usize,
+    pub kind: ColumnKind,
+    pub endian: crate::types::Endian,
+    pub encoding_byte: u8,
+    pub encoding: &'static encoding_rs::Encoding,
+    pub missing_string_as_null: bool,
+    pub output_index: usize,
+}
+
+impl ColumnPlan {
+    /// Build plans for the given columns.
+    pub fn build_plans(
+        metadata: &Metadata,
+        col_indices: Option<&[usize]>,
+        endian: crate::types::Endian,
+        missing_string_as_null: bool,
+    ) -> Vec<ColumnPlan> {
+        let encoding = crate::encoding::get_encoding(metadata.encoding_byte);
+        let columns: Vec<&SasColumn> = match col_indices {
+            Some(indices) => indices.iter().map(|&i| &metadata.columns[i]).collect(),
+            None => metadata.columns.iter().collect(),
+        };
+        let mut plans: Vec<ColumnPlan> = columns
+            .iter()
+            .enumerate()
+            .map(|(output_index, col)| ColumnPlan {
+                start: col.offset,
+                end: col.offset + col.length,
+                kind: kind_for_column(col),
+                endian,
+                encoding_byte: metadata.encoding_byte,
+                encoding,
+                missing_string_as_null,
+                output_index,
+            })
+            .collect();
+        // Improve cache locality by reading row bytes in offset order.
+        plans.sort_by_key(|plan| plan.start);
+        plans
+    }
+}
+
+enum ColumnBuffer {
+    Numeric(PrimitiveChunkedBuilder<Float64Type>),
+    Date(PrimitiveChunkedBuilder<Int32Type>),
+    DateTime(PrimitiveChunkedBuilder<Int64Type>),
+    Time(PrimitiveChunkedBuilder<Int64Type>),
+    Character(StringChunkedBuilder),
+}
+
+impl DataFrameBuilder {
+    pub fn new(metadata: &Metadata, capacity: usize) -> Self {
+        let columns_meta = metadata.columns.clone();
+        let buffers = columns_meta
+            .iter()
+            .map(|col| ColumnBuffer::with_capacity(kind_for_column(col), &col.name, capacity))
+            .collect();
+        Self {
+            columns_meta,
+            buffers,
+            str_scratch: Vec::new(),
+        }
+    }
+
+    pub fn new_with_columns(
+        metadata: &Metadata,
+        column_indices: &[usize],
+        capacity: usize,
+    ) -> Self {
+        let columns_meta: Vec<SasColumn> = column_indices
+            .iter()
+            .map(|&idx| metadata.columns[idx].clone())
+            .collect();
+        let buffers = columns_meta
+            .iter()
+            .map(|col| ColumnBuffer::with_capacity(kind_for_column(col), &col.name, capacity))
+            .collect();
+        Self {
+            columns_meta,
+            buffers,
+            str_scratch: Vec::new(),
+        }
+    }
+
+    pub fn add_row_ref(&mut self, row: &[Value]) -> Result<()> {
+        if row.len() != self.columns_meta.len() {
+            return Err(Error::ColumnCountMismatch {
+                expected: self.columns_meta.len(),
+                actual: row.len(),
+            });
+        }
+        for (idx, value) in row.iter().enumerate() {
+            let column = &self.columns_meta[idx];
+            let buffer = &mut self.buffers[idx];
+            push_value_ref(buffer, column, value);
+        }
+        Ok(())
+    }
+
+    /// Add a row directly from raw bytes, bypassing the Value enum entirely.
+    /// `plans` must match the builder's columns in order.
+    pub(crate) fn add_row_raw(&mut self, row_bytes: &[u8], plans: &[ColumnPlan]) {
+        for plan in plans.iter() {
+            let pos = plan.output_index;
+            let start = plan.start;
+            let end = plan.end;
+            if end > row_bytes.len() {
+                // Out of bounds → null
+                match &mut self.buffers[pos] {
+                    ColumnBuffer::Numeric(b) => b.append_null(),
+                    ColumnBuffer::Date(b) => b.append_null(),
+                    ColumnBuffer::DateTime(b) => b.append_null(),
+                    ColumnBuffer::Time(b) => b.append_null(),
+                    ColumnBuffer::Character(b) => b.append_null(),
+                }
+                continue;
+            }
+            match plan.kind {
+                ColumnKind::Numeric
+                | ColumnKind::Date
+                | ColumnKind::DateTime
+                | ColumnKind::Time => {
+                    let (value, is_missing) = crate::value::decode_numeric_bytes_mask(
+                        plan.endian,
+                        &row_bytes[start..end],
+                    );
+                    match plan.kind {
+                        ColumnKind::Numeric => {
+                            if let ColumnBuffer::Numeric(b) = &mut self.buffers[pos] {
+                                if is_missing {
+                                    b.append_null();
+                                } else {
+                                    b.append_value(value);
+                                }
+                            }
+                        }
+                        ColumnKind::Date => {
+                            if let ColumnBuffer::Date(b) = &mut self.buffers[pos] {
+                                if is_missing {
+                                    b.append_null();
+                                } else {
+                                    b.append_value(to_date_value(value));
+                                }
+                            }
+                        }
+                        ColumnKind::DateTime => {
+                            if let ColumnBuffer::DateTime(b) = &mut self.buffers[pos] {
+                                if is_missing {
+                                    b.append_null();
+                                } else {
+                                    b.append_value(to_datetime_value(value));
+                                }
+                            }
+                        }
+                        ColumnKind::Time => {
+                            if let ColumnBuffer::Time(b) = &mut self.buffers[pos] {
+                                if is_missing {
+                                    b.append_null();
+                                } else {
+                                    b.append_value((value * 1_000_000_000.0) as i64);
+                                }
+                            }
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+                ColumnKind::Character => {
+                    let bytes = &row_bytes[start..end];
+                    let trimmed = crate::text_utils::trim_padded_c_string(bytes);
+                    if trimmed.is_empty() {
+                        if let ColumnBuffer::Character(b) = &mut self.buffers[pos] {
+                            if plan.missing_string_as_null {
+                                b.append_null();
+                            } else {
+                                b.append_value("");
+                            }
+                        }
+                    } else {
+                        self.str_scratch.clear();
+                        crate::encoding::decode_string_into(
+                            trimmed,
+                            plan.encoding_byte,
+                            plan.encoding,
+                            &mut self.str_scratch,
+                        );
+                        // decode_string_into always emits valid UTF-8 (encoding_rs's
+                        // guarantee, plus the hand-rolled Latin-1 branch does too).
+                        let s = std::str::from_utf8(&self.str_scratch)
+                            .expect("decode_string_into always produces valid UTF-8");
+                        if let ColumnBuffer::Character(b) = &mut self.buffers[pos] {
+                            b.append_value(s);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn build(self) -> Result<DataFrame> {
+        let mut columns = Vec::with_capacity(self.columns_meta.len());
+        for (_column, buffer) in self.columns_meta.iter().zip(self.buffers.into_iter()) {
+            let series = match buffer {
+                ColumnBuffer::Numeric(builder) => builder.finish().into_series(),
+                ColumnBuffer::Date(builder) => {
+                    builder.finish().into_series().cast(&DataType::Date)?
+                }
+                ColumnBuffer::DateTime(builder) => builder
+                    .finish()
+                    .into_series()
+                    .cast(&DataType::Datetime(TimeUnit::Microseconds, None))?,
+                ColumnBuffer::Time(builder) => {
+                    builder.finish().into_series().cast(&DataType::Time)?
+                }
+                ColumnBuffer::Character(builder) => builder.finish().into_series(),
+            };
+            columns.push(series.into());
+        }
+        DataFrame::new_infer_height(columns).map_err(|e| e.into())
+    }
+}
+
+impl ColumnBuffer {
+    fn with_capacity(kind: ColumnKind, name: &str, capacity: usize) -> Self {
+        match kind {
+            ColumnKind::Numeric => ColumnBuffer::Numeric(
+                PrimitiveChunkedBuilder::<Float64Type>::new(name.into(), capacity),
+            ),
+            ColumnKind::Date => ColumnBuffer::Date(PrimitiveChunkedBuilder::<Int32Type>::new(
+                name.into(),
+                capacity,
+            )),
+            ColumnKind::DateTime => ColumnBuffer::DateTime(
+                PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), capacity),
+            ),
+            ColumnKind::Time => ColumnBuffer::Time(PrimitiveChunkedBuilder::<Int64Type>::new(
+                name.into(),
+                capacity,
+            )),
+            ColumnKind::Character => {
+                ColumnBuffer::Character(StringChunkedBuilder::new(name.into(), capacity))
+            }
+        }
+    }
+}
+
+pub(crate) fn kind_for_column(column: &SasColumn) -> ColumnKind {
+    match column.col_type {
+        ColumnType::Character => ColumnKind::Character,
+        ColumnType::Numeric => {
+            // IMPORTANT: Check DATETIME before DATE since "DATETIME" starts with "DATE"
+            if is_datetime_format(&column.format) {
+                ColumnKind::DateTime
+            } else if is_date_format(&column.format) {
+                ColumnKind::Date
+            } else if is_time_format(&column.format) {
+                ColumnKind::Time
+            } else {
+                ColumnKind::Numeric
+            }
+        }
+    }
+}
+
+fn push_value_ref(buffer: &mut ColumnBuffer, column: &SasColumn, value: &Value) {
+    match (buffer, value, column.col_type) {
+        (ColumnBuffer::Numeric(builder), Value::Numeric(v), ColumnType::Numeric) => {
+            builder.append_option(*v)
+        }
+        (ColumnBuffer::Date(builder), Value::Numeric(v), ColumnType::Numeric) => {
+            builder.append_option(to_date(*v))
+        }
+        (ColumnBuffer::DateTime(builder), Value::Numeric(v), ColumnType::Numeric) => {
+            builder.append_option(to_datetime(*v))
+        }
+        (ColumnBuffer::Time(builder), Value::Numeric(v), ColumnType::Numeric) => {
+            builder.append_option(to_time(*v))
+        }
+        (ColumnBuffer::Character(builder), Value::Character(v), ColumnType::Character) => {
+            if let Some(s) = v {
+                builder.append_value(s);
+            } else {
+                builder.append_null();
+            }
+        }
+        (ColumnBuffer::Numeric(builder), _, _) => builder.append_null(),
+        (ColumnBuffer::Date(builder), _, _) => builder.append_null(),
+        (ColumnBuffer::DateTime(builder), _, _) => builder.append_null(),
+        (ColumnBuffer::Time(builder), _, _) => builder.append_null(),
+        (ColumnBuffer::Character(builder), _, _) => builder.append_null(),
+    }
+}
+
+fn to_date(value: Option<f64>) -> Option<i32> {
+    value.map(to_date_value)
+}
+
+pub(crate) fn to_date_value(sas_value: f64) -> i32 {
+    sas_value.round() as i32 - SAS_EPOCH_OFFSET_DAYS
+}
+
+fn to_datetime(value: Option<f64>) -> Option<i64> {
+    value.map(|sas_seconds| {
+        let unix_seconds = sas_seconds - (SAS_EPOCH_OFFSET_DAYS as f64 * SECONDS_PER_DAY as f64);
+        (unix_seconds * 1_000_000.0) as i64
+    })
+}
+
+pub(crate) fn to_datetime_value(sas_seconds: f64) -> i64 {
+    let unix_seconds = sas_seconds - (SAS_EPOCH_OFFSET_DAYS as f64 * SECONDS_PER_DAY as f64);
+    (unix_seconds * 1_000_000.0) as i64
+}
+
+fn to_time(value: Option<f64>) -> Option<i64> {
+    value.map(|sas_seconds| (sas_seconds * 1_000_000_000.0) as i64)
+}
+
+/// Returns microseconds since midnight — matches DuckDB TIME (`duckdb_time.micros`).
+#[cfg(feature = "row_reader")]
+pub(crate) fn to_time_value(sas_seconds: f64) -> i64 {
+    (sas_seconds * 1_000_000.0) as i64
+}
+
+/// Check if format string indicates a date column
+fn is_date_format(format: &str) -> bool {
+    if format.is_empty() {
+        return false;
+    }
+    let upper = format.to_uppercase();
+    DATE_FORMATS.iter().any(|&fmt| upper.starts_with(fmt))
+}
+
+/// Check if format string indicates a datetime column
+fn is_datetime_format(format: &str) -> bool {
+    if format.is_empty() {
+        return false;
+    }
+    let upper = format.to_uppercase();
+    DATETIME_FORMATS.iter().any(|&fmt| upper.starts_with(fmt))
+}
+
+/// Check if format string indicates a time column
+fn is_time_format(format: &str) -> bool {
+    if format.is_empty() {
+        return false;
+    }
+    let upper = format.to_uppercase();
+    TIME_FORMATS.iter().any(|&fmt| upper.starts_with(fmt))
+}
+
+// --- Anonymous Scan Implementation ---
+
+pub struct SasScan {
+    path: PathBuf,
+    num_threads: Option<usize>,
+    missing_string_as_null: bool,
+    chunk_size: Option<usize>,
+    preserve_order: bool,
+    row_index_name: Option<String>,
+    compress_opts: crate::CompressOptionsLite,
+    informative_nulls: Option<crate::InformativeNullOpts>,
+}
+
+impl SasScan {
+    pub fn new(
+        path: PathBuf,
+        threads: Option<usize>,
+        missing_string_as_null: bool,
+        chunk_size: Option<usize>,
+        preserve_order: bool,
+        row_index_name: Option<String>,
+        compress_opts: crate::CompressOptionsLite,
+        informative_nulls: Option<crate::InformativeNullOpts>,
+    ) -> Self {
+        Self {
+            path,
+            num_threads: threads,
+            missing_string_as_null,
+            chunk_size,
+            preserve_order,
+            row_index_name,
+            compress_opts,
+            informative_nulls,
+        }
+    }
+}
+
+pub(crate) type SasBatchIter = Box<dyn Iterator<Item = PolarsResult<DataFrame>> + Send>;
+
+struct SlicedBatchIter {
+    inner: SasBatchIter,
+    skip: usize,
+    remaining: usize,
+}
+
+impl Iterator for SlicedBatchIter {
+    type Item = PolarsResult<DataFrame>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.remaining > 0 {
+            let df = self.inner.next()?;
+            match df {
+                Ok(df) => {
+                    let height = df.height();
+                    if self.skip >= height {
+                        self.skip -= height;
+                        continue;
+                    }
+
+                    let start = self.skip;
+                    let take = (height - start).min(self.remaining);
+                    self.skip = 0;
+                    self.remaining -= take;
+
+                    return Some(Ok(if start == 0 && take == height {
+                        df
+                    } else {
+                        df.slice(start as i64, take)
+                    }));
+                }
+                Err(err) => return Some(Err(err)),
+            }
+        }
+
+        None
+    }
+}
+
+struct RowIndexedIter {
+    inner: SasBatchIter,
+    row_index_name: String,
+    row_cursor: usize,
+}
+
+impl Iterator for RowIndexedIter {
+    type Item = PolarsResult<DataFrame>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let df = self.inner.next()?;
+        Some(df.and_then(|df| {
+            let n = df.height();
+            let result = crate::append_row_index(df, self.row_index_name.as_str(), self.row_cursor);
+            self.row_cursor += n;
+            result
+        }))
+    }
+}
+
+fn estimate_data_rows_per_page(
+    source: &dyn ReadSource,
+    header: &Header,
+    endian: Endian,
+    format: Format,
+    first_data_page: usize,
+    total_data_rows: usize,
+    data_pages: usize,
+) -> usize {
+    let avg = total_data_rows.div_ceil(data_pages.max(1)).max(1);
+    let page_bit_offset = match format {
+        Format::Bit64 => 32u64,
+        Format::Bit32 => 16u64,
+    };
+    let byte_offset = header.header_length as u64
+        + first_data_page as u64 * header.page_length as u64
+        + page_bit_offset;
+    let mut file = match source.open_reader() {
+        Ok(file) => file,
+        Err(_) => return avg,
+    };
+    if file.seek(SeekFrom::Start(byte_offset)).is_err() {
+        return avg;
+    }
+    let mut buf = [0u8; 6];
+    if std::io::Read::read_exact(&mut file, &mut buf).is_err() {
+        return avg;
+    }
+    let block_count = match endian {
+        Endian::Little => u16::from_le_bytes([buf[2], buf[3]]),
+        Endian::Big => u16::from_be_bytes([buf[2], buf[3]]),
+    } as usize;
+    block_count.max(1).min(avg)
+}
+
+/// Decode pages `[page_start, page_start + page_count)` into batches of at most
+/// `batch_size` rows.
+fn decode_page_range(
+    source: &dyn ReadSource,
+    header: &Header,
+    metadata: &Metadata,
+    endian: Endian,
+    format: Format,
+    plans: &[ColumnPlan],
+    col_indices: Option<&[usize]>,
+    batch_size: usize,
+    page_start: usize,
+    page_count: usize,
+) -> PolarsResult<Vec<DataFrame>> {
+    let to_polars = |e: crate::Error| PolarsError::ComputeError(e.to_string().into());
+    let row_length = metadata.row_length;
+    let mut data_reader = data_reader_at_page_range(
+        source, header, metadata, endian, format, page_start, page_count, 0,
+    )
+    .map_err(to_polars)?;
+
+    let mut batches = Vec::new();
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        let n_read = {
+            let _t = crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.io_decompress_ns);
+            data_reader
+                .read_rows_bulk(batch_size, &mut buf)
+                .map_err(to_polars)?
+        };
+        if n_read == 0 {
+            break;
+        }
+        let mut builder = match col_indices {
+            Some(ci) => DataFrameBuilder::new_with_columns(metadata, ci, n_read),
+            None => DataFrameBuilder::new(metadata, n_read),
+        };
+        if crate::sas::profile::enabled() {
+            let numeric_plans: Vec<ColumnPlan> = plans
+                .iter()
+                .filter(|p| !matches!(p.kind, ColumnKind::Character))
+                .cloned()
+                .collect();
+            let string_plans: Vec<ColumnPlan> = plans
+                .iter()
+                .filter(|p| matches!(p.kind, ColumnKind::Character))
+                .cloned()
+                .collect();
+            {
+                let _t = crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.numeric_parse_ns);
+                for i in 0..n_read {
+                    let rs = i * row_length;
+                    builder.add_row_raw(&buf[rs..rs + row_length], &numeric_plans);
+                }
+            }
+            {
+                let _t = crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.string_parse_ns);
+                for i in 0..n_read {
+                    let rs = i * row_length;
+                    builder.add_row_raw(&buf[rs..rs + row_length], &string_plans);
+                }
+            }
+        } else {
+            for i in 0..n_read {
+                let rs = i * row_length;
+                builder.add_row_raw(&buf[rs..rs + row_length], plans);
+            }
+        }
+        let df = {
+            let _t = crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.df_build_ns);
+            builder.build().map_err(to_polars)?
+        };
+        batches.push(df);
+    }
+    Ok(batches)
+}
+
+/// Decode pages `[first_page, total_pages)` on the shared pool, `pages_per_job` pages per
+/// job. Page byte offsets are exact (header_length + page_num * page_length) whatever the
+/// page type, and each row decompresses independently, so jobs share no state.
+fn page_jobs(
+    source: Arc<dyn ReadSource>,
+    header: Header,
+    metadata: Arc<Metadata>,
+    endian: Endian,
+    format: Format,
+    plans: Arc<Vec<ColumnPlan>>,
+    col_indices: Option<Vec<usize>>,
+    batch_size: usize,
+    first_page: usize,
+    total_pages: usize,
+    pages_per_job: usize,
+    max_running: usize,
+    ordered: bool,
+) -> crate::parallel::ParallelBatches {
+    let pages_per_job = pages_per_job.max(1);
+    let n_jobs = total_pages.saturating_sub(first_page).div_ceil(pages_per_job);
+    let job = move |j: usize| {
+        let page_start = first_page + j * pages_per_job;
+        decode_page_range(
+            source.as_ref(),
+            &header,
+            &metadata,
+            endian,
+            format,
+            &plans,
+            col_indices.as_deref(),
+            batch_size,
+            page_start,
+            pages_per_job.min(total_pages - page_start),
+        )
+    };
+    crate::parallel::ParallelBatches::new(n_jobs, max_running, ordered, Arc::new(job))
+}
+
+pub(crate) struct SerialSasBatchIter {
+    data_reader: DataReader<BufReader<Box<dyn ReadSeek>>>,
+    metadata: Metadata,
+    plans: Vec<ColumnPlan>,
+    col_indices: Option<Vec<usize>>,
+    batch_size: usize,
+    remaining: usize,
+    row_index_name: Option<String>,
+    current_row: usize,
+    // Informative-null state (empty/None when not tracking)
+    null_opts: Option<crate::InformativeNullOpts>,
+    indicator_plan_indices: Vec<usize>,
+    indicator_names: Vec<String>,
+    null_pairs: Vec<(String, String)>,
+}
+
+impl SerialSasBatchIter {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        source: Arc<dyn ReadSource>,
+        header: Header,
+        metadata: Metadata,
+        endian: Endian,
+        format: Format,
+        initial_data_subheaders: Vec<crate::data::DataSubheader>,
+        col_indices: Option<Vec<usize>>,
+        batch_size: usize,
+        total: usize,
+        missing_string_as_null: bool,
+        null_opts: Option<crate::InformativeNullOpts>,
+        skip: usize,
+        row_index_name: Option<String>,
+    ) -> PolarsResult<Self> {
+        let mut file = BufReader::new(source.open_reader()?);
+        file.seek(SeekFrom::Start(header.header_length as u64))?;
+        let page_reader = PageReader::new(file, header, endian, format);
+        let mut data_reader = DataReader::new(
+            page_reader,
+            metadata.clone(),
+            endian,
+            format,
+            initial_data_subheaders,
+        )
+        .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+
+        if skip > 0 {
+            data_reader
+                .skip_rows(skip)
+                .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+        }
+
+        let plans = ColumnPlan::build_plans(
+            &metadata,
+            col_indices.as_deref(),
+            endian,
+            missing_string_as_null,
+        );
+
+        // Compute indicator state when informative nulls are requested.
+        let (indicator_plan_indices, indicator_names, null_pairs) =
+            if let Some(ref opts) = null_opts {
+                let active_cols: Vec<&str> = match col_indices.as_deref() {
+                    Some(idx) => idx
+                        .iter()
+                        .map(|&i| metadata.columns[i].name.as_str())
+                        .collect(),
+                    None => metadata.columns.iter().map(|c| c.name.as_str()).collect(),
+                };
+                let eligible_cols: Vec<&str> = match col_indices.as_deref() {
+                    Some(idx) => idx
+                        .iter()
+                        .map(|&i| &metadata.columns[i])
+                        .filter(|c| c.col_type == crate::types::ColumnType::Numeric)
+                        .map(|c| c.name.as_str())
+                        .collect(),
+                    None => metadata
+                        .columns
+                        .iter()
+                        .filter(|c| c.col_type == crate::types::ColumnType::Numeric)
+                        .map(|c| c.name.as_str())
+                        .collect(),
+                };
+                let pairs = crate::informative_null_pairs(&active_cols, &eligible_cols, opts);
+                let ind_map: std::collections::HashMap<&str, &str> = pairs
+                    .iter()
+                    .map(|(m, i)| (m.as_str(), i.as_str()))
+                    .collect();
+                let mut ipi = Vec::new();
+                let mut inames = Vec::new();
+                for (pi, plan) in plans.iter().enumerate() {
+                    let col_name = match col_indices.as_deref() {
+                        Some(idx) => &metadata.columns[idx[plan.output_index]].name,
+                        None => &metadata.columns[plan.output_index].name,
+                    };
+                    if let Some(&ind_name) = ind_map.get(col_name.as_str()) {
+                        ipi.push(pi);
+                        inames.push(ind_name.to_string());
+                    }
+                }
+                (ipi, inames, pairs)
+            } else {
+                (Vec::new(), Vec::new(), Vec::new())
+            };
+
+        Ok(Self {
+            data_reader,
+            metadata,
+            plans,
+            col_indices,
+            batch_size,
+            remaining: total,
+            row_index_name,
+            current_row: skip,
+            null_opts,
+            indicator_plan_indices,
+            indicator_names,
+            null_pairs,
+        })
+    }
+}
+
+impl Iterator for SerialSasBatchIter {
+    type Item = PolarsResult<DataFrame>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.remaining == 0 {
+            return None;
+        }
+        let take = self.batch_size.min(self.remaining);
+        let mut builder = match self.col_indices.as_deref() {
+            Some(idx) => DataFrameBuilder::new_with_columns(&self.metadata, idx, take),
+            None => DataFrameBuilder::new(&self.metadata, take),
+        };
+
+        // Set up indicator builders if tracking informative nulls.
+        let has_inds = !self.indicator_plan_indices.is_empty();
+        let mut ind_builders: Vec<StringChunkedBuilder> = if has_inds {
+            self.indicator_names
+                .iter()
+                .map(|name| StringChunkedBuilder::new(name.as_str().into(), take))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let plan_to_ind: Vec<Option<usize>> = if has_inds {
+            let mut v = vec![None; self.plans.len()];
+            for (i, &pi) in self.indicator_plan_indices.iter().enumerate() {
+                v[pi] = Some(i);
+            }
+            v
+        } else {
+            Vec::new()
+        };
+
+        let mut read = 0usize;
+        for _ in 0..take {
+            match self.data_reader.read_row_borrowed() {
+                Ok(Some(row_bytes)) => {
+                    builder.add_row_raw(row_bytes, &self.plans);
+                    if has_inds {
+                        for (plan_pos, plan) in self.plans.iter().enumerate() {
+                            let Some(ind_idx) = plan_to_ind[plan_pos] else {
+                                continue;
+                            };
+                            let start = plan.start;
+                            let end = plan.end;
+                            let ind_builder = &mut ind_builders[ind_idx];
+                            if end > row_bytes.len() {
+                                ind_builder.append_null();
+                                continue;
+                            }
+                            match plan.kind {
+                                ColumnKind::Numeric
+                                | ColumnKind::Date
+                                | ColumnKind::DateTime
+                                | ColumnKind::Time => {
+                                    let (_val, offset) =
+                                        crate::value::decode_numeric_bytes_mask_tagged(
+                                            plan.endian,
+                                            &row_bytes[start..end],
+                                        );
+                                    match offset {
+                                        Some(off) => {
+                                            let label = crate::value::sas_offset_to_label(off);
+                                            ind_builder.append_value(&label);
+                                        }
+                                        None => ind_builder.append_null(),
+                                    }
+                                }
+                                ColumnKind::Character => {
+                                    ind_builder.append_null();
+                                }
+                            }
+                        }
+                    }
+                    read += 1;
+                }
+                Ok(None) => break,
+                Err(e) => return Some(Err(PolarsError::ComputeError(e.to_string().into()))),
+            }
+        }
+
+        if read == 0 {
+            self.remaining = 0;
+            return None;
+        }
+        self.remaining = self.remaining.saturating_sub(read);
+        let row_start = self.current_row;
+        self.current_row = self.current_row.saturating_add(read);
+
+        let base_df = match builder.build() {
+            Ok(df) => df,
+            Err(e) => return Some(Err(PolarsError::ComputeError(e.to_string().into()))),
+        };
+
+        let df = if !has_inds {
+            Ok(base_df)
+        } else {
+            // Append indicator columns and apply informative null mode.
+            let ind_series: Vec<Column> = ind_builders
+                .into_iter()
+                .map(|b| b.finish().into_series().into())
+                .collect();
+            let ind_df = match DataFrame::new_infer_height(ind_series) {
+                Ok(df) => df,
+                Err(e) => return Some(Err(e)),
+            };
+            let df_with_inds = match base_df.hstack(ind_df.columns()) {
+                Ok(df) => df,
+                Err(e) => return Some(Err(e)),
+            };
+            let null_opts = self.null_opts.as_ref().unwrap();
+            crate::apply_informative_null_mode(df_with_inds, &null_opts.mode, &self.null_pairs)
+        };
+
+        let df = match df {
+            Ok(df) => df,
+            Err(e) => return Some(Err(e)),
+        };
+
+        if let Some(ref name) = self.row_index_name {
+            Some(
+                crate::append_row_index(df, name.as_str(), row_start)
+                    .map_err(|e| PolarsError::ComputeError(e.to_string().into())),
+            )
+        } else {
+            Some(Ok(df))
+        }
+    }
+}
+
+pub(crate) fn sas_batch_iter(
+    path: PathBuf,
+    threads: Option<usize>,
+    missing_string_as_null: bool,
+    chunk_size: Option<usize>,
+    col_indices: Option<Vec<usize>>,
+    offset: usize,
+    n_rows: Option<usize>,
+    preserve_order: bool,
+    row_index_name: Option<String>,
+    informative_nulls: Option<crate::InformativeNullOpts>,
+) -> PolarsResult<SasBatchIter> {
+    let reader =
+        Sas7bdatReader::open(&path).map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+    let source = reader.source();
+    sas_batch_iter_with_reader(
+        &reader,
+        source,
+        threads,
+        missing_string_as_null,
+        chunk_size,
+        col_indices,
+        offset,
+        n_rows,
+        preserve_order,
+        row_index_name,
+        informative_nulls,
+    )
+}
+
+/// Batches of the rows `[offset, offset + n_rows)`, checked against the row count the file's
+/// header records: a file that yields fewer rows (truncated, or rows the reader could not
+/// find) or more is an error, never a silently different result.
+pub(crate) fn sas_batch_iter_with_reader(
+    reader: &Sas7bdatReader,
+    source: Arc<dyn ReadSource>,
+    threads: Option<usize>,
+    missing_string_as_null: bool,
+    chunk_size: Option<usize>,
+    col_indices: Option<Vec<usize>>,
+    offset: usize,
+    n_rows: Option<usize>,
+    preserve_order: bool,
+    row_index_name: Option<String>,
+    informative_nulls: Option<crate::InformativeNullOpts>,
+) -> PolarsResult<SasBatchIter> {
+    let max_rows = reader.metadata().row_count.saturating_sub(offset);
+    // A dataset without variables yields no rows, whatever its header's row count.
+    let expected = if reader.metadata().row_length == 0 {
+        0
+    } else {
+        n_rows.unwrap_or(max_rows).min(max_rows)
+    };
+    let inner = sas_batch_iter_unchecked(
+        reader,
+        source,
+        threads,
+        missing_string_as_null,
+        chunk_size,
+        col_indices,
+        offset,
+        n_rows,
+        preserve_order,
+        row_index_name,
+        informative_nulls,
+    )?;
+    Ok(Box::new(RowCountCheckedIter {
+        inner,
+        expected,
+        seen: 0,
+        done: false,
+        header_rows: reader.metadata().row_count,
+    }))
+}
+
+/// Errors when the batches add up to other than `expected` rows.
+struct RowCountCheckedIter {
+    inner: SasBatchIter,
+    expected: usize,
+    seen: usize,
+    done: bool,
+    header_rows: usize,
+}
+
+impl Iterator for RowCountCheckedIter {
+    type Item = PolarsResult<DataFrame>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        let mismatch = |found: &str| {
+            PolarsError::ComputeError(
+                format!(
+                    "SAS file: expected {} rows (the header records {} rows), {found}; \
+                     the file may be truncated or damaged",
+                    self.expected, self.header_rows
+                )
+                .into(),
+            )
+        };
+        match self.inner.next() {
+            Some(Ok(df)) => {
+                self.seen += df.height();
+                if self.seen > self.expected {
+                    self.done = true;
+                    return Some(Err(mismatch("but the file holds more")));
+                }
+                Some(Ok(df))
+            }
+            Some(Err(e)) => {
+                self.done = true;
+                Some(Err(e))
+            }
+            None => {
+                self.done = true;
+                if self.seen < self.expected {
+                    Some(Err(mismatch(&format!("found {}", self.seen))))
+                } else {
+                    None
+                }
+            }
+        }
+    }
+}
+
+fn sas_batch_iter_unchecked(
+    reader: &Sas7bdatReader,
+    source: Arc<dyn ReadSource>,
+    threads: Option<usize>,
+    missing_string_as_null: bool,
+    chunk_size: Option<usize>,
+    col_indices: Option<Vec<usize>>,
+    offset: usize,
+    n_rows: Option<usize>,
+    preserve_order: bool,
+    row_index_name: Option<String>,
+    informative_nulls: Option<crate::InformativeNullOpts>,
+) -> PolarsResult<SasBatchIter> {
+    let max_rows = reader.metadata().row_count.saturating_sub(offset);
+    let total = n_rows.unwrap_or(max_rows).min(max_rows);
+    let batch_size = chunk_size
+        .map(|n| n.max(1))
+        .unwrap_or_else(|| crate::default_batch_rows(reader.metadata().row_length));
+    let total_chunks = total.div_ceil(batch_size);
+    let partial_read = offset > 0 || total < reader.metadata().row_count;
+
+    if total_chunks == 0 {
+        return Ok(Box::new(std::iter::empty()));
+    }
+
+    crate::check_row_index_collision(
+        row_index_name.as_deref(),
+        reader.metadata().columns.iter().map(|c| c.name.as_str()),
+    )?;
+
+    // Every serial fallback below builds the same iterator; only the null options differ.
+    let make_serial = |null_opts: Option<crate::InformativeNullOpts>| {
+        SerialSasBatchIter::new(
+            source.clone(),
+            reader.header().clone(),
+            reader.metadata().clone(),
+            reader.endian(),
+            reader.format(),
+            reader.initial_data_subheaders().to_vec(),
+            col_indices.clone(),
+            batch_size,
+            total,
+            missing_string_as_null,
+            null_opts,
+            offset,
+            row_index_name.clone(),
+        )
+    };
+
+    // When informative nulls are requested, always use the serial path (needs row-by-row decode).
+    if let Some(null_opts) = informative_nulls {
+        // Collision check
+        let var_names: Vec<&str> = reader
+            .metadata()
+            .columns
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect();
+        let active_names: Vec<&str> = match col_indices.as_deref() {
+            Some(idx) => idx.iter().map(|&i| var_names[i]).collect(),
+            None => var_names.clone(),
+        };
+        let eligible_names: Vec<&str> = match col_indices.as_deref() {
+            Some(idx) => idx
+                .iter()
+                .map(|&i| reader.metadata().columns[i].name.as_str())
+                .filter(|_| true)
+                .zip(
+                    col_indices
+                        .as_deref()
+                        .unwrap()
+                        .iter()
+                        .map(|&i| &reader.metadata().columns[i]),
+                )
+                .filter(|(_, c)| c.col_type == crate::types::ColumnType::Numeric)
+                .map(|(name, _)| name)
+                .collect(),
+            None => reader
+                .metadata()
+                .columns
+                .iter()
+                .filter(|c| c.col_type == crate::types::ColumnType::Numeric)
+                .map(|c| c.name.as_str())
+                .collect(),
+        };
+        let pairs = crate::informative_null_pairs(&active_names, &eligible_names, &null_opts);
+        crate::check_informative_null_collisions(&var_names, &pairs)?;
+        if let Some(ref name) = row_index_name {
+            if pairs.iter().any(|(m, i)| m == name || i == name) {
+                return Err(PolarsError::ComputeError(
+                    format!("row_index_name '{name}' collides with informative-null column").into(),
+                ));
+            }
+        }
+
+        let serial = make_serial(Some(null_opts))?;
+        return Ok(Box::new(serial) as SasBatchIter);
+    }
+
+    let n_cpus = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .max(1);
+    // Uncompressed SAS is I/O-bound: hyperthreads don't help and cost extra RAM.
+    // Default to min(Polars thread pool, physical cores); users can override with `threads`.
+    let default_threads = if threads.is_none() {
+        crate::default_thread_count().min(n_cpus)
+    } else {
+        n_cpus
+    };
+    let parallel_chunks = if partial_read {
+        reader.metadata().row_count.div_ceil(batch_size)
+    } else {
+        total_chunks
+    };
+    let n_workers = min(
+        threads.unwrap_or(default_threads).max(1),
+        parallel_chunks.max(1),
+    );
+
+    if offset > 0 {
+        // The page-count estimate can't locate an exact row for offset > 0 (variable rows per
+        // page), so read [0, offset + total) through the normal parallel path and drop the
+        // first `offset` rows. Only worthwhile when the prefix is no bigger than what we keep;
+        // for a far offset with a small limit the serial skip is cheaper.
+        if n_workers > 1 && total >= offset {
+            let inner = sas_batch_iter_with_reader(
+                reader,
+                source,
+                threads,
+                missing_string_as_null,
+                Some(batch_size),
+                col_indices,
+                0,
+                Some(offset + total),
+                true,
+                row_index_name,
+                None,
+            )?;
+            return Ok(Box::new(SlicedBatchIter {
+                inner,
+                skip: offset,
+                remaining: total,
+            }) as SasBatchIter);
+        }
+        return Ok(Box::new(make_serial(None)?) as SasBatchIter);
+    }
+
+    if n_workers <= 1 {
+        return Ok(Box::new(make_serial(None)?) as SasBatchIter);
+    }
+    // Parallel jobs each decode a non-overlapping range of pages (see `page_jobs`).
+    // For compressed files, first_data_page is the first META page with data subheaders.
+    // Jobs emit variable-size batches (≤ batch_size rows); the consumer reassembles.
+
+    let header = reader.header().clone();
+    let metadata = Arc::new(reader.metadata().clone());
+    let endian = reader.endian();
+    let format = reader.format();
+
+    let plans_arc = Arc::new(ColumnPlan::build_plans(
+        &metadata,
+        col_indices.as_deref(),
+        endian,
+        missing_string_as_null,
+    ));
+
+    // Derive total page count from the source's total length — for a local file this is
+    // still just a stat(2) (see `LocalFileSource::len`); other sources provide their own
+    // cheap-or-not implementation of `ReadSource::len`.
+    let total_pages = {
+        let file_len = source.len().unwrap_or(0);
+        let data_bytes = file_len.saturating_sub(header.header_length as u64);
+        (data_bytes / header.page_length as u64) as usize
+    };
+    let first_data_page = reader.first_data_page();
+    let mix_data_rows = reader.mix_data_rows();
+    let data_pages = total_pages.saturating_sub(first_data_page);
+
+    // Phase 1: serial reader for MIX-page rows (emits batches before any parallel work).
+    let mix_iter: Option<SerialSasBatchIter> = if mix_data_rows > 0 {
+        let initial_subs = reader.initial_data_subheaders().to_vec();
+        Some(SerialSasBatchIter::new(
+            source.clone(),
+            header.clone(),
+            metadata.as_ref().clone(),
+            endian,
+            format,
+            initial_subs,
+            col_indices.clone(),
+            batch_size,
+            mix_data_rows,
+            missing_string_as_null,
+            None,
+            0,
+            row_index_name.clone(),
+        )?)
+    } else {
+        None
+    };
+
+    // If there are no DATA pages, the MIX iter (or empty) is the whole result.
+    if data_pages == 0 {
+        return Ok(match mix_iter {
+            Some(iter) => Box::new(iter) as SasBatchIter,
+            None => Box::new(std::iter::empty()) as SasBatchIter,
+        });
+    }
+
+    // Size jobs to roughly one batch each.
+    let est_rows_per_page = estimate_data_rows_per_page(
+        source.as_ref(),
+        &header,
+        endian,
+        format,
+        first_data_page,
+        reader.metadata().row_count.saturating_sub(mix_data_rows),
+        data_pages,
+    );
+    let pages_per_job = (batch_size / est_rows_per_page.max(1)).max(1);
+
+    if partial_read {
+        // offset == 0 here: serial MIX rows first, then parallel DATA pages for the rest.
+        let requested_mix_rows = mix_data_rows.min(total);
+        let mut exact_iter: SasBatchIter = if requested_mix_rows > 0 {
+            let initial_subs = reader.initial_data_subheaders().to_vec();
+            Box::new(SerialSasBatchIter::new(
+                source.clone(),
+                header.clone(),
+                metadata.as_ref().clone(),
+                endian,
+                format,
+                initial_subs,
+                col_indices.clone(),
+                batch_size,
+                requested_mix_rows,
+                missing_string_as_null,
+                None,
+                0,
+                None,
+            )?)
+        } else {
+            Box::new(std::iter::empty())
+        };
+
+        let requested_data_rows = total.saturating_sub(requested_mix_rows);
+        if requested_data_rows > 0 {
+            // Jobs are handed out lazily and the slice stops pulling once it has enough
+            // rows; capping concurrency at the estimated job count keeps a small `n_rows`
+            // from decoding `n_workers` jobs' worth of pages.
+            let jobs_needed = requested_data_rows
+                .div_ceil(est_rows_per_page.max(1) * pages_per_job)
+                .saturating_add(1);
+            let jobs = page_jobs(
+                source.clone(),
+                header.clone(),
+                metadata.clone(),
+                endian,
+                format,
+                plans_arc.clone(),
+                col_indices.clone(),
+                batch_size,
+                first_data_page,
+                total_pages,
+                pages_per_job,
+                n_workers.min(jobs_needed),
+                true,
+            );
+            let data_iter: SasBatchIter = Box::new(SlicedBatchIter {
+                inner: Box::new(jobs),
+                skip: 0,
+                remaining: requested_data_rows,
+            });
+            exact_iter = Box::new(exact_iter.chain(data_iter));
+        }
+
+        return Ok(if let Some(name) = row_index_name {
+            Box::new(RowIndexedIter {
+                inner: exact_iter,
+                row_index_name: name,
+                row_cursor: 0,
+            }) as SasBatchIter
+        } else {
+            exact_iter
+        });
+    }
+
+    // Phase 2: parallel jobs for DATA pages only (starting at first_data_page).
+    // Row index, partial reads, and compressed files all require file-order output.
+    // Compressed files need ordering so that the row-count cap (applied below) always
+    // trims the same trailing phantom rows rather than random job tails.
+    let is_compressed = reader.metadata().compression != crate::Compression::None;
+    let use_ordered =
+        preserve_order || row_index_name.is_some() || partial_read || is_compressed;
+    let jobs = page_jobs(
+        source.clone(),
+        header.clone(),
+        metadata.clone(),
+        endian,
+        format,
+        plans_arc.clone(),
+        col_indices.clone(),
+        batch_size,
+        first_data_page,
+        total_pages,
+        pages_per_job,
+        n_workers,
+        use_ordered,
+    );
+    // The row index is assigned here, from realized row counts, rather than in the jobs.
+    let parallel: SasBatchIter = match row_index_name.clone() {
+        Some(name) => Box::new(RowIndexedIter {
+            inner: Box::new(jobs),
+            row_index_name: name,
+            row_cursor: mix_data_rows,
+        }),
+        None => Box::new(jobs),
+    };
+    let base_iter: SasBatchIter = match mix_iter {
+        Some(mix) => Box::new(mix.chain(parallel)),
+        None => parallel,
+    };
+
+    if partial_read {
+        Ok(Box::new(SlicedBatchIter {
+            inner: base_iter,
+            skip: offset,
+            remaining: total,
+        }))
+    } else if reader.metadata().compression != crate::Compression::None {
+        // Compressed files: each parallel worker starts its own current_row counter at 0,
+        // so the per-worker row_count guard in ensure_row_ready doesn't cap the global
+        // total. Pages can contain more data subheaders than the metadata row_count,
+        // so cap the combined output explicitly.
+        Ok(Box::new(SlicedBatchIter {
+            inner: base_iter,
+            skip: 0,
+            remaining: total,
+        }))
+    } else {
+        Ok(base_iter)
+    }
+}
+
+impl AnonymousScan for SasScan {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn scan(&self, opts: AnonymousScanArgs) -> PolarsResult<DataFrame> {
+        let reader = Sas7bdatReader::open(&self.path)
+            .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+
+        // Resolve Column Names -> Indices
+        let col_indices = if let Some(cols) = opts.with_columns {
+            let col_name_to_idx: std::collections::HashMap<&str, usize> = reader
+                .metadata()
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (c.name.as_str(), i))
+                .collect();
+            let mut indices = Vec::with_capacity(cols.len());
+            for name in cols.iter() {
+                let idx = col_name_to_idx
+                    .get(name.as_str())
+                    .copied()
+                    .ok_or_else(|| {
+                        let err_msg = name.as_str().to_string();
+                        PolarsError::ColumnNotFound(err_msg.into())
+                    })?;
+                indices.push(idx);
+            }
+            Some(indices)
+        } else {
+            None
+        };
+
+        let iter = sas_batch_iter_with_reader(
+            &reader,
+            reader.source(),
+            self.num_threads,
+            self.missing_string_as_null,
+            self.chunk_size,
+            col_indices,
+            0,
+            opts.n_rows,
+            self.preserve_order,
+            self.row_index_name.clone(),
+            self.informative_nulls.clone(),
+        )?;
+
+        let prefetch = crate::scan_prefetch::spawn_prefetcher(iter.map(|batch| batch));
+        let mut out: Option<DataFrame> = None;
+        while let Some(df) = prefetch.next()? {
+            if let Some(acc) = out.as_mut() {
+                acc.vstack_mut(&df)
+                    .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            } else {
+                out = Some(df);
+            }
+        }
+        let df = out.unwrap_or_else(DataFrame::empty);
+
+        if self.compress_opts.enabled {
+            let compressed = crate::compress_df_if_enabled(&df, &self.compress_opts)
+                .map_err(|e| PolarsError::ComputeError(e.into()))?;
+            Ok(compressed)
+        } else {
+            Ok(df)
+        }
+    }
+
+    // FIX: method signature updated to include Option<usize>
+    fn schema(&self, _n_rows: Option<usize>) -> PolarsResult<SchemaRef> {
+        let reader = Sas7bdatReader::open(&self.path)
+            .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+        let schema = schema_from_sas_metadata(
+            reader.metadata(),
+            self.informative_nulls.as_ref(),
+            self.row_index_name.as_deref(),
+        )?;
+        Ok(Arc::new(schema))
+    }
+}
+
+/// Build the output `Schema` for a SAS7BDAT file directly from its metadata —
+/// no data is read, so this is correct even for a zero-row file. Shared by
+/// [`SasScan::schema`] (lazy, path-based) and callers that only have an
+/// already-open [`Sas7bdatReader`] (e.g. a bytes-backed one, which has no
+/// lazy-scan equivalent).
+pub fn schema_from_sas_metadata(
+    metadata: &Metadata,
+    informative_nulls: Option<&crate::InformativeNullOpts>,
+    row_index_name: Option<&str>,
+) -> PolarsResult<Schema> {
+    let cols = &metadata.columns;
+    let var_names: Vec<&str> = cols.iter().map(|c| c.name.as_str()).collect();
+
+    // Build base schema
+    let mut schema = Schema::with_capacity(cols.len());
+    for col in cols.iter() {
+        let dtype = match col.col_type {
+            ColumnType::Numeric => {
+                // IMPORTANT: Check DATETIME before DATE since "DATETIME" starts with "DATE"
+                if is_datetime_format(&col.format) {
+                    DataType::Datetime(TimeUnit::Microseconds, None)
+                } else if is_date_format(&col.format) {
+                    DataType::Date
+                } else if is_time_format(&col.format) {
+                    DataType::Time
+                } else {
+                    DataType::Float64
+                }
+            }
+            ColumnType::Character => DataType::String,
+        };
+        schema.with_column(col.name.as_str().into(), dtype);
+    }
+
+    // If informative nulls requested, add/transform indicator columns
+    if let Some(null_opts) = informative_nulls {
+        let eligible: Vec<&str> = cols
+            .iter()
+            .filter(|c| c.col_type == ColumnType::Numeric)
+            .map(|c| c.name.as_str())
+            .collect();
+        let pairs = crate::informative_null_pairs(&var_names, &eligible, null_opts);
+        crate::check_informative_null_collisions(&var_names, &pairs)?;
+
+        use crate::InformativeNullMode;
+        match &null_opts.mode {
+            InformativeNullMode::SeparateColumn { .. } => {
+                // Interleave indicator String columns after each main col
+                let indicator_set: std::collections::HashSet<&str> =
+                    pairs.iter().map(|(_, ind)| ind.as_str()).collect();
+                let main_to_ind: std::collections::HashMap<&str, &str> = pairs
+                    .iter()
+                    .map(|(m, i)| (m.as_str(), i.as_str()))
+                    .collect();
+                let existing_names: Vec<String> =
+                    schema.iter_names().map(|n| n.to_string()).collect();
+                let mut new_schema = Schema::with_capacity(existing_names.len() + pairs.len());
+                for name in &existing_names {
+                    if indicator_set.contains(name.as_str()) {
+                        continue;
+                    }
+                    let dt = schema.get(name.as_str()).unwrap().clone();
+                    new_schema.with_column(name.as_str().into(), dt);
+                    if let Some(&ind) = main_to_ind.get(name.as_str()) {
+                        new_schema.with_column(ind.into(), DataType::String);
+                    }
+                }
+                schema = new_schema;
+            }
+            InformativeNullMode::Struct => {
+                for (main, _ind) in &pairs {
+                    let main_dt = schema
+                        .get(main.as_str())
+                        .cloned()
+                        .unwrap_or(DataType::Float64);
+                    schema.with_column(
+                        main.as_str().into(),
+                        DataType::Struct(vec![
+                            Field::new(main.as_str().into(), main_dt),
+                            Field::new("null_indicator".into(), DataType::String),
+                        ]),
+                    );
+                }
+            }
+            InformativeNullMode::MergedString => {
+                for (main, _ind) in &pairs {
+                    schema.with_column(main.as_str().into(), DataType::String);
+                }
+            }
+        }
+    }
+
+    if let Some(name) = row_index_name {
+        schema = crate::append_row_index_schema(schema, name)?;
+    }
+
+    Ok(schema)
+}
+
+pub fn scan_sas7bdat(
+    path: impl Into<std::path::PathBuf>,
+    opts: crate::ScanOptions,
+) -> PolarsResult<LazyFrame> {
+    let path = path.into();
+    let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);
+    let scan_ptr = Arc::new(SasScan::new(
+        path,
+        opts.threads,
+        missing_string_as_null,
+        opts.chunk_size,
+        opts.preserve_order.unwrap_or(false),
+        opts.row_index_name,
+        opts.compress_opts,
+        opts.informative_nulls,
+    ));
+    LazyFrame::anonymous_scan(scan_ptr, Default::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{sas_batch_iter, to_date_value};
+    use crate::constants::SAS_EPOCH_OFFSET_DAYS;
+    use std::path::PathBuf;
+
+    #[test]
+    fn to_date_value_handles_dates_past_the_old_heuristic_threshold() {
+        // SAS epoch is 1960-01-01; the old heuristic treated any days-since-epoch
+        // value above 156935 (~2399-09-05) as a seconds-based timestamp and divided
+        // it by 86,400, collapsing far-future dates back toward 1960-01-01.
+        let sas_days = 156936.0; // one day past the old threshold
+        assert_eq!(to_date_value(sas_days), 156936 - SAS_EPOCH_OFFSET_DAYS);
+
+        let sas_days_far = 200_000.0;
+        assert_eq!(to_date_value(sas_days_far), 200_000 - SAS_EPOCH_OFFSET_DAYS);
+    }
+
+    #[test]
+    fn to_date_value_rounds_instead_of_truncating() {
+        // Values should round to the nearest day rather than truncate toward zero.
+        assert_eq!(to_date_value(100.6), 101 - SAS_EPOCH_OFFSET_DAYS);
+        assert_eq!(to_date_value(-100.6), -101 - SAS_EPOCH_OFFSET_DAYS);
+    }
+
+    fn small_sas_path() -> PathBuf {
+        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("sas")
+            .join("data");
+        let candidates = [
+            base.join("data_pandas").join("test1.sas7bdat"),
+            base.join("data_pandas").join("test2.sas7bdat"),
+            base.join("test.sas7bdat"),
+        ];
+        for path in candidates {
+            if path.exists() {
+                return path;
+            }
+        }
+        base.join("data_pandas").join("test1.sas7bdat")
+    }
+
+    #[test]
+    fn test_sas_batch_streaming() {
+        let path = small_sas_path();
+        if !path.exists() {
+            return;
+        }
+        let mut iter = sas_batch_iter(
+            path,
+            None,
+            true,
+            Some(10),
+            None,
+            0,
+            Some(25),
+            true,
+            None,
+            None,
+        )
+        .expect("batch iter");
+        let mut batches = 0usize;
+        let mut rows = 0usize;
+        while let Some(batch) = iter.next() {
+            let df = batch.expect("batch");
+            rows += df.height();
+            batches += 1;
+        }
+        assert!(batches >= 1);
+        assert!(rows <= 25);
+    }
+}
+

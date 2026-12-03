@@ -1946,8 +1946,6 @@ dependencies = [
 [[package]]
 name = "polars-readstat-rs"
 version = "0.27.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7bfed0b740a908d9eba7996274c9c1b575cca5903bbe01c37a7198a52823f01"
 dependencies = [
  "byteorder",
  "chrono",
