@@ -130,7 +130,8 @@ read_impl <- function(
   format = NULL,
   call = rlang::caller_env()
 ) {
-  check_path(path, call = call)
+  file <- check_path(path, call = call)
+
   check_col_select(col_select, call = call)
   check_whole_number(skip, call = call)
   if (!is.null(n_max)) {
@@ -147,15 +148,15 @@ read_impl <- function(
   rlang::try_fetch(
     {
       readstat_to_arrow_stream(
-        enc2utf8(normalizePath(path)),
+        nanoarrow::nanoarrow_pointer_addr_chr(stream),
+        file,
         as.double(skip),
         value_labels,
         empty_string_as_null,
-        nanoarrow::nanoarrow_pointer_addr_chr(stream),
-        format = format,
+        format,
         columns = col_select,
         n_max = if (is.null(n_max)) NULL else as.double(n_max),
-        threads = if (is.null(threads)) NULL else as.integer(threads)
+        threads = if (is.null(threads)) NULL else as.double(threads)
       )
       polars::as_polars_series(stream)$struct$unnest()
     },

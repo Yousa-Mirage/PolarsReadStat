@@ -18,6 +18,7 @@ check_path <- function(
   if (dir.exists(path)) {
     cli::cli_abort("{.file {path}} is a directory, not a file.", call = call)
   }
+  path <- enc2utf8(normalizePath(path))
   invisible(path)
 }
 
@@ -123,7 +124,7 @@ resolve_format <- function(
 
   ext <- tolower(tools::file_ext(path))
   format <- unname(extension_formats[ext])
-  if (length(format) != 1L || is.na(format)) {
+  if (is.na(format)) {
     cli::cli_abort(
       c(
         "Can't tell the format of {.file {path}} from its extension.",

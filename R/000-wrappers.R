@@ -43,8 +43,8 @@ NULL
 #' `nanoarrow::nanoarrow_pointer_addr_chr()`); it is filled in place.
 #' Batches are decoded lazily as the consumer pulls them.
 #' @noRd
-`readstat_to_arrow_stream` <- function(`path`, `skip`, `value_labels`, `empty_string_as_null`, `stream_addr`, `format` = NULL, `columns` = NULL, `n_max` = NULL, `threads` = NULL) {
-  invisible(.Call(savvy_readstat_to_arrow_stream__impl, `path`, `skip`, `value_labels`, `empty_string_as_null`, `stream_addr`, `format`, `columns`, `n_max`, `threads`))
+`readstat_to_arrow_stream` <- function(`stream_addr`, `path`, `skip`, `value_labels`, `empty_string_as_null`, `format`, `columns` = NULL, `n_max` = NULL, `threads` = NULL) {
+  invisible(.Call(savvy_readstat_to_arrow_stream__impl, `stream_addr`, `path`, `skip`, `value_labels`, `empty_string_as_null`, `format`, `columns`, `n_max`, `threads`))
 }
 
 

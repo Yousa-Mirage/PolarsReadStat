@@ -11,25 +11,24 @@ use savvy::{StringSexp, savvy};
 #[allow(clippy::too_many_arguments)]
 #[savvy]
 fn readstat_to_arrow_stream(
+    stream_addr: &str,
     path: &str,
     skip: f64,
     value_labels: bool,
     empty_string_as_null: bool,
-    stream_addr: &str,
-    format: Option<&str>,
+    format: &str,
     columns: Option<StringSexp>,
     n_max: Option<f64>,
-    threads: Option<i32>,
+    threads: Option<f64>,
 ) -> savvy::Result<()> {
+    // The R side has checked that the counts are non-negative whole numbers.
     let opts = stream::ReadArgs {
         path: path.to_string(),
-        format: format.map(stream::parse_format).transpose()?,
+        format: stream::parse_format(format)?,
         columns: columns.map(|c| c.iter().map(String::from).collect()),
-        skip: stream::to_count(skip, "skip")?,
-        n_max: n_max.map(|n| stream::to_count(n, "n_max")).transpose()?,
-        threads: threads
-            .map(|t| stream::to_count(f64::from(t), "threads"))
-            .transpose()?,
+        skip: skip as usize,
+        n_max: n_max.map(|n| n as usize),
+        threads: threads.map(|t| t as usize),
         value_labels,
         empty_string_as_null,
     };

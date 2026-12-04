@@ -1,1 +1,1 @@
-SEXP savvy_readstat_to_arrow_stream__ffi(SEXP c_arg__path, SEXP c_arg__skip, SEXP c_arg__value_labels, SEXP c_arg__empty_string_as_null, SEXP c_arg__stream_addr, SEXP c_arg__format, SEXP c_arg__columns, SEXP c_arg__n_max, SEXP c_arg__threads);
+SEXP savvy_readstat_to_arrow_stream__ffi(SEXP c_arg__stream_addr, SEXP c_arg__path, SEXP c_arg__skip, SEXP c_arg__value_labels, SEXP c_arg__empty_string_as_null, SEXP c_arg__format, SEXP c_arg__columns, SEXP c_arg__n_max, SEXP c_arg__threads);

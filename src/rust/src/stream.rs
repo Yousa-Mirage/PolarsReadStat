@@ -22,7 +22,7 @@ use polars_readstat_rs::{
 
 pub struct ReadArgs {
     pub path: String,
-    pub format: Option<ReadStatFormat>,
+    pub format: ReadStatFormat,
     pub columns: Option<Vec<String>>,
     pub skip: usize,
     pub n_max: Option<usize>,
@@ -31,23 +31,14 @@ pub struct ReadArgs {
     pub empty_string_as_null: bool,
 }
 
-pub fn parse_format(s: &str) -> savvy::Result<ReadStatFormat> {
-    match s {
-        "sas" | "sas7bdat" => Ok(ReadStatFormat::Sas),
+pub fn parse_format(ext: &str) -> savvy::Result<ReadStatFormat> {
+    match ext {
+        "sas" => Ok(ReadStatFormat::Sas),
         "xpt" => Ok(ReadStatFormat::SasXpt),
-        "stata" | "dta" => Ok(ReadStatFormat::Stata),
-        "spss" | "sav" | "zsav" => Ok(ReadStatFormat::Spss),
+        "stata" => Ok(ReadStatFormat::Stata),
+        "spss" => Ok(ReadStatFormat::Spss),
         other => Err(savvy::Error::new(format!("unknown format: {other:?}"))),
     }
-}
-
-pub fn to_count(x: f64, name: &str) -> savvy::Result<usize> {
-    if !x.is_finite() || x < 0.0 || x.fract() != 0.0 {
-        return Err(savvy::Error::new(format!(
-            "`{name}` must be a non-negative whole number"
-        )));
-    }
-    Ok(x as usize)
 }
 
 fn polars_err(e: PolarsError) -> savvy::Error {
@@ -157,7 +148,7 @@ pub fn export_to(args: ReadArgs, stream_addr: &str) -> savvy::Result<()> {
     let mut batches = readstat_batch_iter_with_offset(
         &args.path,
         Some(opts.clone()),
-        args.format,
+        Some(args.format),
         args.columns.clone(),
         args.skip,
         args.n_max,
@@ -171,7 +162,7 @@ pub fn export_to(args: ReadArgs, stream_addr: &str) -> savvy::Result<()> {
     let first = batches.next().transpose().map_err(polars_err)?;
     let base: Schema = match &first {
         Some(df) => df.schema().as_ref().clone(),
-        None => readstat_schema(&args.path, Some(opts), args.format)
+        None => readstat_schema(&args.path, Some(opts), Some(args.format))
             .map_err(polars_err)?
             .as_ref()
             .clone(),
@@ -196,6 +187,7 @@ pub fn export_to(args: ReadArgs, stream_addr: &str) -> savvy::Result<()> {
     });
 
     let stream = export_iterator(Box::new(iter), field);
+
     // SAFETY: `addr` points to a live, empty ArrowArrayStream allocated by
     // nanoarrow on the R side. Writing without dropping the old value is
     // correct because an empty stream owns nothing (its release is NULL).
