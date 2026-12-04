@@ -42,7 +42,6 @@ haven_cannot_read <- c(
 )
 
 test_that("every fixture that haven can read is read the same way", {
-  skip_if_not_installed("haven")
   skip_if_no_fixture(fixture())
 
   files <- list.files(
@@ -61,8 +60,6 @@ test_that("every fixture that haven can read is read the same way", {
 })
 
 test_that("empty_string_as_null = FALSE keeps empty strings like haven", {
-  skip_if_not_installed("haven")
-
   files <- c(
     "sas/data_pandas/test1.sas7bdat",
     "spss/sample_missing.sav",
@@ -82,7 +79,6 @@ test_that("empty_string_as_null = FALSE keeps empty strings like haven", {
 
 test_that("Stata format 119 strLs read like haven reads format 118 (haven misreads 119)", {
   # haven returns the 119 strLs as NA or another column's values.
-  skip_if_not_installed("haven")
   strls <- list(
     stata12 = "z",
     stata14 = "Unicode_Cities_Strl",
@@ -112,7 +108,6 @@ test_that("Stata strLs of spaces are kept, only empty ones are null", {
 })
 
 test_that("value labels are returned like haven::as_factor()", {
-  skip_if_not_installed("haven")
   path <- fixture("spss", "sample.sav")
   skip_if_no_fixture(path)
   theirs <- haven::read_sav(path)
@@ -127,7 +122,6 @@ test_that("value labels are returned like haven::as_factor()", {
 })
 
 test_that("col_select keeps requested order, skip/n_max slice rows", {
-  skip_if_not_installed("haven")
   path <- fixture("stata", "sample.dta")
   skip_if_no_fixture(path)
   theirs <- read_haven(path)
@@ -150,7 +144,6 @@ test_that("format-specific readers and threads give identical results", {
 test_that("SAS rows marked deleted are dropped (haven keeps them)", {
   # Header: 2097 physical rows, 9 marked deleted in the page bitmaps
   # (rows 69-72, 97, 1218-1221 in haven's output). SAS itself reports 2088.
-  skip_if_not_installed("haven")
   path <- fixture("sas", "data_pandas", "load_log.sas7bdat")
   skip_if_no_fixture(path)
   theirs <- read_haven(path)
@@ -168,7 +161,6 @@ test_that("SAS rows marked deleted are dropped (haven keeps them)", {
 })
 
 test_that("SAS MONNAME columns are dates (haven returns the SAS day count)", {
-  skip_if_not_installed("haven")
   path <- fixture("sas", "data_pandas", "productsales.sas7bdat")
   skip_if_no_fixture(path)
   ours <- read_ours(path)
@@ -180,7 +172,6 @@ test_that("SAS MONNAME columns are dates (haven returns the SAS day count)", {
 })
 
 test_that("Stata period formats are dates (haven returns the period count)", {
-  skip_if_not_installed("haven")
   files <- c(
     "stata13_dates",
     "stata2_113",
@@ -208,7 +199,6 @@ test_that("Stata period formats are dates (haven returns the period count)", {
 })
 
 test_that("invalid bytes in Stata strings become U+FFFD (haven keeps the raw bytes)", {
-  skip_if_not_installed("haven")
   path <- fixture("stata", "stata1_encoding_118.dta")
   skip_if_no_fixture(path)
   ours <- read_ours(path)
@@ -240,7 +230,6 @@ test_that("Stata period formats (%tw/%tm/%tq/%th/%ty) map to the period's first 
 })
 
 test_that("datetimes are UTC, like haven", {
-  skip_if_not_installed("haven")
   path <- fixture("spss", "datetime.sav")
   skip_if_no_fixture(path)
   ours <- read_readstat(path)
@@ -279,7 +268,6 @@ test_that("old Stata (102-111) long -2147483648 is a value, not missing", {
 })
 
 test_that("Stata %tc is a datetime whatever its display format, like haven", {
-  skip_if_not_installed("haven")
   path <- withr::local_tempfile(fileext = ".dta")
   t <- as.POSIXct(
     c("2020-01-31 13:45:10", NA, "1960-01-01 08:00:00"),
@@ -299,7 +287,6 @@ test_that("Stata %tc is a datetime whatever its display format, like haven", {
 })
 
 test_that("left-aligned Stata date formats (%-td, %-tc) are dates (haven misses them)", {
-  skip_if_not_installed("haven")
   path <- withr::local_tempfile(fileext = ".dta")
   d <- as.Date(c("2020-01-31", NA, "1959-12-31"))
   t <- as.POSIXct(
@@ -318,7 +305,6 @@ test_that("left-aligned Stata date formats (%-td, %-tc) are dates (haven misses 
 
 test_that("Stata 102, 103 and 105 files haven can't read match newer versions", {
   # Each holds the same data as its newer twin, which haven reads.
-  skip_if_not_installed("haven")
   for (old in names(stata_twins)) {
     path <- fixture("stata", paste0(old, ".dta"))
     twin <- file.path("stata", paste0(stata_twins[[old]], ".dta"))
@@ -336,7 +322,6 @@ test_that("Stata 102, 103 and 105 files haven can't read match newer versions", 
 })
 
 test_that("a SAS file with no variables reads as an empty DataFrame (haven errors)", {
-  skip_if_not_installed("haven")
   path <- fixture("sas", "data_pandas", "zero_variables.sas7bdat")
   skip_if_no_fixture(path)
   expect_error(haven::read_sas(path))
