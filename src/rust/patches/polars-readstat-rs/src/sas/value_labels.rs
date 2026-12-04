@@ -93,14 +93,27 @@ impl SasValueLabels {
         self.columns.is_empty()
     }
 
-    /// `schema` with the labelled columns as `String`.
+    /// `schema` with the labelled columns as `String`: those [`Self::apply`]
+    /// converts.
     pub fn apply_schema(&self, mut schema: Schema) -> Schema {
         for (name, dtype) in schema.iter_mut() {
-            if self.columns.contains_key(name.as_str()) {
-                *dtype = DataType::String;
+            if let Some(labels) = self.columns.get(name.as_str()) {
+                if Self::converts(labels, dtype) {
+                    *dtype = DataType::String;
+                }
             }
         }
         schema
+    }
+
+    /// Whether `labels` apply to a column of type `dtype`: numbers or strings,
+    /// not e.g. dates.
+    fn converts(labels: &ColumnLabels, dtype: &DataType) -> bool {
+        matches!(
+            (labels, dtype),
+            (ColumnLabels::Numeric(_), DataType::Float64)
+                | (ColumnLabels::Text(_), DataType::String)
+        )
     }
 
     /// Replace each labelled column of `df` by a `String` column of its
@@ -150,6 +163,23 @@ mod tests {
         assert_eq!(catalog_key_text(&CatalogKey::Missing(None)), ".");
         assert_eq!(catalog_key_text(&CatalogKey::Missing(Some('A'))), ".A");
         assert_eq!(catalog_key_text(&CatalogKey::Numeric(2.0)), "2");
+    }
+
+    #[test]
+    fn only_numbers_and_strings_are_labelled() {
+        let labels = SasValueLabels {
+            columns: HashMap::from([
+                ("n".to_string(), ColumnLabels::Numeric(HashMap::new())),
+                ("d".to_string(), ColumnLabels::Numeric(HashMap::new())),
+            ]),
+        };
+        let schema = Schema::from_iter([
+            ("n".into(), DataType::Float64),
+            ("d".into(), DataType::Date),
+        ]);
+        let schema = labels.apply_schema(schema);
+        assert_eq!(schema.get("n"), Some(&DataType::String));
+        assert_eq!(schema.get("d"), Some(&DataType::Date));
     }
 
     #[test]

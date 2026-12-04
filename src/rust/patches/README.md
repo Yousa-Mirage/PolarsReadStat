@@ -267,7 +267,8 @@ Changes:
     column's display format against the catalog's formats (case-insensitive,
     trailing `.` dropped, `$` for string formats, as ReadStat) and the SAS
     arms of `readstat_batch_iter*_with_offset` and `readstat_schema` turn
-    those columns into text: labelled values become their label, others the
+    those numeric and string columns into text (dates etc. keep their type,
+    in the schema too): labelled values become their label, others the
     value (numbers as text, as for SPSS). SAS special missing values stay
     null, so their labels aren't used. `readstat_metadata` takes the catalog
     and fills `value_label_codes`/`value_label_labels` from it (missing
