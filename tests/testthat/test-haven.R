@@ -66,3 +66,38 @@ test_that("datetimes keep their clock time in any session time zone, like haven"
     read_haven(path)
   )
 })
+
+test_that("user_na = TRUE keeps SPSS user-defined missing values like haven", {
+  for (file in haven_fixtures(c("sav", "zsav", "por"))) {
+    path <- fixture(file)
+
+    expect_equal(
+      read_ours(path, user_na = TRUE),
+      read_haven(path, user_na = TRUE)
+    )
+  }
+})
+
+test_that("user_na = TRUE with value labels returns kept missing values' labels like haven", {
+  for (file in haven_fixtures(c("sav", "zsav", "por"))) {
+    path <- fixture(file)
+
+    expect_equal(
+      read_ours(path, value_labels = TRUE, user_na = TRUE),
+      read_haven(path, value_labels = TRUE, user_na = TRUE)
+    )
+  }
+})
+
+test_that("user-defined missing values are null by default, unlike with user_na = TRUE", {
+  path <- fixture("spss", "sample_missing.sav")
+
+  expect_equal(
+    read_ours(path),
+    read_haven(path)
+  )
+  expect_not_equal(
+    read_ours(path),
+    read_ours(path, user_na = TRUE)
+  )
+})

@@ -23,15 +23,18 @@ pub struct ReadOptions {
     pub threads: Option<usize>,
     pub value_labels: bool,
     pub empty_string_as_null: bool,
+    /// Keep SPSS user-defined missing values instead of reading them as null.
+    pub user_na: bool,
 }
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 7] = [
     "columns",
     "skip",
     "n_max",
     "threads",
     "value_labels",
     "empty_string_as_null",
+    "user_na",
 ];
 
 impl TryFrom<ListSexp> for ReadOptions {
@@ -51,6 +54,7 @@ impl TryFrom<ListSexp> for ReadOptions {
             threads: count(&list, "threads")?,
             value_labels: flag(&list, "value_labels")?,
             empty_string_as_null: flag(&list, "empty_string_as_null")?,
+            user_na: flag(&list, "user_na")?,
         };
         Ok(options)
     }
@@ -64,6 +68,7 @@ impl ReadOptions {
             missing_string_as_null: Some(self.empty_string_as_null),
             // Rows come out in file order whatever the number of threads.
             preserve_order: Some(true),
+            keep_user_missing: self.user_na,
             ..ScanOptions::default()
         }
     }

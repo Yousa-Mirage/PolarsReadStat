@@ -2,7 +2,7 @@ use crate::compress_df_if_enabled;
 use crate::sas::polars_output::sas_batch_iter_with_reader;
 use crate::source::LocalFileSource;
 use crate::source::ReadSource;
-use crate::spss::polars_output::{spss_batch_iter, spss_batch_iter_with_reader};
+use crate::spss::polars_output::spss_batch_iter_with_reader;
 use crate::spss::por::{read_por_from_source, PorReadOptions};
 use crate::stata::polars_output::{stata_batch_iter, stata_batch_iter_with_reader};
 use crate::{ReadStatFormat, ScanOptions};
@@ -148,8 +148,14 @@ pub fn readstat_batch_iter_with_offset(
             Box::new(iter)
         }
         ReadStatFormat::Spss => {
-            let iter = spss_batch_iter(
-                path.to_path_buf(),
+            let mut reader = crate::spss::reader::SpssReader::open(path)
+                .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            if opts.keep_user_missing {
+                reader.keep_user_missing();
+            }
+            let iter = spss_batch_iter_with_reader(
+                &reader,
+                reader.source(),
                 opts.threads,
                 missing_string_as_null,
                 value_labels_as_strings,
@@ -166,6 +172,7 @@ pub fn readstat_batch_iter_with_offset(
         ReadStatFormat::Por => por_batch_iter(
             &LocalFileSource::new(path),
             missing_string_as_null,
+            opts.keep_user_missing,
             value_labels_as_strings,
             columns.as_deref(),
             offset,
@@ -283,8 +290,11 @@ pub fn readstat_batch_iter_from_source_with_offset(
             Box::new(iter)
         }
         ReadStatFormat::Spss => {
-            let reader = crate::spss::reader::SpssReader::open_source(source)
+            let mut reader = crate::spss::reader::SpssReader::open_source(source)
                 .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            if opts.keep_user_missing {
+                reader.keep_user_missing();
+            }
             let iter = spss_batch_iter_with_reader(
                 &reader,
                 reader.source(),
@@ -304,6 +314,7 @@ pub fn readstat_batch_iter_from_source_with_offset(
         ReadStatFormat::Por => por_batch_iter(
             source.as_ref(),
             missing_string_as_null,
+            opts.keep_user_missing,
             value_labels_as_strings,
             columns.as_deref(),
             offset,
@@ -330,6 +341,7 @@ pub fn readstat_batch_iter_from_source_with_offset(
 fn por_batch_iter(
     source: &dyn ReadSource,
     missing_string_as_null: bool,
+    keep_user_missing: bool,
     value_labels_as_strings: bool,
     columns: Option<&[String]>,
     offset: usize,
@@ -339,6 +351,7 @@ fn por_batch_iter(
     let opts = PorReadOptions {
         value_labels_as_strings,
         missing_string_as_null,
+        keep_user_missing,
         max_rows: n_rows.map(|n| offset.saturating_add(n)),
     };
     let (meta, df) = read_por_from_source(source, opts)

@@ -39,10 +39,15 @@
 #'
 #' ## Missing values
 #'
-#' All numeric missing values become null: system missing values, the extended
-#' missing values `.a` to `.z` in Stata and `.A` to `.Z` and `._` in SAS, and
-#' user-defined missing values and ranges in SPSS. The missing-value codes are
-#' not returned.
+#' Numeric missing values become null: system missing values, and the
+#' extended missing values `.a` to `.z` in Stata and `.A` to `.Z` and `._` in
+#' SAS, whose codes are not returned.
+#'
+#' SPSS user-defined missing values (discrete values and ranges, for numbers
+#' and strings) also become null by default. Set `user_na = TRUE` to keep them
+#' as values, like `haven::read_sav(user_na = TRUE)`; with `value_labels =
+#' TRUE`, a kept missing value that has a label becomes its label.
+#' [read_readstat_metadata()] lists each variable's missing values.
 #'
 #' These formats have no missing value for strings and store an empty string
 #' instead, so empty strings are read as null by default. Set
@@ -72,6 +77,9 @@
 #'   their labels; if `FALSE`, the stored codes are kept. See Details.
 #' @param empty_string_as_null If `TRUE` (default), empty strings are read as
 #'   null; if `FALSE`, they are kept as `""`. See Details.
+#' @param user_na If `TRUE`, SPSS user-defined missing values are kept as
+#'   values; if `FALSE` (default), they are read as null. Other formats have
+#'   no user-defined missing values. See Details.
 #' @param threads Number of decoding threads. `NULL` (default) picks one per
 #'   physical core.
 #' @param format One of `"sas"`, `"xpt"`, `"stata"`, `"spss"` (`.sav`, `.zsav`)
@@ -86,6 +94,7 @@ read_readstat <- function(
   n_max = NULL,
   value_labels = TRUE,
   empty_string_as_null = TRUE,
+  user_na = FALSE,
   threads = NULL,
   format = NULL
 ) {
@@ -96,6 +105,7 @@ read_readstat <- function(
     n_max = n_max,
     value_labels = value_labels,
     empty_string_as_null = empty_string_as_null,
+    user_na = user_na,
     threads = threads,
     format = format
   )
@@ -135,6 +145,7 @@ read_impl <- function(
   n_max = NULL,
   value_labels = TRUE,
   empty_string_as_null = TRUE,
+  user_na = FALSE,
   threads = NULL,
   format = NULL,
   call = rlang::caller_env()
@@ -148,6 +159,7 @@ read_impl <- function(
   }
   check_bool(value_labels, call = call)
   check_bool(empty_string_as_null, call = call)
+  check_bool(user_na, call = call)
   if (!is.null(threads)) {
     check_whole_number(threads, min = 1, call = call)
   }
@@ -166,7 +178,8 @@ read_impl <- function(
           n_max = n_max,
           threads = threads,
           value_labels = value_labels,
-          empty_string_as_null = empty_string_as_null
+          empty_string_as_null = empty_string_as_null,
+          user_na = user_na
         )
       )
       polars::as_polars_series(stream)$struct$unnest()

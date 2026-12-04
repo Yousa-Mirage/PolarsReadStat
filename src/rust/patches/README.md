@@ -251,3 +251,12 @@ Changes:
     `value_label_code_tests`. Verified: data output identical on all 584
     fixtures; metadata equal to haven's on every fixture except the pinned
     differences above.
+
+16. Keeping SPSS user-defined missing values (`ScanOptions.keep_user_missing`,
+    `PorReadOptions.keep_user_missing`): `SpssReader::keep_user_missing()`
+    clears the variables' missing values and ranges before decoding, so they
+    come back as values (system-missing values stay null); the `.sav` arm of
+    `readstat_batch_iter*_with_offset` now opens the reader itself to do so,
+    and `spss_batch_iter` is test-only. The `.por` decoder skips its
+    user-missing check. Verified: equal to `haven::read_sav(user_na = TRUE)`
+    on every SPSS fixture, with codes and with labels.

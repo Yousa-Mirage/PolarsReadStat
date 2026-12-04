@@ -3,7 +3,6 @@ use crate::spss::data::read_data_frame_streaming;
 use crate::spss::reader::SpssReader;
 use crate::spss::types::FormatClass;
 use polars::prelude::*;
-use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Arc;
 
@@ -34,8 +33,9 @@ impl Drop for SpssBackgroundIter {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn spss_batch_iter(
-    path: PathBuf,
+    path: std::path::PathBuf,
     threads: Option<usize>,
     missing_string_as_null: bool,
     value_labels_as_strings: bool,

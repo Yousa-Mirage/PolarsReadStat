@@ -16,6 +16,7 @@ read_readstat(
   n_max = NULL,
   value_labels = TRUE,
   empty_string_as_null = TRUE,
+  user_na = FALSE,
   threads = NULL,
   format = NULL
 )
@@ -46,6 +47,10 @@ their labels; if \code{FALSE}, the stored codes are kept. See Details.}
 
 \item{empty_string_as_null}{If \code{TRUE} (default), empty strings are read as
 null; if \code{FALSE}, they are kept as \code{""}. See Details.}
+
+\item{user_na}{If \code{TRUE}, SPSS user-defined missing values are kept as
+values; if \code{FALSE} (default), they are read as null. Other formats have
+no user-defined missing values. See Details.}
 
 \item{threads}{Number of decoding threads. \code{NULL} (default) picks one per
 physical core.}
@@ -99,10 +104,14 @@ are \code{Int64}, which keeps the value when converted to R.
 
 \subsection{Missing values}{
 
-All numeric missing values become null: system missing values, the extended
-missing values \code{.a} to \code{.z} in Stata and \code{.A} to \code{.Z} and \code{._} in SAS, and
-user-defined missing values and ranges in SPSS. The missing-value codes are
-not returned.
+Numeric missing values become null: system missing values, and the
+extended missing values \code{.a} to \code{.z} in Stata and \code{.A} to \code{.Z} and \code{._} in
+SAS, whose codes are not returned.
+
+SPSS user-defined missing values (discrete values and ranges, for numbers
+and strings) also become null by default. Set \code{user_na = TRUE} to keep them
+as values, like \code{haven::read_sav(user_na = TRUE)}; with \code{value_labels = TRUE}, a kept missing value that has a label becomes its label.
+\code{\link[=read_readstat_metadata]{read_readstat_metadata()}} lists each variable's missing values.
 
 These formats have no missing value for strings and store an empty string
 instead, so empty strings are read as null by default. Set

@@ -52,6 +52,18 @@ impl SpssReader {
         &self.metadata
     }
 
+    /// Forget the variables' user-defined missing values, so the data reader
+    /// returns them as values instead of nulls. (System-missing values stay
+    /// null.)
+    pub fn keep_user_missing(&mut self) {
+        for v in &mut self.metadata.variables {
+            v.missing_range = false;
+            v.missing_doubles.clear();
+            v.missing_double_bits.clear();
+            v.missing_strings.clear();
+        }
+    }
+
     pub fn header(&self) -> &Header {
         &self.header
     }

@@ -158,6 +158,8 @@ pub struct ScanOptions {
     pub preserve_order: Option<bool>,
     pub row_index_name: Option<String>,
     pub compress_opts: CompressOptionsLite,
+    /// Keep SPSS user-defined missing values as values instead of nulls.
+    pub keep_user_missing: bool,
 }
 
 impl Default for ScanOptions {
@@ -171,6 +173,7 @@ impl Default for ScanOptions {
             preserve_order: Some(false),
             row_index_name: None,
             compress_opts: CompressOptionsLite::default(),
+            keep_user_missing: false,
         }
     }
 }

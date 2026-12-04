@@ -180,6 +180,8 @@ pub struct PorReadOptions {
     pub value_labels_as_strings: bool,
     /// Read empty strings as null.
     pub missing_string_as_null: bool,
+    /// Keep user-defined missing values as values instead of nulls.
+    pub keep_user_missing: bool,
     /// Stop after this many rows.
     pub max_rows: Option<usize>,
 }
@@ -675,7 +677,9 @@ impl<'a> ColDecoder<'a> {
         let ColBuilder::Str(b) = &mut self.builder else {
             return;
         };
-        if (opts.missing_string_as_null && s.is_empty()) || self.var.missing.is_missing_str(s) {
+        if (opts.missing_string_as_null && s.is_empty())
+            || (!opts.keep_user_missing && self.var.missing.is_missing_str(s))
+        {
             b.append_null();
         } else if let Some(label) = self.str_labels.as_ref().and_then(|m| m.get(s)) {
             b.append_value(label);
@@ -684,9 +688,9 @@ impl<'a> ColDecoder<'a> {
         }
     }
 
-    fn push_num(&mut self, v: f64) -> Result<()> {
+    fn push_num(&mut self, v: f64, opts: PorReadOptions) -> Result<()> {
         // NaN is the system-missing value.
-        if v.is_nan() || self.var.missing.is_missing_num(v) {
+        if v.is_nan() || (!opts.keep_user_missing && self.var.missing.is_missing_num(v)) {
             match &mut self.builder {
                 ColBuilder::Float(b) => b.append_null(),
                 ColBuilder::DateI32(b) => b.append_null(),
@@ -762,7 +766,7 @@ fn read_por_data<R: Read>(
             } else {
                 match stream.maybe_read_double()? {
                     Some(v) => {
-                        col.push_num(v)?;
+                        col.push_num(v, opts)?;
                         false
                     }
                     None => true,

@@ -56,21 +56,32 @@ haven_reader <- function(path) {
 
 # Read `path` with haven and strip what polarsreadstat doesn't return:
 # variable labels, formats and widths. Labelled values become their codes, or
-# with `value_labels = TRUE` their labels as by haven::as_factor().
+# with `value_labels = TRUE` their labels as by haven::as_factor(). With
+# `user_na = TRUE`, SPSS user-defined missing values are kept.
 read_haven <- function(
   path,
   value_labels = FALSE,
-  empty_string_as_null = TRUE
+  empty_string_as_null = TRUE,
+  user_na = FALSE
 ) {
-  df <- haven_reader(path)(path)
+  df <- if (user_na) {
+    haven_reader(path)(path, user_na = TRUE)
+  } else {
+    haven_reader(path)(path)
+  }
   if (value_labels) {
-    df <- haven::as_factor(df)
+    # Only columns with labels: haven also makes a column with SPSS missing
+    # values but no labels "labelled".
     df[] <- lapply(df, function(col) {
-      if (is.factor(col)) as.character(col) else col
+      if (is.null(attr(col, "labels", exact = TRUE))) {
+        col
+      } else {
+        as.character(haven::as_factor(col))
+      }
     })
   }
   df <- df |>
-    haven::zap_labels() |>
+    haven::zap_labels(user_na = user_na) |>
     haven::zap_label() |>
     haven::zap_formats() |>
     haven::zap_widths()

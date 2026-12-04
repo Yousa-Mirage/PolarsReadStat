@@ -54,6 +54,11 @@
       Error in `read_readstat()`:
       ! `empty_string_as_null` must be `TRUE` or `FALSE`, not a string.
     Code
+      read_readstat("data.dta", user_na = NA)
+    Condition
+      Error in `read_readstat()`:
+      ! `user_na` must be `TRUE` or `FALSE`, not `NA`.
+    Code
       read_readstat("data.dta", threads = 0)
     Condition
       Error in `read_readstat()`:
