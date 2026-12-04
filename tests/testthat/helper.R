@@ -7,7 +7,11 @@ skip_if_no_fixture <- function(path) {
 # Compare data frames as plain data.frames, so Polars DataFrames, tibbles and
 # data.frames holding the same data are equal.
 expect_equal <- function(object, expected, ...) {
-  testthat::expect_equal(as_plain_df(object), as_plain_df(expected), ...)
+  testthat::expect_equal(
+    as_plain_df(object),
+    as_plain_df(expected),
+    ...
+  )
 }
 
 as_plain_df <- function(x) {
@@ -35,13 +39,16 @@ read_haven <- function(path, empty_string_as_null = TRUE) {
     dta = haven::read_dta,
     sas7bdat = haven::read_sas,
     xpt = haven::read_xpt,
-    sav = ,
+    sav = haven::read_sav,
     zsav = haven::read_sav,
     stop("no haven reader for ", path, call. = FALSE)
   )
-  df <- haven::zap_widths(haven::zap_formats(haven::zap_label(haven::zap_labels(reader(
-    path
-  )))))
+  df <- reader(path) |>
+    haven::zap_labels() |>
+    haven::zap_label() |>
+    haven::zap_formats() |>
+    haven::zap_widths()
+
   if (empty_string_as_null) {
     df[] <- lapply(df, function(col) {
       if (is.character(col)) {
