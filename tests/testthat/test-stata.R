@@ -257,12 +257,12 @@ test_that("without encoding, UTF-8 text in a Stata 13 file is read as Windows-12
   )
 })
 
-test_that("bytes Windows-1252 doesn't define are read as C1 controls (haven errors)", {
+test_that("bytes Windows-1252 doesn't define are read as C1 controls", {
+  # haven's iconv errors on them on Linux and macOS, not on Windows.
   path <- withr::local_tempfile(fileext = ".dta")
   haven::write_dta(data.frame(text = "abc"), path, version = 13)
   patch_file(path, "abc", as.raw(c(0x61, 0x8d, 0x63)))
 
-  expect_error(haven::read_dta(path), "invalid byte sequence")
   expect_equal(
     read_ours(path),
     data.frame(text = "a\u008dc")
