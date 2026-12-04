@@ -660,10 +660,7 @@ fn read_str_into<'a>(
     let _ = scratch
         .decoder
         .decode_to_string(input, &mut scratch.buf, true);
-    if scratch.buf.ends_with(' ') {
-        let trimmed_len = scratch.buf.trim_end_matches(' ').len();
-        scratch.buf.truncate(trimmed_len);
-    }
+    // Trailing spaces are kept: Stata pads with NULs, so they are data.
     scratch.reset(encoding);
     Ok(scratch.buf.as_str())
 }
@@ -1337,10 +1334,19 @@ mod read_str_tests {
     }
 
     #[test]
-    fn strings_stop_at_nul_and_lose_trailing_spaces() {
+    fn strings_stop_at_nul() {
+        let encoding = encoding_rs::WINDOWS_1252;
+        let mut scratch = StringScratch::new(encoding, 8);
+        let s = read_str_into(b"K\xf6ln\0x  ", encoding, Some(&mut scratch)).unwrap();
+        assert_eq!(s, "Köln");
+    }
+
+    #[test]
+    fn strings_keep_trailing_spaces() {
+        // Stata pads with NULs, so spaces are part of the value.
         let encoding = encoding_rs::WINDOWS_1252;
         let mut scratch = StringScratch::new(encoding, 8);
         let s = read_str_into(b"K\xf6ln  \0x", encoding, Some(&mut scratch)).unwrap();
-        assert_eq!(s, "Köln");
+        assert_eq!(s, "Köln  ");
     }
 }

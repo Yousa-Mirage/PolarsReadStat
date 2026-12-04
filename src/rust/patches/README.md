@@ -308,3 +308,10 @@ Changes:
     otherwise), and `readstat_metadata` reports it. R tests with haven files
     whose count was set to -1, uncompressed, bytecode and zsav (haven reads
     no rows of the uncompressed one).
+
+21. Stata `str#` values lost their trailing spaces
+    (`src/stata/data.rs` `read_str_into`). Stata pads them with NULs, so
+    spaces are part of the value (a value of only spaces came out empty, and
+    so null). Now they are kept, as in strLs and as haven 2.6.0 (ReadStat)
+    reads them. Unit test `strings_keep_trailing_spaces`; the stata16
+    fixtures equal haven.
