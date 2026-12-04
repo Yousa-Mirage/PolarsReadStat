@@ -1,0 +1,186 @@
+test_that("Stata period formats are dates (haven returns the period count)", {
+  files <- c(
+    "stata13_dates",
+    "stata2_113",
+    "stata2_114",
+    "stata2_115",
+    "stata2_117",
+    "stata9_115",
+    "stata9_117"
+  )
+
+  for (file in files) {
+    path <- fixture("stata", paste0(file, ".dta"))
+    expected <- read_haven(path)
+
+    expect_not_equal(
+      read_ours(path),
+      expected
+    )
+
+    units <- stata_period_units(path)
+    for (col in names(units)) {
+      expected[[col]] <- stata_period_start(expected[[col]], units[[col]])
+    }
+
+    expect_equal(
+      read_ours(path),
+      expected
+    )
+  }
+})
+
+test_that("left-aligned Stata date formats (%-td, %-tc) are dates (haven misses them)", {
+  path <- withr::local_tempfile(fileext = ".dta")
+
+  d <- as.Date(c("2020-01-31", NA, "1959-12-31"))
+  t <- as.POSIXct(
+    c("2020-01-31 13:45:10", NA, "1960-01-01 08:00:00"),
+    tz = "UTC"
+  )
+  expected <- data.frame(d = d, d_fmt = d, t = t)
+
+  df <- expected
+  attr(df$d, "format.stata") <- "%-td"
+  attr(df$d_fmt, "format.stata") <- "%-tdDD/NN/CCYY"
+  attr(df$t, "format.stata") <- "%-tcHH:MM:SS"
+  haven::write_dta(df, path)
+
+  # haven returns the stored days and milliseconds since 1960.
+  days <- as.numeric(d - as.Date("1960-01-01"))
+  ms <- as.numeric(t - as.POSIXct("1960-01-01", tz = "UTC"), units = "secs") *
+    1000
+
+  expect_equal(
+    read_haven(path),
+    data.frame(d = days, d_fmt = days, t = ms)
+  )
+  expect_equal(
+    read_ours(path),
+    expected
+  )
+})
+
+test_that("Stata %tc is a datetime whatever its display format, like haven", {
+  path <- withr::local_tempfile(fileext = ".dta")
+
+  t <- as.POSIXct(
+    c("2020-01-31 13:45:10", NA, "1960-01-01 08:00:00"),
+    tz = "UTC"
+  )
+  df <- data.frame(t = t)
+  attr(df$t, "format.stata") <- "%tcHH:MM"
+  haven::write_dta(df, path)
+
+  # The date part is kept although the display format hides it.
+  expect_equal(
+    read_ours(path),
+    data.frame(t = t)
+  )
+  expect_equal(
+    read_ours(path),
+    read_haven(path)
+  )
+})
+
+test_that("old Stata (102-111) long -2147483648 is a value, not missing", {
+  # Valid in formats < 113 (only 2147483647 is missing). R uses that number for
+  # NA_integer_, so these longs are Int64, which converts to an R double.
+  for (version in c(102, 103, 104, 105, 108, 110, 111)) {
+    path <- fixture("stata", paste0("stata_int_validranges_", version, ".dta"))
+
+    expect_equal(
+      read_ours(path),
+      data.frame(
+        byte = c(-128L, 126L),
+        int = c(-32768L, 32766L),
+        long = c(-2147483648, 2147483646)
+      )
+    )
+  }
+})
+
+test_that("Stata long is Int64 before format 113 and Int32 from it, also with no rows", {
+  old <- fixture("stata", "stata_int_validranges_104.dta")
+  new <- fixture("stata", "stata_int_validranges_113.dta")
+
+  old_types <- read_readstat(old) |> dtypes()
+  new_types <- read_readstat(new) |> dtypes()
+
+  expect_identical(
+    old_types,
+    c(byte = "Int8", int = "Int16", long = "Int64")
+  )
+  expect_identical(
+    read_readstat(old, n_max = 0) |> dtypes(),
+    old_types
+  )
+
+  expect_identical(
+    new_types,
+    c(byte = "Int8", int = "Int16", long = "Int32")
+  )
+  expect_identical(
+    read_readstat(new, n_max = 0) |> dtypes(),
+    new_types
+  )
+})
+
+test_that("Stata format 119 strLs read like haven reads format 118 (haven misreads 119)", {
+  # haven returns the 119 strLs as NA or another column's values.
+  for (file in c("stata12", "stata14", "stata16", "stata16_be")) {
+    path_118 <- fixture("stata", paste0(file, "_118.dta"))
+    path_119 <- fixture("stata", paste0(file, "_119.dta"))
+
+    expect_equal(
+      read_ours(path_119),
+      read_haven(path_118)
+    )
+    expect_equal(
+      read_ours(path_118),
+      read_ours(path_119)
+    )
+    expect_not_equal(
+      read_haven(path_119),
+      read_haven(path_118)
+    )
+  }
+})
+
+test_that("invalid bytes in Stata strings become U+FFFD (haven keeps the raw bytes)", {
+  path <- fixture("stata", "stata1_encoding_118.dta")
+  expected <- read_haven(path)
+
+  expect_not_equal(
+    read_ours(path),
+    expected
+  )
+
+  # iconv() writes each invalid byte as "<xx>". (Its `sub` can't insert U+FFFD
+  # directly: tests run in a C locale.)
+  bytes_marked <- iconv(expected$kreis1849, "UTF-8", "UTF-8", sub = "byte")
+  expected$kreis1849 <- gsub("<[0-9a-f]{2}>", "\uFFFD", bytes_marked)
+
+  expect_equal(
+    read_ours(path),
+    expected
+  )
+})
+
+test_that("Stata 102, 103 and 105 files haven can't read match newer versions", {
+  # Each holds the same data as its newer twin, which haven reads.
+  for (old in names(stata_twins)) {
+    old_path <- fixture("stata", paste0(old, ".dta"))
+    expect_error(read_haven(old_path))
+
+    # stata-compat-102 was written without the string column `s10`.
+    new_path <- fixture("stata", paste0(stata_twins[[old]], ".dta"))
+    theirs <- read_haven(new_path)
+    missing <- if (old == "stata-compat-102") "s10" else character()
+
+    expect_equal(
+      read_ours(old_path),
+      theirs[setdiff(names(theirs), missing)]
+    )
+  }
+})

@@ -29,9 +29,9 @@
       ! `format` must be one of "sas", "xpt", "stata", or "spss", not "stat".
       i Did you mean "stata"?
     Code
-      read_dta("data.dta", skip = -1)
+      read_readstat("data.dta", skip = -1)
     Condition
-      Error in `read_dta()`:
+      Error in `read_readstat()`:
       ! `skip` must be a non-negative whole number, not -1.
     Code
       read_readstat("data.dta", n_max = 1.5)
@@ -89,4 +89,24 @@
       ! Can't read 'empty.dta'.
       Caused by error:
       ! IO error: failed to fill whole buffer
+
+# an unknown column in col_select is an R error naming it
+
+    Code
+      read_readstat(path, col_select = "no_such_column")
+    Condition
+      Error in `read_readstat()`:
+      ! Can't read 'fixtures/stata/sample.dta'.
+      Caused by error:
+      ! not found: no_such_column
+
+# a corrupt file is an R error, not a crash
+
+    Code
+      read_readstat(path, format = "sas")
+    Condition
+      Error in `read_readstat()`:
+      ! Can't read 'fixtures/sas/data/invalid_magic_number.err'.
+      Caused by error:
+      ! Invalid magic number in file header
 

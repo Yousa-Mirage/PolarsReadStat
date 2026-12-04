@@ -1,7 +1,7 @@
-fixture <- function(...) test_path("fixtures", ...)
-
-skip_if_no_fixture <- function(path) {
+fixture <- function(...) {
+  path <- test_path("fixtures", ...)
   skip_if_not(file.exists(path), "fixtures not available")
+  path
 }
 
 # Compare data frames as plain data.frames, so Polars DataFrames, tibbles and
@@ -12,6 +12,15 @@ expect_equal <- function(object, expected, ...) {
     as_plain_df(expected),
     ...
   )
+}
+
+# The opposite of expect_equal(): the two (data frames) must differ.
+expect_not_equal <- function(object, expected, ...) {
+  act <- quasi_label(rlang::enquo(object), arg = "object")
+  exp <- quasi_label(rlang::enquo(expected), arg = "expected")
+  equal <- isTRUE(all.equal(as_plain_df(act$val), as_plain_df(exp$val), ...))
+  expect(!equal, sprintf("%s is equal to %s.", act$lab, exp$lab))
+  invisible(act$val)
 }
 
 as_plain_df <- function(x) {
@@ -25,15 +34,20 @@ as_plain_df <- function(x) {
   x
 }
 
-# Read `path` with polarsreadstat, keeping value-label codes (as haven does).
-read_ours <- function(path, ...) {
-  as_plain_df(read_readstat(path, value_labels = FALSE, ...))
+# Read `path` with polarsreadstat. Value-label codes are kept by default, as
+# haven does.
+read_ours <- function(path, value_labels = FALSE, ...) {
+  as_plain_df(read_readstat(path, value_labels = value_labels, ...))
 }
 
 # Read `path` with haven and strip what polarsreadstat doesn't return:
-# value labels, variable labels, formats and widths. Empty strings become NA,
-# as polarsreadstat reads them by default.
-read_haven <- function(path, empty_string_as_null = TRUE) {
+# variable labels, formats and widths. Labelled values become their codes, or
+# with `value_labels = TRUE` their labels as by haven::as_factor().
+read_haven <- function(
+  path,
+  value_labels = FALSE,
+  empty_string_as_null = TRUE
+) {
   reader <- switch(
     tolower(tools::file_ext(path)),
     dta = haven::read_dta,
@@ -43,7 +57,15 @@ read_haven <- function(path, empty_string_as_null = TRUE) {
     zsav = haven::read_sav,
     stop("no haven reader for ", path, call. = FALSE)
   )
-  df <- reader(path) |>
+
+  df <- reader(path)
+  if (value_labels) {
+    df <- haven::as_factor(df)
+    df[] <- lapply(df, function(col) {
+      if (is.factor(col)) as.character(col) else col
+    })
+  }
+  df <- df |>
     haven::zap_labels() |>
     haven::zap_label() |>
     haven::zap_formats() |>
@@ -57,10 +79,41 @@ read_haven <- function(path, empty_string_as_null = TRUE) {
       col
     })
   }
+
   attr(df, "notes") <- NULL
   attr(df, "label") <- NULL
   as.data.frame(df)
 }
+
+# Polars data type of each column of Polars DataFrame `df`, e.g. c(x = "Int64").
+dtypes <- function(df) {
+  vapply(df$schema, format, character(1))
+}
+
+# Rows `i` of `df`, renumbered from 1 like a freshly read data.frame.
+slice_rows <- function(df, i) {
+  df <- df[i, , drop = FALSE]
+  rownames(df) <- NULL
+  df
+}
+
+# Old Stata files haven can't parse, each with a newer version of the same file
+# that haven reads.
+stata_twins <- c(
+  "stata1_102" = "stata1_104",
+  "stata1_103" = "stata1_104",
+  "stata4_102" = "stata4_104",
+  "stata4_103" = "stata4_104",
+  "stata4_105" = "stata4_108",
+  "stata8_102" = "stata8_104",
+  "stata8_103" = "stata8_104",
+  "stata-compat-102" = "stata-compat-104",
+  "stata-compat-103" = "stata-compat-104",
+  "stata-compat-105" = "stata-compat-108",
+  "stata-compat-be-103" = "stata-compat-be-104",
+  "stata_int_validranges_102" = "stata_int_validranges_104",
+  "stata_int_validranges_103" = "stata_int_validranges_104"
+)
 
 # Named vector of the Stata period unit ("w", "m", "q", "h" or "y") of each
 # column of `path` with a %tw/%tm/%tq/%th/%ty format (also left-aligned).
