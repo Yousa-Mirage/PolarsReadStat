@@ -1,0 +1,51 @@
+# Formatting, lints and Rust unit tests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+name: Lint
+
+permissions: read-all
+
+jobs:
+  r:
+    name: R (air, jarl)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: posit-dev/setup-air@v1
+        with:
+          version: "0.13.0"
+
+      - name: Check formatting
+        run: air format . --check
+
+      - uses: etiennebacher/setup-jarl@v0.1.1
+        with:
+          version: "0.7.1"
+
+  rust:
+    name: Rust (rustfmt, clippy, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/rust
+
+      - name: Check formatting
+        run: cargo fmt --manifest-path src/rust/Cargo.toml --check
+
+      - name: Clippy
+        run: cargo clippy --manifest-path src/rust/Cargo.toml --workspace --all-targets
+
+      - name: Unit tests
+        run: cargo test --manifest-path src/rust/Cargo.toml --workspace

@@ -18,3 +18,4 @@
 ^polars_readstat\.xml$
 ^tests/testthat/fixtures$
 ^tests/testthat/fixtures\.lock$
+^\.github$

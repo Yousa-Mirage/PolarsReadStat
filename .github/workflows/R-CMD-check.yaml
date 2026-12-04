@@ -1,0 +1,73 @@
+# R CMD check on macOS, Windows and Linux, with the test fixtures downloaded
+# once per fixtures commit and cached.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+name: R-CMD-check
+
+permissions: read-all
+
+jobs:
+  R-CMD-check:
+    runs-on: ${{ matrix.config.os }}
+
+    name: ${{ matrix.config.os }} (${{ matrix.config.r }})
+
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - {os: macos-latest, r: 'release'}
+          - {os: windows-latest, r: 'release'}
+          - {os: ubuntu-latest, r: 'release'}
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+      NOT_CRAN: true
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Add the Rust target R's toolchain links on Windows
+        if: runner.os == 'Windows'
+        run: rustup target add x86_64-pc-windows-gnu
+
+      - uses: r-lib/actions/setup-pandoc@v2
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.config.r }}
+          use-public-rspm: true
+          # polars is on R-multiverse, not CRAN.
+          extra-repositories: https://community.r-multiverse.org
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+
+      - name: Locate the test fixtures
+        shell: bash
+        run: echo "POLARSREADSTAT_FIXTURES=${{ runner.temp }}/fixtures" >> "$GITHUB_ENV"
+
+      - name: Cache the test fixtures
+        id: fixtures
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/fixtures
+          key: fixtures-${{ hashFiles('tests/testthat/helper-fixtures.R') }}
+
+      - name: Download the test fixtures
+        if: steps.fixtures.outputs.cache-hit != 'true'
+        run: Rscript tools/download-fixtures.R
+
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          upload-snapshots: true
+          build_args: 'c("--no-manual", "--compact-vignettes=gs+qpdf")'
