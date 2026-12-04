@@ -243,13 +243,12 @@ fn layout_for_version(ds_format: u16) -> Result<Layout> {
     } else {
         4
     };
-    let (value_label_table_len_len, value_label_table_labname_len, value_label_table_padding_len) =
-        if ds_format < 105 {
-            (2, 12, 2)
-        } else {
-            let labname_len = if ds_format < 118 { 33 } else { 129 };
-            (4, labname_len, 3)
-        };
+    // Up to format 105 (Stata 5) a table starts with its number of entries
+    // (2 bytes), after with its length in bytes (4). The name is as long as a
+    // variable name.
+    let (value_label_table_len_len, value_label_table_padding_len) =
+        if ds_format <= 105 { (2, 1) } else { (4, 3) };
+    let value_label_table_labname_len = variable_name_len;
 
     Ok(Layout {
         file_is_xmlish: ds_format >= 117,
@@ -561,19 +560,26 @@ fn read_value_labels<R: Read + Seek>(
             layout.value_label_table_padding_len as i64,
         ))?;
 
-        let mut table = vec![0u8; len];
+        // Old tables hold `len` 2-byte values, then as many 8-byte labels.
+        let old_style = layout.value_label_table_len_len == 2;
+        let mut table = vec![0u8; if old_style { len * 10 } else { len }];
         if reader.read(&mut table)? < table.len() {
             break;
         }
 
-        if layout.value_label_table_len_len == 2 {
-            let n = len / 8;
-            let mut mapping = Vec::with_capacity(n);
-            for i in 0..n {
-                let start = 8 * i;
-                let end = start + 8;
-                let label = read_string(&table[start..end], metadata.encoding);
-                mapping.push((ValueLabelKey::Integer(i as i32), label));
+        if old_style {
+            let (values, texts) = table.split_at(len * 2);
+            let mut mapping = Vec::with_capacity(2 * len);
+            let values = values.as_chunks::<2>().0;
+            let texts = texts.as_chunks::<8>().0;
+            for (&value, text) in values.iter().zip(texts) {
+                let value = i32::from(match header.endian {
+                    Endian::Little => i16::from_le_bytes(value),
+                    Endian::Big => i16::from_be_bytes(value),
+                });
+                let label = read_string(text, metadata.encoding);
+                mapping.push((ValueLabelKey::Integer(value), label.clone()));
+                mapping.push((ValueLabelKey::Double(f64::from(value)), label));
             }
             labels.push(ValueLabel {
                 name: labname,

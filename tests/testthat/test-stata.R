@@ -185,6 +185,30 @@ test_that("Stata 102, 103 and 105 files haven can't read match newer versions", 
   }
 })
 
+test_that("value labels of old Stata files are applied like haven::as_factor()", {
+  # Up to format 105 tables list 2-byte values and 8-byte labels; until 110
+  # their names are 9 bytes long.
+  for (version in c(104, 105, 108)) {
+    path <- fixture("stata", paste0("stata4_", version, ".dta"))
+
+    expect_equal(
+      read_ours(path, value_labels = TRUE),
+      read_haven(path, value_labels = TRUE)
+    )
+  }
+})
+
+test_that("value labels of Stata 102 and 103 files are those of their newer twins", {
+  for (version in c(102, 103)) {
+    path <- fixture("stata", paste0("stata4_", version, ".dta"))
+
+    expect_equal(
+      read_ours(path, value_labels = TRUE),
+      read_haven(fixture("stata", "stata4_104.dta"), value_labels = TRUE)
+    )
+  }
+})
+
 test_that("Stata 13 Windows-1252 text that fills its width is read whole, like haven", {
   path <- withr::local_tempfile(fileext = ".dta")
   haven::write_dta(

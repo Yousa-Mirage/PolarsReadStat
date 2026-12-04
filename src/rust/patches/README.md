@@ -315,3 +315,13 @@ Changes:
     so null). Now they are kept, as in strLs and as haven 2.6.0 (ReadStat)
     reads them. Unit test `strings_keep_trailing_spaces`; the stata16
     fixtures equal haven.
+
+22. Value labels of Stata files before format 110 (`src/stata/metadata.rs`
+    `layout_for_version` / `read_value_labels`). Up to format 105 a table is
+    a 2-byte entry count, a 9-byte name, 1 byte of padding, the 2-byte
+    values and then 8-byte labels; it was read as a byte length with a
+    12-byte name, giving one garbage label per table (format 104) or none
+    (format 105). Formats 106 to 109 have the new tables but 9-byte names,
+    not 33, so no table was found (format 108). The name is now as long as
+    a variable name, and old tables are read by entry count. R tests on the
+    stata4 fixtures (formats 102 to 108), equal to haven 2.6.0.
