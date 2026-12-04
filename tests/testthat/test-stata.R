@@ -184,3 +184,28 @@ test_that("Stata 102, 103 and 105 files haven can't read match newer versions", 
     )
   }
 })
+
+test_that("Stata 13 Windows-1252 text that fills its width is read whole, like haven", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  haven::write_dta(
+    data.frame(city = c("Dusseldorf", "Koln")),
+    path,
+    version = 13
+  )
+  # One byte each in Windows-1252, two in UTF-8: "Düsseldorf" outgrows str10.
+  patch_file(
+    path,
+    "Dusseldorf",
+    c(charToRaw("D"), as.raw(0xfc), charToRaw("sseldorf"))
+  )
+  patch_file(path, "Koln", c(charToRaw("K"), as.raw(0xf6), charToRaw("ln")))
+
+  expect_equal(
+    read_ours(path),
+    data.frame(city = c("D\u00fcsseldorf", "K\u00f6ln"))
+  )
+  expect_equal(
+    read_ours(path),
+    read_haven(path)
+  )
+})

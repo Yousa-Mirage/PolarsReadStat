@@ -646,11 +646,20 @@ fn read_str_into<'a>(
     scratch: Option<&'a mut StringScratch>,
 ) -> Result<&'a str> {
     let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    let input = &buf[..len];
     let scratch = scratch.ok_or_else(|| Error::ParseError("missing string scratch".to_string()))?;
     scratch.buf.clear();
+    // `decode_to_string` never grows the string, and UTF-8 can be longer
+    // than the input (a Windows-1252 `ü` is two bytes): reserve the worst
+    // case so the whole string is decoded.
+    let max_len = scratch
+        .decoder
+        .max_utf8_buffer_length(input.len())
+        .unwrap_or_else(|| input.len().saturating_mul(3));
+    scratch.buf.reserve(max_len);
     let _ = scratch
         .decoder
-        .decode_to_string(&buf[..len], &mut scratch.buf, true);
+        .decode_to_string(input, &mut scratch.buf, true);
     if scratch.buf.ends_with(' ') {
         let trimmed_len = scratch.buf.trim_end_matches(' ').len();
         scratch.buf.truncate(trimmed_len);
@@ -1310,5 +1319,28 @@ mod strl_ref_tests {
         // 119 allows v above 16 bits.
         let got = decode_strl_ref(&[0x01, 0x00, 0x01, 0, 0, 0, 0, 0x02], Endian::Big, 119);
         assert_eq!(got.expect("8 bytes"), (0x01_0001, 2));
+    }
+}
+
+#[cfg(test)]
+mod read_str_tests {
+    use super::{read_str_into, StringScratch};
+
+    #[test]
+    fn strings_longer_in_utf8_are_decoded_whole() {
+        // A str10 holding "Düsseldorf" in Windows-1252: 11 bytes in UTF-8.
+        let field = b"D\xfcsseldorf";
+        let encoding = encoding_rs::WINDOWS_1252;
+        let mut scratch = StringScratch::new(encoding, field.len());
+        let s = read_str_into(field, encoding, Some(&mut scratch)).unwrap();
+        assert_eq!(s, "Düsseldorf");
+    }
+
+    #[test]
+    fn strings_stop_at_nul_and_lose_trailing_spaces() {
+        let encoding = encoding_rs::WINDOWS_1252;
+        let mut scratch = StringScratch::new(encoding, 8);
+        let s = read_str_into(b"K\xf6ln  \0x", encoding, Some(&mut scratch)).unwrap();
+        assert_eq!(s, "Köln");
     }
 }

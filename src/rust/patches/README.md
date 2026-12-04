@@ -276,3 +276,12 @@ Changes:
     Unit tests in `sas::value_labels`. Verified: `hadley.sas7bdat` with
     `formats.sas7bcat` equals `haven::read_sas(catalog_file =)` with labels;
     `tagged-na` differs only in the special missing values haven labels.
+
+18. Stata strings longer in UTF-8 than in the file were cut short
+    (`src/stata/data.rs` `read_str_into`). `Decoder::decode_to_string` never
+    grows its `String`, which was sized to the field width, so a Windows-1252
+    `str10` holding `Düsseldorf` (11 bytes in UTF-8) came out as `Düsseldor`;
+    any pre-118 file whose non-ASCII text nearly filled its width lost its
+    end. The worst-case UTF-8 length is now reserved first, as the SPSS
+    decoder already did. Unit tests `read_str_tests`; R test with a patched
+    Windows-1252 Stata 13 file, equal to haven.

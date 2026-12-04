@@ -304,3 +304,22 @@ stata_period_start <- function(x, unit) {
     y = first_of_month(x, 1)
   )
 }
+
+# Replace every occurrence of the ASCII text `from` in the file at `path` with
+# the bytes `to`, of the same length: to write text in encodings haven doesn't
+# (e.g. Windows-1252 in a Stata 13 file, as Stata 13 itself did).
+patch_file <- function(path, from, to) {
+  bytes <- readBin(path, "raw", file.size(path))
+  from <- charToRaw(from)
+  stopifnot(length(to) == length(from))
+  at <- seq_along(from) - 1L
+  starts <- Filter(
+    function(i) identical(bytes[i + at], from),
+    which(bytes == from[[1L]])
+  )
+  stopifnot(length(starts) > 0L)
+  for (i in starts) {
+    bytes[i + at] <- to
+  }
+  writeBin(bytes, path)
+}
