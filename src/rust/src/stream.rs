@@ -9,7 +9,10 @@
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use polars::prelude::{CompatLevel, DataFrame, PolarsError, PolarsResult, Schema, SchemaExt};
+use polars::prelude::{
+    CompatLevel, DataFrame, DataType, IntoColumn, PolarsError, PolarsResult, Schema, SchemaExt,
+    TimeZone,
+};
 use polars_arrow::array::{Array, StructArray};
 use polars_arrow::datatypes::{ArrowDataType, Field as ArrowField};
 use polars_arrow::ffi::{ArrowArrayStream, export_iterator};
@@ -87,6 +90,18 @@ fn project_schema(base: &Schema, columns: Option<&[String]>) -> PolarsResult<Sch
     Ok(out)
 }
 
+/// SAS, Stata and SPSS datetimes have no time zone. Declare them UTC, like
+/// haven, so R shows the stored clock time instead of reading it as local
+/// time. Relabelling a column with the same time unit doesn't copy its data.
+fn with_utc_datetimes(mut schema: Schema) -> Schema {
+    for dtype in schema.iter_values_mut() {
+        if let DataType::Datetime(unit, None) = dtype {
+            *dtype = DataType::Datetime(*unit, Some(TimeZone::UTC));
+        }
+    }
+    schema
+}
+
 fn struct_field(schema: &Schema) -> ArrowField {
     let fields: Vec<ArrowField> = schema
         .to_arrow(CompatLevel::newest())
@@ -107,10 +122,19 @@ fn df_to_struct_array(
         .iter()
         .map(|(name, dtype)| {
             let col = df.column(name.as_str())?;
-            let col = if col.dtype() == dtype {
-                col.clone()
-            } else {
-                col.cast(dtype)?
+            let col = match (col.dtype(), dtype) {
+                (from, to) if from == to => col.clone(),
+                // Naive -> UTC (see `with_utc_datetimes`): same values, new label.
+                (DataType::Datetime(from, None), DataType::Datetime(to, tz @ Some(_)))
+                    if from == to =>
+                {
+                    let ca = col.datetime()?;
+                    ca.physical()
+                        .clone()
+                        .into_datetime(*to, tz.clone())
+                        .into_column()
+                }
+                _ => col.cast(dtype)?,
             };
             Ok(col.rechunk_to_arrow(CompatLevel::newest()))
         })
@@ -153,6 +177,7 @@ pub fn export_to(args: ReadArgs, stream_addr: &str) -> savvy::Result<()> {
             .clone(),
     };
     let schema = project_schema(&base, args.columns.as_deref()).map_err(polars_err)?;
+    let schema = with_utc_datetimes(schema);
     let field = struct_field(&schema);
     let iter_field = field.clone();
 

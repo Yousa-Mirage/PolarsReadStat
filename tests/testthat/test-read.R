@@ -190,6 +190,19 @@ test_that("Stata period formats (%tw/%tm/%tq/%th/%ty) map to the period's first 
   expect_equal(row$yearly_date, as.Date("2010-01-01"))
 })
 
+test_that("datetimes are UTC, like haven", {
+  skip_if_not_installed("haven")
+  path <- fixture("spss", "datetime.sav")
+  skip_if_no_fixture(path)
+  ours <- read_readstat(path)
+  dtypes <- vapply(ours$schema, format, character(1))
+  expect_true(any(grepl("Datetime", dtypes, fixed = TRUE)))
+  expect_false(any(grepl("Datetime", dtypes, fixed = TRUE) & !grepl("UTC", dtypes, fixed = TRUE)))
+  # Clock times survive conversion to R whatever the session time zone is.
+  withr::local_timezone("Asia/Shanghai")
+  expect_equal(as_plain_df(ours), read_haven(path))
+})
+
 test_that("old Stata (104-111) long -2147483648 is a value, not missing", {
   # Valid in formats < 113 (only 2147483647 is missing). It is kept in polars;
   # converting to an R integer vector turns it into NA, since R uses INT_MIN

@@ -12,9 +12,7 @@ expect_equal <- function(object, expected, ...) {
 
 as_plain_df <- function(x) {
   if (polars::is_polars_df(x)) {
-    # Datetimes without a time zone would become local-time POSIXct; read the
-    # wall-clock time as UTC, like haven does.
-    x <- as.data.frame(x$with_columns(polars::cs$datetime()$dt$replace_time_zone("UTC")))
+    x <- as.data.frame(x)
   }
   if (is.data.frame(x)) {
     x <- as.data.frame(x)

@@ -20,7 +20,8 @@ Suggests:
     bench,
     haven,
     spelling,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    withr
 Additional_repositories: https://community.r-multiverse.org
 Config/testthat/edition: 3
 Config/testthat/parallel: true

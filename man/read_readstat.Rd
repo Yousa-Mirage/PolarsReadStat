@@ -61,7 +61,8 @@ A Polars DataFrame.
 \description{
 Parsing happens in Rust (via the \code{polars-readstat-rs} crate) on multiple
 threads, and the result is handed to Polars through the Arrow C stream
-interface. Row order always matches the file.
+interface. Row order always matches the file. Datetimes are returned in UTC,
+like haven: the files store clock times without a time zone.
 }
 \details{
 \code{read_readstat()} detects the format from the file extension; the other

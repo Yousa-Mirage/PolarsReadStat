@@ -2,7 +2,8 @@
 #'
 #' Parsing happens in Rust (via the `polars-readstat-rs` crate) on multiple
 #' threads, and the result is handed to Polars through the Arrow C stream
-#' interface. Row order always matches the file.
+#' interface. Row order always matches the file. Datetimes are returned in UTC,
+#' like haven: the files store clock times without a time zone.
 #'
 #' `read_readstat()` detects the format from the file extension; the other
 #' functions fix the format, which is useful for files with non-standard
