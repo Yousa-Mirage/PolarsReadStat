@@ -73,7 +73,7 @@ struct SerialStataBatchIter {
     endian: Endian,
     version: u16,
     col_indices: Option<Vec<usize>>,
-    formats: Arc<Vec<(String, StataTimeFormatKind)>>,
+    formats: Arc<Vec<(String, ColumnConversion)>>,
     missing_null: bool,
     labels: bool,
     shared: SharedDecode,
@@ -114,7 +114,7 @@ impl Iterator for SerialStataBatchIter {
             )
             .map_err(|e| PolarsError::ComputeError(e.to_string().into()))
             .and_then(|mut df| {
-                apply_stata_time_formats(&mut df, &self.formats)?;
+                apply_stata_conversions(&mut df, &self.formats)?;
                 Ok(df)
             })
             .and_then(|df| crate::apply_informative_null_mode(df, &null_opts.mode, &self.pairs))
@@ -140,7 +140,7 @@ impl Iterator for SerialStataBatchIter {
             )
             .map_err(|e| PolarsError::ComputeError(e.to_string().into()))
             .and_then(|mut df| {
-                apply_stata_time_formats(&mut df, &self.formats)?;
+                apply_stata_conversions(&mut df, &self.formats)?;
                 Ok(df)
             })
             .and_then(|df| {
@@ -230,18 +230,11 @@ pub(crate) fn stata_batch_iter_with_reader(
         row_index_name.as_deref(),
         reader.metadata().variables.iter().map(|v| v.name.as_str()),
     )?;
-    let mut time_formats = Vec::new();
-    for var in &reader.metadata().variables {
-        if let Some(kind) = stata_time_format_kind(var.format.as_deref(), &var.var_type) {
-            if selected
-                .as_ref()
-                .map(|s| s.contains(&var.name))
-                .unwrap_or(true)
-            {
-                time_formats.push((var.name.clone(), kind));
-            }
-        }
-    }
+    let conversions = column_conversions(
+        reader.metadata(),
+        reader.header().version,
+        selected.as_ref(),
+    );
 
     let n_threads = threads.unwrap_or(crate::default_thread_count()).max(1);
     if informative_nulls.is_none() && n_threads > 1 && total >= 1000 {
@@ -249,7 +242,7 @@ pub(crate) fn stata_batch_iter_with_reader(
         let metadata = Arc::new(reader.metadata().clone());
         let endian = reader.header().endian;
         let version = reader.header().version;
-        let formats = Arc::new(time_formats);
+        let formats = Arc::new(conversions);
         let shared = build_shared_decode(
             source.as_ref(),
             &metadata,
@@ -286,7 +279,7 @@ pub(crate) fn stata_batch_iter_with_reader(
             batches
                 .into_iter()
                 .map(|mut df| {
-                    apply_stata_time_formats(&mut df, &formats)
+                    apply_stata_conversions(&mut df, &formats)
                         .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
                     let height = df.height();
                     let df = match row_index_name.as_deref() {
@@ -312,7 +305,7 @@ pub(crate) fn stata_batch_iter_with_reader(
     let metadata = Arc::new(reader.metadata().clone());
     let endian = reader.header().endian;
     let version = reader.header().version;
-    let formats = Arc::new(time_formats);
+    let formats = Arc::new(conversions);
     let missing_null = missing_string_as_null;
     let labels = value_labels_as_strings;
 
@@ -399,10 +392,16 @@ pub(crate) fn stata_batch_iter_with_reader(
 /// no lazy-scan equivalent).
 pub fn schema_from_stata_metadata(
     metadata: &Metadata,
+    ds_format: u16,
     value_labels_as_strings: bool,
     informative_nulls: Option<&crate::InformativeNullOpts>,
     row_index_name: Option<&str>,
 ) -> PolarsResult<Schema> {
+    let long_dtype = if long_needs_int64(ds_format) {
+        DataType::Int64
+    } else {
+        DataType::Int32
+    };
     let mut schema = Schema::with_capacity(metadata.variables.len());
     for var in &metadata.variables {
         let dtype = if value_labels_as_strings && var.value_label_name.is_some() {
@@ -414,13 +413,12 @@ pub fn schema_from_stata_metadata(
                     StataTimeFormatKind::DateTime => {
                         DataType::Datetime(TimeUnit::Milliseconds, None)
                     }
-                    StataTimeFormatKind::Time => DataType::Time,
                 }
             } else {
                 match var.var_type {
                     VarType::Numeric(NumericType::Byte) => DataType::Int8,
                     VarType::Numeric(NumericType::Int) => DataType::Int16,
-                    VarType::Numeric(NumericType::Long) => DataType::Int32,
+                    VarType::Numeric(NumericType::Long) => long_dtype.clone(),
                     VarType::Numeric(NumericType::Float) => DataType::Float32,
                     VarType::Numeric(NumericType::Double) => DataType::Float64,
                     VarType::Str(_) | VarType::StrL => DataType::String,
@@ -457,7 +455,49 @@ pub fn schema_from_stata_metadata(
 pub(crate) enum StataTimeFormatKind {
     Date(StataDateUnit),
     DateTime,
-    Time,
+}
+
+/// A conversion applied to a column of every decoded batch.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ColumnConversion {
+    /// A date or datetime display format.
+    Temporal(StataTimeFormatKind),
+    /// A `long` from a format older than 113, read as Int32: see
+    /// [`long_needs_int64`].
+    LongToInt64,
+}
+
+/// Before format 113, only the largest value of each integer type is
+/// missing, so a `long` can hold -2147483648. R uses that number for
+/// `NA_integer_`, so such columns are widened to Int64 to keep the value when
+/// converted to R.
+fn long_needs_int64(ds_format: u16) -> bool {
+    ds_format < 113
+}
+
+/// The conversions for the variables in `selected` (all if `None`).
+fn column_conversions(
+    metadata: &Metadata,
+    ds_format: u16,
+    selected: Option<&HashSet<String>>,
+) -> Vec<(String, ColumnConversion)> {
+    metadata
+        .variables
+        .iter()
+        .filter(|var| selected.is_none_or(|s| s.contains(&var.name)))
+        .filter_map(|var| {
+            let conversion = match stata_time_format_kind(var.format.as_deref(), &var.var_type) {
+                Some(kind) => ColumnConversion::Temporal(kind),
+                None if long_needs_int64(ds_format)
+                    && matches!(var.var_type, VarType::Numeric(NumericType::Long)) =>
+                {
+                    ColumnConversion::LongToInt64
+                }
+                None => return None,
+            };
+            Some((var.name.clone(), conversion))
+        })
+        .collect()
 }
 
 /// Unit of a Stata date-like display format. Only `Day` (`%td`) counts days
@@ -547,79 +587,28 @@ pub(crate) fn stata_time_format_kind(
     format: Option<&str>,
     var_type: &VarType,
 ) -> Option<StataTimeFormatKind> {
-    let fmt = format?.trim();
-    if fmt.starts_with("%t") {
-        let mut chars = fmt.chars();
-        chars.next();
-        chars.next();
-        let unit = chars.next()?;
-        return match unit {
-            'c' | 'C' => {
-                let rest: String = chars.collect();
-                if rest.is_empty() {
-                    if allow_datetime(var_type) {
-                        Some(StataTimeFormatKind::DateTime)
-                    } else {
-                        None
-                    }
-                } else if allow_datetime(var_type) {
-                    // A custom display format: time of day only if it shows no
-                    // date part (century/year/day-of-year/month/day/day name).
-                    // `M` alone is minutes, `Mon`/`Month` a month name.
-                    let has_date_tokens = rest.contains("Mon")
-                        || rest.contains("mon")
-                        || rest.chars().any(|c| {
-                            matches!(c, 'C' | 'c' | 'Y' | 'y' | 'J' | 'j' | 'N' | 'n' | 'D' | 'd')
-                        });
-                    if has_date_tokens {
-                        Some(StataTimeFormatKind::DateTime)
-                    } else {
-                        Some(StataTimeFormatKind::Time)
-                    }
-                } else {
-                    None
-                }
+    // `%[-]t<unit>...`, or the older `%[-]<unit>...`; `-` only left-aligns.
+    let body = format?.trim().strip_prefix('%')?;
+    let body = body.strip_prefix('-').unwrap_or(body);
+    let body = body.strip_prefix('t').unwrap_or(body);
+    match body.chars().next()? {
+        // `%tc`/`%tC` values are milliseconds since 1960-01-01 00:00 whatever
+        // the display format shows, so a time-only display is still a datetime.
+        'c' | 'C' => allow_datetime(var_type).then_some(StataTimeFormatKind::DateTime),
+        unit @ ('d' | 'w' | 'm' | 'q' | 'h' | 'y') => {
+            if allow_date(var_type) {
+                StataDateUnit::from_char(unit).map(StataTimeFormatKind::Date)
+            } else {
+                None
             }
-            'd' | 'w' | 'm' | 'q' | 'h' | 'y' => {
-                if allow_date(var_type) {
-                    StataDateUnit::from_char(unit).map(StataTimeFormatKind::Date)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        };
+        }
+        _ => None,
     }
-
-    if fmt.starts_with('%') {
-        let mut chars = fmt.chars();
-        chars.next();
-        let unit = chars.next()?;
-        return match unit {
-            'c' | 'C' => {
-                if allow_datetime(var_type) {
-                    Some(StataTimeFormatKind::DateTime)
-                } else {
-                    None
-                }
-            }
-            'd' | 'w' | 'm' | 'q' | 'h' | 'y' => {
-                if allow_date(var_type) {
-                    StataDateUnit::from_char(unit).map(StataTimeFormatKind::Date)
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        };
-    }
-
-    None
 }
 
-pub(crate) fn apply_stata_time_formats(
+pub(crate) fn apply_stata_conversions(
     df: &mut DataFrame,
-    formats: &[(String, StataTimeFormatKind)],
+    conversions: &[(String, ColumnConversion)],
 ) -> PolarsResult<()> {
     const OFFSET_DAYS: i64 = 3653;
     const DAY_MS: i64 = 86_400_000;
@@ -640,14 +629,22 @@ pub(crate) fn apply_stata_time_formats(
             .with_name(name.into()))
     }
 
-    for (name, kind) in formats {
-        let dtype_ok = df
-            .column(name)
-            .map(|s| s.dtype().is_numeric())
-            .unwrap_or(false);
-        if !dtype_ok {
+    for (name, conversion) in conversions {
+        // Labelled columns read as their labels are strings: leave them alone.
+        let Ok(dtype) = df.column(name).map(|s| s.dtype().clone()) else {
             continue;
-        }
+        };
+        let kind = match conversion {
+            ColumnConversion::LongToInt64 => {
+                if dtype == DataType::Int32 {
+                    let out = df.column(name)?.cast(&DataType::Int64)?;
+                    df.with_column(out)?;
+                }
+                continue;
+            }
+            ColumnConversion::Temporal(_) if !dtype.is_numeric() => continue,
+            ColumnConversion::Temporal(kind) => kind,
+        };
         let out: Series = match kind {
             StataTimeFormatKind::Date(StataDateUnit::Day) => map_i64(df, name, |v| {
                 v.checked_sub(OFFSET_DAYS)
@@ -672,11 +669,6 @@ pub(crate) fn apply_stata_time_formats(
             StataTimeFormatKind::DateTime => map_i64(df, name, |v| v.checked_sub(OFFSET_MS))?
                 .into_series()
                 .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))?,
-            StataTimeFormatKind::Time => {
-                map_i64(df, name, |v| v.rem_euclid(DAY_MS).checked_mul(1_000_000))?
-                    .into_series()
-                    .cast(&DataType::Time)?
-            }
         };
         df.with_column(out.into_column())?;
     }
@@ -699,16 +691,68 @@ mod period_tests {
     }
 
     #[test]
-    fn tc_custom_formats_with_a_date_part_are_datetimes() {
+    fn every_tc_format_is_a_datetime() {
         use super::{stata_time_format_kind, StataTimeFormatKind as K};
         use crate::stata::types::{NumericType, VarType};
         let dbl = VarType::Numeric(NumericType::Double);
         let kind = |f: &str| stata_time_format_kind(Some(f), &dbl);
         assert!(matches!(kind("%tc"), Some(K::DateTime)));
+        assert!(matches!(kind("%tC"), Some(K::DateTime)));
         assert!(matches!(kind("%tcCCYY-NN-DD_HH:MM:SS"), Some(K::DateTime)));
         assert!(matches!(kind("%tcDD_Mon_CCYY"), Some(K::DateTime)));
-        assert!(matches!(kind("%tcHH:MM:SS"), Some(K::Time)));
-        assert!(matches!(kind("%tchh:MM_am"), Some(K::Time)));
+        // A time-only display still stores a full datetime.
+        assert!(matches!(kind("%tcHH:MM:SS"), Some(K::DateTime)));
+        assert!(matches!(kind("%tchh:MM_am"), Some(K::DateTime)));
+    }
+
+    #[test]
+    fn left_aligned_and_old_style_formats_are_recognised() {
+        use super::{stata_time_format_kind, StataDateUnit as U, StataTimeFormatKind as K};
+        use crate::stata::types::{NumericType, VarType};
+        let dbl = VarType::Numeric(NumericType::Double);
+        let kind = |f: &str| stata_time_format_kind(Some(f), &dbl);
+        assert!(matches!(kind("%-td"), Some(K::Date(U::Day))));
+        assert!(matches!(kind("%-tdDD/NN/CCYY"), Some(K::Date(U::Day))));
+        assert!(matches!(kind("%-tm"), Some(K::Date(U::Month))));
+        assert!(matches!(kind("%-tcHH:MM"), Some(K::DateTime)));
+        assert!(matches!(kind("%d"), Some(K::Date(U::Day))));
+        assert!(matches!(kind("%-d"), Some(K::Date(U::Day))));
+        assert!(kind("%9.0g").is_none());
+        assert!(kind("%-9.0g").is_none());
+        assert!(kind("%-12s").is_none());
+        assert!(kind("%tb").is_none());
+        assert!(
+            stata_time_format_kind(Some("%-tc"), &VarType::Numeric(NumericType::Int)).is_none()
+        );
+    }
+
+    #[test]
+    fn only_longs_before_format_113_are_widened() {
+        use super::{column_conversions, long_needs_int64, ColumnConversion as C};
+        use crate::stata::types::{Metadata, NumericType, VarType, Variable};
+        assert!(long_needs_int64(112));
+        assert!(!long_needs_int64(113));
+        let var = |name: &str, t: NumericType, format: &str| Variable {
+            name: name.to_string(),
+            var_type: VarType::Numeric(t),
+            format: Some(format.to_string()),
+            value_label_name: None,
+        };
+        let metadata = Metadata {
+            variables: vec![
+                var("l", NumericType::Long, "%12.0g"),
+                var("ld", NumericType::Long, "%td"),
+                var("i", NumericType::Int, "%8.0g"),
+            ],
+            ..Metadata::default()
+        };
+        let old = column_conversions(&metadata, 111, None);
+        assert_eq!(old.len(), 2);
+        assert!(matches!(old[0], (ref n, C::LongToInt64) if n == "l"));
+        assert!(matches!(old[1], (ref n, C::Temporal(_)) if n == "ld"));
+        let new = column_conversions(&metadata, 113, None);
+        assert_eq!(new.len(), 1);
+        assert!(matches!(new[0], (ref n, C::Temporal(_)) if n == "ld"));
     }
 
     #[test]

@@ -5,8 +5,6 @@ known_differences <- list(
   "sas/data_pandas/load_log.sas7bdat" = NA,
   # SAS MONNAME stores a date: we return Date, haven a number.
   "sas/data_pandas/productsales.sas7bdat" = "MONTH",
-  # Stata %tc with a time-of-day display format: we return Time.
-  "stata/sample_pyreadstat.dta" = "mytime",
   # Stata %tw/%tm/%tq/%th/%ty: we return the period's first day as Date.
   "stata/stata13_dates.dta" = c(
     "week",
@@ -69,7 +67,7 @@ known_differences <- list(
   "stata/stata16_be_119.dta" = c("utf8_strl", "ascii_strl"),
   # Invalid bytes become U+FFFD; haven keeps the raw bytes.
   "stata/stata1_encoding_118.dta" = "kreis1849",
-  # Old Stata long -2147483648 is a value; R integers can't hold it (NA).
+  # Old Stata long -2147483648 is a value; haven reads it as missing.
   "stata/stata_int_validranges_104.dta" = "long",
   "stata/stata_int_validranges_105.dta" = "long",
   "stata/stata_int_validranges_108.dta" = "long",
@@ -214,19 +212,64 @@ test_that("datetimes are UTC, like haven", {
 })
 
 test_that("old Stata (102-111) long -2147483648 is a value, not missing", {
-  # Valid in formats < 113 (only 2147483647 is missing). It is kept in polars;
-  # converting to an R integer vector turns it into NA, since R uses INT_MIN
-  # for NA_integer_.
+  # Valid in formats < 113 (only 2147483647 is missing). R uses that number for
+  # NA_integer_, so these longs are Int64, which converts to an R double.
   for (version in c(102, 103, 104, 105, 108, 110, 111)) {
     path <- fixture("stata", paste0("stata_int_validranges_", version, ".dta"))
     skip_if_no_fixture(path)
-    long <- read_readstat(path)$get_column("long")
+    df <- read_readstat(path)
+    expect_identical(format(df$schema$long), "Int64", info = version)
     expect_identical(
-      as.vector(long$cast(polars::pl$Float64)),
+      as.data.frame(df)$long,
       c(-2147483648, 2147483646),
       info = version
     )
   }
+  # From format 113 on, the smallest values are reserved for missing values.
+  path <- fixture("stata", "stata_int_validranges_113.dta")
+  skip_if_no_fixture(path)
+  expect_identical(format(read_readstat(path)$schema$long), "Int32")
+  expect_identical(format(read_readstat(path, n_max = 0)$schema$long), "Int32")
+  path <- fixture("stata", "stata_int_validranges_104.dta")
+  expect_identical(format(read_readstat(path, n_max = 0)$schema$long), "Int64")
+})
+
+test_that("Stata %tc is a datetime whatever its display format, like haven", {
+  skip_if_not_installed("haven")
+  path <- withr::local_tempfile(fileext = ".dta")
+  t <- as.POSIXct(
+    c("2020-01-31 13:45:10", NA, "1960-01-01 08:00:00"),
+    tz = "UTC"
+  )
+  df <- data.frame(t = t)
+  attr(df$t, "format.stata") <- "%tcHH:MM"
+  haven::write_dta(df, path)
+  ours <- read_readstat(path)
+  expect_identical(
+    format(ours$schema$t),
+    "Datetime(time_unit='ms', time_zone='UTC')"
+  )
+  # The date part is kept although the display format hides it.
+  expect_equal(ours, read_haven(path))
+  expect_equal(as.data.frame(ours)$t, t)
+})
+
+test_that("left-aligned Stata date formats (%-td, %-tc) are dates (haven misses them)", {
+  skip_if_not_installed("haven")
+  path <- withr::local_tempfile(fileext = ".dta")
+  d <- as.Date(c("2020-01-31", NA, "1959-12-31"))
+  t <- as.POSIXct(
+    c("2020-01-31 13:45:10", NA, "1960-01-01 08:00:00"),
+    tz = "UTC"
+  )
+  expected <- data.frame(d = d, d_fmt = d, t = t)
+  df <- expected
+  attr(df$d, "format.stata") <- "%-td"
+  attr(df$d_fmt, "format.stata") <- "%-tdDD/NN/CCYY"
+  attr(df$t, "format.stata") <- "%-tcHH:MM:SS"
+  haven::write_dta(df, path)
+  expect_type(haven::read_dta(path)$d, "double")
+  expect_equal(read_readstat(path), expected)
 })
 
 test_that("Stata 102, 103 and 105 files haven can't read match newer versions", {

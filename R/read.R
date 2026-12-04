@@ -16,23 +16,25 @@
 #' | Stored in the file | Polars type |
 #' |---|---|
 #' | Stata `byte` / `int` / `long` | `Int8` / `Int16` / `Int32` |
+#' | Stata `long` in files older than format 113 | `Int64` |
 #' | Stata `float` / `double` | `Float32` / `Float64` |
 #' | SAS and SPSS numbers | `Float64` |
 #' | Strings, including Stata strLs | `String` |
 #' | Dates: SAS date formats, Stata `%td`, SPSS date formats | `Date` |
 #' | Stata `%tw`, `%tm`, `%tq`, `%th`, `%ty` | `Date`, the first day of the period |
 #' | Datetimes: SAS datetime formats, Stata `%tc`/`%tC`, SPSS `DATETIME` | `Datetime` in UTC |
-#' | Times of day: SAS time formats, Stata `%tc` displayed without a date, SPSS `TIME` | `Time` |
+#' | Times of day: SAS time formats, SPSS `TIME` | `Time` |
 #' | SPSS `DTIME` | `Duration` |
 #'
 #' Datetimes are stored as clock times without a time zone. They are returned
 #' in UTC, like \pkg{haven}, so the clock time stays the same whatever R's time
 #' zone is. Their unit is milliseconds, or microseconds for SAS. Fractional
-#' seconds are kept.
+#' seconds are kept. A Stata `%tc` column is a datetime even when its display
+#' format shows only the time of day.
 #'
-#' In Stata files older than format 113, `long` -2147483648 is a valid value.
-#' Polars keeps it, but it becomes `NA` when converted to an R integer vector,
-#' because R uses that number for `NA_integer_`.
+#' In Stata files older than format 113, `long` -2147483648 is a valid value,
+#' not a missing one. R uses that number for `NA_integer_`, so these columns
+#' are `Int64`, which keeps the value when converted to R.
 #'
 #' ## Missing values
 #'

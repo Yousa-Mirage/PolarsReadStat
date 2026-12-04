@@ -73,10 +73,8 @@ Changes:
 
 5. `src/stata/polars_output.rs` `stata_time_format_kind`: a `%tc`/`%tC` with
    a custom display format (e.g. `%tcCCYY-NN-DD_HH:MM:SS`) was classed as
-   `Time { null_on_datetime: true }` and read as an all-null column. Now it is
-   `DateTime` when the display format has a date token (`C c Y y J j N n D d`
-   or `Mon`/`mon`) and `Time` (time of day, no nulling) otherwise. Unit test
-   `tc_custom_formats_with_a_date_part_are_datetimes`.
+   `Time { null_on_datetime: true }` and read as an all-null column. Now every
+   `%tc`/`%tC` is `DateTime`, whatever its display format (see 11).
 
 6. SPSS `DATE`/`DATETIME`/`TIME` conversion (`src/spss/data.rs`,
    `src/spss/por.rs`) truncated the stored seconds with `as i64`, losing
@@ -141,3 +139,28 @@ Changes:
     slices, tail, column subsets, 2 threads). Apple M5, 10 cores: `.sav`
     0.40 s → 0.095 s, `.zsav` 0.87 s → 0.18 s; peak RSS +90–160 MB (two
     groups of raw rows in flight).
+
+11. Stata column types (`src/stata/polars_output.rs`, `src/lib.rs`):
+    - `%tc`/`%tC` with a time-only display format (e.g. `%tcHH:MM:SS`) was
+      read as `Time` (value modulo one day), silently dropping the date of
+      values that had one. The display format only changes what Stata shows;
+      the value is always milliseconds since 1960-01-01, so every `%tc`/`%tC`
+      is now `DateTime`, like haven and pandas. `StataTimeFormatKind::Time`
+      is gone.
+    - Left-aligned formats (`%-td`, `%-tcHH:MM`, `%-tm`, ...) weren't
+      recognised and stayed numbers; `stata_time_format_kind` now skips the
+      `-` (haven misses these too).
+    - `long` in formats < 113 is `Int64`: there -2147483648 is a valid value
+      (only 2147483647 is missing), and R uses it for `NA_integer_`, so as
+      Int32 it became NA in R. The per-batch fix-ups are now a list of
+      `ColumnConversion`s (`Temporal` or `LongToInt64`, built by
+      `column_conversions`, applied by `apply_stata_conversions`, the renamed
+      `apply_stata_time_formats`); `schema_from_stata_metadata` takes the
+      format version so the zero-row schema agrees.
+
+    Unit tests `every_tc_format_is_a_datetime`,
+    `left_aligned_and_old_style_formats_are_recognised`,
+    `only_longs_before_format_113_are_widened`. Verified on all 591 fixtures:
+    the only changes are 44 `long` columns in pre-113 files (Int32 → Int64,
+    same values except -2147483648, which was NA in R) and
+    `sample_pyreadstat.dta` `mytime` (Time → Datetime, now equal to haven).

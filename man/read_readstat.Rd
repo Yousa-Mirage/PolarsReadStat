@@ -69,13 +69,14 @@ format.
 \subsection{Column types}{\tabular{ll}{
    Stored in the file \tab Polars type \cr
    Stata \code{byte} / \code{int} / \code{long} \tab \code{Int8} / \code{Int16} / \code{Int32} \cr
+   Stata \code{long} in files older than format 113 \tab \code{Int64} \cr
    Stata \code{float} / \code{double} \tab \code{Float32} / \code{Float64} \cr
    SAS and SPSS numbers \tab \code{Float64} \cr
    Strings, including Stata strLs \tab \code{String} \cr
    Dates: SAS date formats, Stata \verb{\%td}, SPSS date formats \tab \code{Date} \cr
    Stata \verb{\%tw}, \verb{\%tm}, \verb{\%tq}, \verb{\%th}, \verb{\%ty} \tab \code{Date}, the first day of the period \cr
    Datetimes: SAS datetime formats, Stata \verb{\%tc}/\verb{\%tC}, SPSS \code{DATETIME} \tab \code{Datetime} in UTC \cr
-   Times of day: SAS time formats, Stata \verb{\%tc} displayed without a date, SPSS \code{TIME} \tab \code{Time} \cr
+   Times of day: SAS time formats, SPSS \code{TIME} \tab \code{Time} \cr
    SPSS \code{DTIME} \tab \code{Duration} \cr
 }
 
@@ -83,11 +84,12 @@ format.
 Datetimes are stored as clock times without a time zone. They are returned
 in UTC, like \pkg{haven}, so the clock time stays the same whatever R's time
 zone is. Their unit is milliseconds, or microseconds for SAS. Fractional
-seconds are kept.
+seconds are kept. A Stata \verb{\%tc} column is a datetime even when its display
+format shows only the time of day.
 
-In Stata files older than format 113, \code{long} -2147483648 is a valid value.
-Polars keeps it, but it becomes \code{NA} when converted to an R integer vector,
-because R uses that number for \code{NA_integer_}.
+In Stata files older than format 113, \code{long} -2147483648 is a valid value,
+not a missing one. R uses that number for \code{NA_integer_}, so these columns
+are \code{Int64}, which keeps the value when converted to R.
 }
 
 \subsection{Missing values}{

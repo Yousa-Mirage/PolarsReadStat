@@ -534,6 +534,7 @@ pub fn readstat_schema(
             let reader = stata::StataReader::open(path).map_err(|e| err(&e))?;
             stata::polars_output::schema_from_stata_metadata(
                 reader.metadata(),
+                reader.header().version,
                 value_labels_as_strings,
                 informative_nulls,
                 row_index_name,
