@@ -98,3 +98,8 @@ Changes:
 
    Verified: every `stataNN_119.dta` reads the same as its `_118` twin (haven
    misreads the 119 strLs); everything else unchanged vs haven.
+
+8. `rustfmt.toml` (`disable_all_formatting = true`): upstream's source isn't
+   rustfmt-clean, and `cargo fmt` on the `src/rust` workspace formats every
+   member, which rewrote ~20 files of untouched upstream code. Keeping
+   upstream's formatting keeps manual merges of new releases readable.
