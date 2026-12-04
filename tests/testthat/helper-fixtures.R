@@ -48,14 +48,17 @@ download_fixtures <- function(dest, quiet = FALSE) {
   pattern <- paste0("^\\Q", root, "\\E(sas|spss|stata)/data/.*[^/]$")
   files <- grep(
     pattern,
-    utils::untar(tarball, list = TRUE),
+    untar_internal(tarball, list = TRUE),
     value = TRUE,
     perl = TRUE
   )
   if (length(files) == 0L) {
     stop("No fixture files in ", url, call. = FALSE)
   }
-  utils::untar(tarball, files = files, exdir = staging)
+  untar_internal(tarball, files = files, exdir = staging)
+  if (!all(file.exists(file.path(staging, files)))) {
+    stop("Can't extract the fixtures from ", url, call. = FALSE)
+  }
 
   staging_dest <- file.path(staging, "fixtures")
   dir.create(staging_dest)
@@ -72,4 +75,19 @@ download_fixtures <- function(dest, quiet = FALSE) {
     message("Downloaded ", length(files), " fixture files to ", dest)
   }
   invisible(dest)
+}
+
+# utils::untar() with R's own tar: an external one gets the hundreds of file
+# names on its command line, which is too long on Windows. Its warning about
+# the pax header GitHub adds (the commit id) is dropped.
+untar_internal <- function(...) {
+  withCallingHandlers(
+    utils::untar(..., tar = "internal"),
+    warning = function(w) {
+      msg <- conditionMessage(w)
+      if (grepl("pax global extended headers", msg, fixed = TRUE)) {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
 }
