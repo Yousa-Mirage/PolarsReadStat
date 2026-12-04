@@ -218,3 +218,36 @@ Changes:
     Verified: identical output on all 584 fixtures (codes, labels, empty
     strings kept, `n_max = 0`, slices, `threads = 1`, reversed column
     selections) before and after.
+
+15. Metadata (`src/lib.rs` `readstat_metadata` / `ReadStatMetadata`): the
+    row count, dataset label, encoding and per-variable `metadata_df` of any
+    format, without decoding data. Fixes found by comparing every fixture's
+    metadata with haven's:
+    - SAS (`src/sas/metadata.rs`, `src/sas/types.rs`): the dataset label is
+      read (text reference 130 bytes before the end of the row-size
+      subheader, as ReadStat does; new `Metadata.file_label`); display formats
+      include the width and decimals from the column format subheader (e.g.
+      `BEST12`, `DOLLAR12.2`; `Column.format` keeps the bare name for date
+      detection); labels keep leading spaces. haven drops the widths of
+      32-bit files, which have them too (`productsales.sas7bdat` is
+      `sashelp.prdsale`, whose `ACTUAL` is `DOLLAR12.2`).
+    - XPT (`src/sas/xpt.rs`): a width without a format name is still a format
+      (e.g. `12`), as in ReadStat.
+    - SPSS (`src/spss/mod.rs` `format_string`, `src/spss/metadata.rs`):
+      display formats are built from the print-format type codes (`F8.2`,
+      `A20`, `DATE11`; was always null); very long strings get their full
+      width (`A300`, not the segments' `A255`); the open ends of `LO THRU x`
+      and `x THRU HI` missing ranges are infinities, not SPSS's lowest and
+      highest doubles. `MetadataAccumulator::set_format` added.
+    - `.por` (`src/spss/por.rs`): `metadata_df` now has display formats
+      (with the shifted date/time type codes normalised, `por_format_code`),
+      value labels and user-defined missing values (was names and labels only).
+    - Stata (`src/stata/metadata.rs`): value-label codes kept in file order
+      (a `HashSet` made it random) without the duplicate double copy of each
+      key, and missing-value codes written as `.`, `.a` ... `.z`
+      (`value_label_code`) instead of 2147483621...
+
+    Unit tests `format_string_tests`, `open_end_tests`,
+    `value_label_code_tests`. Verified: data output identical on all 584
+    fixtures; metadata equal to haven's on every fixture except the pinned
+    differences above.

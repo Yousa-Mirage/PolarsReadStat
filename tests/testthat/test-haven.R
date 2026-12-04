@@ -18,21 +18,8 @@ differs_from_haven <- c(
   "stata/stata1_encoding_118.dta"
 )
 
-# Files haven can't read at all. Each has its own test in test-sas.R or
-# test-stata.R.
-haven_cannot_read <- c(
-  file.path("stata", paste0(names(stata_twins), ".dta")),
-  "sas/data_pandas/zero_variables.sas7bdat"
-)
-
 test_that("every fixture is read like haven reads it", {
-  files <- list.files(
-    fixture(),
-    pattern = "[.](dta|sas7bdat|sav|zsav|xpt|por)$",
-    recursive = TRUE
-  )
-
-  for (file in setdiff(files, c(differs_from_haven, haven_cannot_read))) {
+  for (file in setdiff(haven_fixtures(), differs_from_haven)) {
     path <- fixture(file)
 
     expect_equal(

@@ -347,9 +347,10 @@ struct MetadataBuilder {
     compression: Compression,
     creator: String,
     creator_proc: String,
-    lcs: usize,                 // length of creator string (from row_size subheader)
-    lcp: usize,                 // length of creator_proc string (from row_size subheader)
-    column_texts: Vec<Vec<u8>>, // Keep as bytes to preserve offset indexing
+    lcs: usize,                      // length of creator string (from row_size subheader)
+    lcp: usize,                      // length of creator_proc string (from row_size subheader)
+    file_label_ref: Option<TextRef>, // dataset label (from row_size subheader)
+    column_texts: Vec<Vec<u8>>,      // Keep as bytes to preserve offset indexing
     column_name_entries: Vec<ColumnNameEntry>,
     column_attr_entries: Vec<ColumnAttrEntry>,
     format_label_entries: Vec<ColumnFormatLabelEntry>,
@@ -360,6 +361,8 @@ struct ColumnBuilder {
     name: String,
     label: String,
     format: String,
+    format_width: u16,
+    format_decimals: u16,
     col_type: ColumnType,
     offset: usize,
     length: usize,
@@ -379,8 +382,18 @@ struct ColumnAttrEntry {
     col_type: ColumnType,
 }
 
+/// Where a string lives in the column-text blocks.
+#[derive(Clone, Copy, Debug)]
+struct TextRef {
+    idx: usize,
+    offset: usize,
+    length: usize,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct ColumnFormatLabelEntry {
+    format_width: u16,
+    format_decimals: u16,
     format_idx: usize,
     format_offset: usize,
     format_length: usize,
@@ -406,6 +419,7 @@ impl MetadataBuilder {
             creator_proc: String::new(),
             lcs: 0,
             lcp: 0,
+            file_label_ref: None,
             column_texts: Vec::new(),
             column_name_entries: Vec::new(),
             column_attr_entries: Vec::new(),
@@ -495,6 +509,22 @@ impl MetadataBuilder {
         }
         if let Ok(lcp) = buf.get_u16(offset + lcp_off) {
             self.lcp = lcp as usize;
+        }
+
+        // The dataset label's text reference sits 130 bytes before the end of
+        // this subheader, as ReadStat reads it.
+        if let Some(label_at) = (offset + subheader.length).checked_sub(130) {
+            if let (Ok(idx), Ok(text_offset), Ok(length)) = (
+                buf.get_u16(label_at),
+                buf.get_u16(label_at + 2),
+                buf.get_u16(label_at + 4),
+            ) {
+                self.file_label_ref = (length > 0).then_some(TextRef {
+                    idx: idx as usize,
+                    offset: text_offset as usize,
+                    length: length as usize,
+                });
+            }
         }
 
         Ok(())
@@ -686,6 +716,10 @@ impl MetadataBuilder {
         // C++ code: offset = _subheader.offset + 3 * integer_size
         let base_offset = subheader.offset + 3 * integer_size;
 
+        // Display format width and decimals (e.g. 12 and 2 for BEST12.2).
+        let format_width = buf.get_u16(base_offset)?;
+        let format_decimals = buf.get_u16(base_offset + 2)?;
+
         // Read format information
         let format_idx = buf.get_u16(base_offset + 22)? as usize;
         let format_offset = buf.get_u16(base_offset + 24)? as usize;
@@ -697,6 +731,8 @@ impl MetadataBuilder {
         let label_length = buf.get_u16(base_offset + 32)? as usize;
 
         self.format_label_entries.push(ColumnFormatLabelEntry {
+            format_width,
+            format_decimals,
             format_idx,
             format_offset,
             format_length,
@@ -763,12 +799,12 @@ impl MetadataBuilder {
         }
     }
 
-    fn trim_column_text_bytes(bytes: &[u8]) -> &[u8] {
+    fn trim_column_text_bytes(bytes: &[u8], trim_start: bool) -> &[u8] {
         let mut start = 0usize;
         let mut end = bytes.len();
 
         // Trim leading ASCII whitespace (only for bytes <= 0x7F)
-        while start < end {
+        while trim_start && start < end {
             let b = bytes[start];
             if b <= 0x7F && (b as char).is_ascii_whitespace() {
                 start += 1;
@@ -800,11 +836,14 @@ impl MetadataBuilder {
         &bytes[start..end]
     }
 
+    /// Labels keep leading spaces, like ReadStat (and so haven); names and
+    /// formats don't (`trim_start`).
     fn extract_text_from_text_block(
         &self,
         text_idx: usize,
         offset: usize,
         length: usize,
+        trim_start: bool,
     ) -> Result<String> {
         // C++ code: get_column_text_substr uses text_idx to index into column_texts,
         // and falls back to the last block if idx is out of range.
@@ -828,7 +867,7 @@ impl MetadataBuilder {
         }
 
         let extracted_bytes = &text_bytes[offset..offset + length];
-        let trimmed_bytes = Self::trim_column_text_bytes(extracted_bytes);
+        let trimmed_bytes = Self::trim_column_text_bytes(extracted_bytes, trim_start);
         if trimmed_bytes.is_empty() {
             return Ok(String::new());
         }
@@ -860,8 +899,12 @@ impl MetadataBuilder {
             .enumerate()
             .take(column_count)
         {
-            let name =
-                self.extract_text_from_text_block(entry.text_idx, entry.offset, entry.length)?;
+            let name = self.extract_text_from_text_block(
+                entry.text_idx,
+                entry.offset,
+                entry.length,
+                true,
+            )?;
             columns[idx].name = name;
         }
 
@@ -886,13 +929,17 @@ impl MetadataBuilder {
                 entry.format_idx,
                 entry.format_offset,
                 entry.format_length,
+                true,
             )?;
             let label = self.extract_text_from_text_block(
                 entry.label_idx,
                 entry.label_offset,
                 entry.label_length,
+                false,
             )?;
             columns[idx].format = format;
+            columns[idx].format_width = entry.format_width;
+            columns[idx].format_decimals = entry.format_decimals;
             columns[idx].label = label;
         }
 
@@ -904,10 +951,19 @@ impl MetadataBuilder {
             } else {
                 Some(cb.label.clone())
             };
+            // Like ReadStat (and so haven): the name, then the width and
+            // decimals when set, e.g. BEST12 or COMMA10.2.
             let format = if cb.format.is_empty() {
                 None
             } else {
-                Some(cb.format.clone())
+                let mut format = cb.format.clone();
+                if cb.format_width > 0 {
+                    format.push_str(&cb.format_width.to_string());
+                }
+                if cb.format_decimals > 0 {
+                    format.push_str(&format!(".{}", cb.format_decimals));
+                }
+                Some(format)
             };
             acc.push(cb.name.clone(), label, format, None, None, None);
             let str_width = if cb.col_type == crate::sas::types::ColumnType::Character {
@@ -929,6 +985,10 @@ impl MetadataBuilder {
         let metadata_df = acc
             .into_dataframe()
             .map_err(|e| Error::ParseError(e.to_string()))?;
+        let file_label = match self.file_label_ref {
+            Some(r) => self.extract_text_from_text_block(r.idx, r.offset, r.length, false)?,
+            None => String::new(),
+        };
 
         Ok(Metadata {
             compression: self.compression,
@@ -942,6 +1002,7 @@ impl MetadataBuilder {
             metadata_df,
             creator: self.creator,
             creator_proc: self.creator_proc,
+            file_label,
             encoding_byte: self.encoding_byte,
             page_index: Vec::new(),
         })

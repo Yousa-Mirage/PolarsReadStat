@@ -334,6 +334,8 @@ fn coalesce_very_long_strings(
         variables.drain(i + 1..end);
         acc.drain(i + 1..end);
         acc.set_string_width_bytes(i, Some(string_len as i32));
+        // The segments' formats say 255; the string is longer.
+        acc.set_format(i, Some(format!("A{string_len}")));
         i += 1;
     }
     Ok(())
@@ -426,7 +428,11 @@ fn read_variable_record<R: Read + Seek>(
     acc.push(
         name.clone(),
         label,
-        None, // format (SPSS uses format_type/width/decimals, not a string format)
+        super::format_string(
+            format_type.into(),
+            format_width.into(),
+            format_decimals.into(),
+        ),
         Some(format_type as i32),
         Some(format_width as i32),
         Some(format_decimals as i32),
@@ -444,7 +450,7 @@ fn read_variable_record<R: Read + Seek>(
         if missing_doubles.len() >= 2 {
             let lo = missing_doubles[0].min(missing_doubles[1]);
             let hi = missing_doubles[0].max(missing_doubles[1]);
-            acc.set_missing_range(acc_idx, Some(lo), Some(hi));
+            acc.set_missing_range(acc_idx, Some(open_end(lo)), Some(open_end(hi)));
         }
         if let Some(discrete) = missing_doubles.get(2) {
             acc.set_missing_discrete(acc_idx, Some(vec![discrete.to_string()]));
@@ -1077,4 +1083,32 @@ fn read_pascal_string(data: &[u8], pos: usize, endian: Endian) -> Result<(String
     }
     let s = String::from_utf8_lossy(&data[start..end]).to_string();
     Ok((s, end))
+}
+
+/// SPSS writes the open ends of `LO THRU x` and `x THRU HI` as its lowest and
+/// highest doubles; report them as infinities, like the .por reader and
+/// ReadStat.
+fn open_end(v: f64) -> f64 {
+    // SPSS's LOWEST is the double just above -DBL_MAX (which is SYSMIS).
+    const LOWEST: f64 = -1.797_693_134_862_315_5e308;
+    if v <= LOWEST {
+        f64::NEG_INFINITY
+    } else if v >= f64::MAX {
+        f64::INFINITY
+    } else {
+        v
+    }
+}
+
+#[cfg(test)]
+mod open_end_tests {
+    use super::open_end;
+
+    #[test]
+    fn lowest_and_highest_become_infinite() {
+        assert_eq!(open_end(-1.797_693_134_862_315_5e308), f64::NEG_INFINITY);
+        assert_eq!(open_end(f64::MAX), f64::INFINITY);
+        assert_eq!(open_end(-5.0), -5.0);
+        assert_eq!(open_end(1e300), 1e300);
+    }
 }

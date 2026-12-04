@@ -37,6 +37,15 @@ NULL
   stop(class, " cannot be modified", call. = FALSE)
 }
 
+#' Read a file's metadata without decoding its data.
+#'
+#' Returns the file-level fields as a named list and fills the two empty
+#' `ArrowArrayStream`s with the variables table and the value labels table.
+#' @noRd
+`readstat_metadata` <- function(`path`, `format`, `variables_addr`, `value_labels_addr`) {
+  .Call(savvy_readstat_metadata__impl, `path`, `format`, `variables_addr`, `value_labels_addr`)
+}
+
 #' Read a SAS/Stata/SPSS file into an Arrow C stream allocated on the R side.
 #'
 #' `stream_addr` is the address of an empty `ArrowArrayStream` (as returned by

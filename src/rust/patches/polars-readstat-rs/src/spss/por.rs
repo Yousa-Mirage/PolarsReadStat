@@ -375,10 +375,17 @@ fn parse_base30_double(chars: &[u8]) -> Result<f64> {
 
 // ─── Format class ─────────────────────────────────────────────────────────────
 
+/// Some SPSS versions shift date/time format codes by 82.
+fn por_format_code(code: u32) -> u32 {
+    if code > 82 {
+        code - 82
+    } else {
+        code
+    }
+}
+
 fn format_class_from_por_type(code: u32) -> Option<FormatClass> {
-    // Some SPSS versions shift date/time format codes by 82
-    let c = if code > 82 { code - 82 } else { code };
-    match c {
+    match por_format_code(code) {
         20 | 23 | 24 | 38 | 39 => Some(FormatClass::Date),
         21 => Some(FormatClass::Time),
         22 | 41 => Some(FormatClass::DateTime),
@@ -807,7 +814,11 @@ fn build_por_metadata_df(variables: &[PorVariable]) -> Result<polars::prelude::D
         acc.push(
             v.name.clone(),
             label,
-            None,
+            super::format_string(
+                por_format_code(v.print_format_type),
+                v.print_format_width,
+                v.print_format_decimals,
+            ),
             Some(v.print_format_type as i32),
             Some(v.print_format_width as i32),
             Some(v.print_format_decimals as i32),
@@ -820,6 +831,36 @@ fn build_por_metadata_df(variables: &[PorVariable]) -> Result<polars::prelude::D
                 None
             },
         );
+
+        // Missing values and value labels as the .sav parser records them.
+        let missing = &v.missing;
+        let discrete: Vec<String> = if v.width > 0 {
+            missing.strings.clone()
+        } else {
+            missing.values.iter().map(f64::to_string).collect()
+        };
+        if !discrete.is_empty() {
+            acc.set_missing_discrete(i, Some(discrete));
+        }
+        if let Some(&(lo, hi)) = missing.ranges.first() {
+            acc.set_missing_range(i, Some(lo), Some(hi));
+        }
+        if !v.value_labels.is_empty() {
+            let (codes, labels) = v
+                .value_labels
+                .iter()
+                .map(|(key, label)| {
+                    let code = match key {
+                        PorLabelKey::Double(d) => d.to_string(),
+                        PorLabelKey::Str(s) => s.clone(),
+                    };
+                    (code, label.clone())
+                })
+                .unzip();
+            let group = format!("labels{i}");
+            acc.add_value_label_group(group.clone(), codes, labels);
+            acc.set_value_label_name(i, group);
+        }
     }
     acc.into_dataframe()
         .map_err(|e| Error::ParseError(e.to_string()))

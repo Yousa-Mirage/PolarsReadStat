@@ -40,15 +40,9 @@ read_ours <- function(path, value_labels = FALSE, ...) {
   as_plain_df(read_readstat(path, value_labels = value_labels, ...))
 }
 
-# Read `path` with haven and strip what polarsreadstat doesn't return:
-# variable labels, formats and widths. Labelled values become their codes, or
-# with `value_labels = TRUE` their labels as by haven::as_factor().
-read_haven <- function(
-  path,
-  value_labels = FALSE,
-  empty_string_as_null = TRUE
-) {
-  reader <- switch(
+# haven's reader for `path`'s format.
+haven_reader <- function(path) {
+  switch(
     tolower(tools::file_ext(path)),
     dta = haven::read_dta,
     sas7bdat = haven::read_sas,
@@ -58,8 +52,17 @@ read_haven <- function(
     por = haven::read_por,
     stop("no haven reader for ", path, call. = FALSE)
   )
+}
 
-  df <- reader(path)
+# Read `path` with haven and strip what polarsreadstat doesn't return:
+# variable labels, formats and widths. Labelled values become their codes, or
+# with `value_labels = TRUE` their labels as by haven::as_factor().
+read_haven <- function(
+  path,
+  value_labels = FALSE,
+  empty_string_as_null = TRUE
+) {
+  df <- haven_reader(path)(path)
   if (value_labels) {
     df <- haven::as_factor(df)
     df[] <- lapply(df, function(col) {
@@ -98,6 +101,131 @@ slice_rows <- function(df, i) {
   df
 }
 
+# Fixture files (paths relative to the fixtures directory) with an extension
+# in `extensions`, less those haven can't read.
+haven_fixtures <- function(
+  extensions = c("dta", "sas7bdat", "sav", "zsav", "xpt", "por")
+) {
+  files <- list.files(
+    fixture(),
+    pattern = paste0("[.](", paste(extensions, collapse = "|"), ")$"),
+    recursive = TRUE
+  )
+  setdiff(files, haven_cannot_read)
+}
+
+# Variable names, labels and display formats of `path` as haven reports them,
+# in the shape of read_readstat_metadata()'s `variables`.
+haven_variables <- function(path) {
+  df <- haven_reader(path)(path, n_max = 0)
+  attribute <- function(name) {
+    vapply(
+      df,
+      function(col) attr(col, name, exact = TRUE) %||% NA_character_,
+      character(1),
+      USE.NAMES = FALSE
+    )
+  }
+  format <- attribute("format.stata")
+  for (name in c("format.sas", "format.spss")) {
+    format[is.na(format)] <- attribute(name)[is.na(format)]
+  }
+  data.frame(name = names(df), label = attribute("label"), format = format)
+}
+
+# Value labels of `path` as haven reports them, in the shape of
+# read_readstat_metadata()'s `value_labels`.
+haven_value_labels <- function(path) {
+  df <- haven_reader(path)(path, n_max = 0)
+  rows <- lapply(names(df), function(name) {
+    labels <- attr(df[[name]], "labels", exact = TRUE)
+    if (is.null(labels)) {
+      return(NULL)
+    }
+    data.frame(
+      variable = name,
+      value = value_text(labels),
+      label = names(labels)
+    )
+  })
+  do.call(
+    rbind,
+    c(
+      list(data.frame(
+        variable = character(),
+        value = character(),
+        label = character()
+      )),
+      rows
+    )
+  )
+}
+
+# Values as read_readstat_metadata() writes them as text: numbers in full
+# (one by one, so they don't share a number of decimals), and Stata's missing
+# values, which haven tags, as ".", ".a", ...
+value_text <- function(x) {
+  if (is.character(x)) {
+    return(unname(x))
+  }
+  x <- unname(unclass(x))
+  out <- vapply(x, format, character(1), digits = 15, scientific = FALSE)
+  tags <- haven::na_tag(x[is.na(x)])
+  out[is.na(x)] <- paste0(".", ifelse(is.na(tags), "", tags))
+  out
+}
+
+# User-defined missing values of SPSS file `path` as haven reports them, in
+# the shape of read_readstat_metadata()'s `variables`.
+haven_missing_values <- function(path) {
+  df <- haven_reader(path)(path, n_max = 0, user_na = TRUE)
+  values <- lapply(df, function(col) {
+    values <- attr(col, "na_values", exact = TRUE)
+    if (is.null(values)) NULL else value_text(values)
+  })
+  ranges <- lapply(df, function(col) {
+    attr(col, "na_range", exact = TRUE) %||% c(NA_real_, NA_real_)
+  })
+  out <- data.frame(name = names(df))
+  out$missing_values <- vctrs::as_list_of(unname(values), .ptype = character())
+  out$missing_range_low <- vapply(
+    ranges,
+    `[[`,
+    numeric(1),
+    1,
+    USE.NAMES = FALSE
+  )
+  out$missing_range_high <- vapply(
+    ranges,
+    `[[`,
+    numeric(1),
+    2,
+    USE.NAMES = FALSE
+  )
+  out
+}
+
+# The variables and value labels tables of read_readstat_metadata(path) as
+# data.frames.
+read_metadata <- function(path) {
+  meta <- read_readstat_metadata(path)
+  meta$variables <- as_plain_df(meta$variables)
+  meta$value_labels <- as_plain_df(meta$value_labels)
+  meta
+}
+
+# Whether `path` is a 32-bit SAS file, whose format widths haven drops.
+sas_32bit <- function(path) {
+  tolower(tools::file_ext(path)) == "sas7bdat" &&
+    readBin(path, "raw", 33)[[33]] != as.raw(0x33)
+}
+
+# A SAS display format without its width and decimals, e.g. "BEST" for
+# "BEST12" and "DOLLAR" for "DOLLAR12.2".
+sas_format_name <- function(format) {
+  sub("[0-9]+([.][0-9]+)?$", "", format)
+}
+
 # Old Stata files haven can't parse, each with a newer version of the same file
 # that haven reads.
 stata_twins <- c(
@@ -114,6 +242,13 @@ stata_twins <- c(
   "stata-compat-be-103" = "stata-compat-be-104",
   "stata_int_validranges_102" = "stata_int_validranges_104",
   "stata_int_validranges_103" = "stata_int_validranges_104"
+)
+
+# Files haven can't read at all. Each has its own test in test-sas.R or
+# test-stata.R.
+haven_cannot_read <- c(
+  file.path("stata", paste0(names(stata_twins), ".dta")),
+  "sas/data_pandas/zero_variables.sas7bdat"
 )
 
 # Named vector of the Stata period unit ("w", "m", "q", "h" or "y") of each

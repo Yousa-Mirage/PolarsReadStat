@@ -52,3 +52,17 @@ test_that("a corrupt file is an R error, not a crash", {
     error = TRUE
   )
 })
+
+test_that("metadata reader failures name the file and keep the cause", {
+  withr::local_dir(withr::local_tempdir())
+  file.create("empty.dta")
+
+  expect_snapshot(
+    {
+      read_readstat_metadata("missing.dta")
+      read_readstat_metadata("empty.dta", format = "stat")
+      read_readstat_metadata("empty.dta")
+    },
+    error = TRUE
+  )
+})

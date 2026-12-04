@@ -557,6 +557,87 @@ pub fn readstat_schema(
     Ok(std::sync::Arc::new(schema))
 }
 
+/// File-level metadata of a file and its per-variable metadata table.
+#[derive(Debug, Clone)]
+pub struct ReadStatMetadata {
+    /// Rows the data has, if the file records it (`.xpt` and `.por` don't).
+    pub row_count: Option<u64>,
+    /// The dataset's label.
+    pub file_label: Option<String>,
+    /// The character encoding of the file's text, if it records one.
+    pub encoding: Option<String>,
+    /// One row per variable, with the columns of
+    /// [`metadata_df::MetadataAccumulator::into_dataframe`].
+    pub variables: DataFrame,
+}
+
+/// Format-agnostic metadata, read without decoding any data.
+pub fn readstat_metadata(
+    path: impl AsRef<Path>,
+    format: Option<ReadStatFormat>,
+) -> polars::prelude::PolarsResult<ReadStatMetadata> {
+    use polars::prelude::PolarsError;
+    let path = path.as_ref();
+    let format = format
+        .or_else(|| detect_format(path))
+        .ok_or_else(|| PolarsError::ComputeError("unknown file extension".into()))?;
+    let err = |e: &dyn std::fmt::Display| PolarsError::ComputeError(e.to_string().into());
+    let non_empty = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
+    let meta = match format {
+        ReadStatFormat::Sas => {
+            let reader = sas::Sas7bdatReader::open(path).map_err(|e| err(&e))?;
+            let meta = reader.metadata();
+            ReadStatMetadata {
+                row_count: Some(meta.row_count as u64),
+                file_label: non_empty(&meta.file_label),
+                encoding: Some(sas::encoding::get_encoding_name(meta.encoding_byte).to_string()),
+                variables: meta.metadata_df.clone(),
+            }
+        }
+        ReadStatFormat::SasXpt => {
+            let meta = sas::read_xpt_metadata(path)?;
+            ReadStatMetadata {
+                row_count: None,
+                file_label: non_empty(&meta.file_label),
+                encoding: None,
+                variables: meta.metadata_df,
+            }
+        }
+        ReadStatFormat::Stata => {
+            let reader = stata::StataReader::open(path).map_err(|e| err(&e))?;
+            let meta = reader.metadata();
+            ReadStatMetadata {
+                row_count: Some(meta.row_count),
+                file_label: meta.data_label.as_deref().and_then(non_empty),
+                encoding: Some(meta.encoding.name().to_string()),
+                variables: meta.metadata_df.clone(),
+            }
+        }
+        ReadStatFormat::Spss => {
+            let reader = spss::SpssReader::open(path).map_err(|e| err(&e))?;
+            let meta = reader.metadata();
+            // A negative count in the header means "unknown".
+            let known = reader.header().row_count >= 0;
+            ReadStatMetadata {
+                row_count: known.then_some(meta.row_count),
+                file_label: reader.header().data_label.as_deref().and_then(non_empty),
+                encoding: Some(meta.encoding.name().to_string()),
+                variables: meta.metadata_df.clone(),
+            }
+        }
+        ReadStatFormat::Por => {
+            let meta = spss::metadata_por(path).map_err(|e| err(&e))?;
+            ReadStatMetadata {
+                row_count: None,
+                file_label: non_empty(&meta.file_label),
+                encoding: None,
+                variables: meta.metadata_df,
+            }
+        }
+    };
+    Ok(meta)
+}
+
 /// Format-agnostic metadata JSON (dispatches by extension).
 pub fn readstat_metadata_json(
     path: impl AsRef<Path>,

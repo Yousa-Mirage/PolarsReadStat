@@ -123,19 +123,28 @@ pub fn read_metadata<R: Read + Seek>(reader: &mut R, header: &Header) -> Result<
     for (i, var) in metadata.variables.iter().enumerate() {
         if let Some(vl_name) = &var.value_label_name {
             if let Some(vl) = value_labels.iter().find(|v| &v.name == vl_name) {
+                // The mapping holds each integer key twice (as Integer and
+                // Double); keep the first of each, in file order.
+                let mut seen = std::collections::HashSet::new();
                 let (codes, labels): (Vec<String>, Vec<String>) = vl
                     .mapping
                     .iter()
                     .map(|(k, l)| {
                         let code = match k {
-                            ValueLabelKey::Integer(v) => v.to_string(),
+                            ValueLabelKey::Integer(v) => value_label_code(*v),
+                            // Stata label keys are integers; the double copy
+                            // must give the same text.
+                            ValueLabelKey::Double(v)
+                                if v.fract() == 0.0 && v.abs() <= f64::from(i32::MAX) =>
+                            {
+                                value_label_code(*v as i32)
+                            }
                             ValueLabelKey::Double(v) => v.to_string(),
                             ValueLabelKey::Str(s) => s.clone(),
                         };
                         (code, l.clone())
                     })
-                    .collect::<std::collections::HashSet<_>>()
-                    .into_iter()
+                    .filter(|(code, _)| seen.insert(code.clone()))
                     .unzip();
                 acc.add_value_label_group(vl_name.clone(), codes, labels);
             }
@@ -647,4 +656,32 @@ fn skip_expansion_fields<R: Read + Seek>(
     }
 
     Ok(reader.stream_position()?)
+}
+
+/// A value-label key as text: the number, or Stata's missing-value notation
+/// (`.`, `.a` to `.z`) for the codes that stand for missing values.
+fn value_label_code(v: i32) -> String {
+    const SYSTEM_MISSING: i32 = 2_147_483_621;
+    match v {
+        SYSTEM_MISSING => ".".to_string(),
+        v if v > SYSTEM_MISSING => {
+            let letter = u8::try_from(v - SYSTEM_MISSING - 1).map_or('?', |i| char::from(b'a' + i));
+            format!(".{letter}")
+        }
+        v => v.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod value_label_code_tests {
+    use super::value_label_code;
+
+    #[test]
+    fn missing_value_codes_use_stata_notation() {
+        assert_eq!(value_label_code(-3), "-3");
+        assert_eq!(value_label_code(2_147_483_620), "2147483620");
+        assert_eq!(value_label_code(2_147_483_621), ".");
+        assert_eq!(value_label_code(2_147_483_622), ".a");
+        assert_eq!(value_label_code(2_147_483_647), ".z");
+    }
 }

@@ -136,6 +136,8 @@ pub struct Metadata {
     pub metadata_df: polars::prelude::DataFrame,
     pub creator: String,
     pub creator_proc: String,
+    /// The dataset label; empty if none.
+    pub file_label: String,
     pub encoding_byte: u8,
     pub page_index: Vec<PageIndex>,
 }

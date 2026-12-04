@@ -17,6 +17,31 @@ pub use por::{
 pub use reader::SpssReader;
 pub use types::{Alignment, Endian, Header, Measure, Metadata, VarType};
 
+/// SPSS display format names by format type code, as ReadStat lists them.
+const FORMAT_NAMES: [&str; 42] = [
+    "", "A", "AHEX", "COMMA", "DOLLAR", "F", "IB", "PIBHEX", "P", "PIB", "PK", "RB", "RBHEX", "",
+    "", "Z", "N", "E", "", "", "DATE", "TIME", "DATETIME", "ADATE", "JDATE", "DTIME", "WKDAY",
+    "MONTH", "MOYR", "QYR", "WKYR", "PCT", "DOT", "CCA", "CCB", "CCC", "CCD", "CCE", "EDATE",
+    "SDATE", "MTIME", "YMDHMS",
+];
+
+/// A display format as SPSS writes it, e.g. `F8.2`, `A20` or `DATE11`, like
+/// ReadStat (and so haven): `F` and formats with decimals always show them.
+/// `None` for an unknown type code.
+pub fn format_string(code: u32, width: u32, decimals: u32) -> Option<String> {
+    let name = *FORMAT_NAMES.get(usize::try_from(code).ok()?)?;
+    if name.is_empty() {
+        return None;
+    }
+    Some(if decimals > 0 || name == "F" {
+        format!("{name}{width}.{decimals}")
+    } else if width > 0 {
+        format!("{name}{width}")
+    } else {
+        name.to_string()
+    })
+}
+
 const SPSS_DURATION_MICROS_PER_SECOND: f64 = 1_000_000.0;
 
 /// Seconds from SPSS's epoch (1582-10-14) to 1970-01-01.
@@ -161,4 +186,25 @@ fn df_col_str<'a>(df: &'a polars::prelude::DataFrame, col: &str, row: usize) -> 
 
 fn df_col_i32(df: &polars::prelude::DataFrame, col: &str, row: usize) -> Option<i32> {
     df.column(col).ok()?.i32().ok()?.get(row)
+}
+
+#[cfg(test)]
+mod format_string_tests {
+    use super::format_string;
+
+    #[test]
+    fn formats_are_written_like_spss() {
+        assert_eq!(format_string(5, 8, 2).as_deref(), Some("F8.2"));
+        assert_eq!(format_string(5, 8, 0).as_deref(), Some("F8.0"));
+        assert_eq!(format_string(1, 20, 0).as_deref(), Some("A20"));
+        assert_eq!(format_string(20, 11, 0).as_deref(), Some("DATE11"));
+        assert_eq!(format_string(3, 10, 2).as_deref(), Some("COMMA10.2"));
+    }
+
+    #[test]
+    fn unknown_type_codes_have_no_format() {
+        assert_eq!(format_string(0, 8, 0), None);
+        assert_eq!(format_string(13, 8, 0), None);
+        assert_eq!(format_string(42, 8, 0), None);
+    }
 }

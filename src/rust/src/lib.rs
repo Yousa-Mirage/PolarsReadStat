@@ -1,9 +1,12 @@
 mod arrow;
 mod error;
+mod metadata;
 mod options;
 mod read;
 
 use savvy::{ListSexp, savvy};
+
+use crate::read::Batches;
 
 /// Read a SAS/Stata/SPSS file into an Arrow C stream allocated on the R side.
 ///
@@ -23,4 +26,29 @@ fn readstat_to_arrow_stream(
     let options = options::ReadOptions::try_from(options)?;
     let (batches, schema) = read::read_batches(path, format, &options)?;
     arrow::export_stream(batches, schema, stream_addr)
+}
+
+/// Read a file's metadata without decoding its data.
+///
+/// Returns the file-level fields as a named list and fills the two empty
+/// `ArrowArrayStream`s with the variables table and the value labels table.
+/// @noRd
+#[savvy]
+fn readstat_metadata(
+    path: &str,
+    format: &str,
+    variables_addr: &str,
+    value_labels_addr: &str,
+) -> savvy::Result<savvy::Sexp> {
+    let format = options::parse_format(format)?;
+    let meta = metadata::read_metadata(path, format)?;
+    for (df, addr) in [
+        (meta.variables, variables_addr),
+        (meta.value_labels, value_labels_addr),
+    ] {
+        let schema = df.schema().as_ref().clone();
+        let batches: Batches = Box::new(std::iter::once(Ok(df)));
+        arrow::export_stream(batches, schema, addr)?;
+    }
+    metadata::file_fields(&meta.file)
 }

@@ -80,6 +80,10 @@ impl MetadataAccumulator {
         self.string_width_bytes[idx] = width;
     }
 
+    pub fn set_format(&mut self, idx: usize, format: Option<String>) {
+        self.formats[idx] = format;
+    }
+
     pub fn set_label(&mut self, idx: usize, label: Option<String>) {
         self.labels[idx] = label;
     }

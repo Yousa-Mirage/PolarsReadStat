@@ -110,3 +110,24 @@
       Caused by error:
       ! Invalid magic number in file header
 
+# metadata reader failures name the file and keep the cause
+
+    Code
+      read_readstat_metadata("missing.dta")
+    Condition
+      Error in `read_readstat_metadata()`:
+      ! File 'missing.dta' doesn't exist.
+    Code
+      read_readstat_metadata("empty.dta", format = "stat")
+    Condition
+      Error in `read_readstat_metadata()`:
+      ! `format` must be one of "sas", "xpt", "stata", "spss", or "por", not "stat".
+      i Did you mean "stata"?
+    Code
+      read_readstat_metadata("empty.dta")
+    Condition
+      Error in `read_readstat_metadata()`:
+      ! Can't read 'empty.dta'.
+      Caused by error:
+      ! IO error: failed to fill whole buffer
+
