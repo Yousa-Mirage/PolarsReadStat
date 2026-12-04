@@ -175,7 +175,17 @@ test_that("SAS rows marked deleted are dropped (haven keeps them)", {
   path <- fixture("sas", "data_pandas", "load_log.sas7bdat")
   skip_if_no_fixture(path)
   theirs <- read_haven(path)
-  expect_equal(read_ours(path), theirs[-c(69:72, 97, 1218:1221), ])
+  ours <- read_ours(path)
+  # Same 8 columns; exactly the 9 deleted rows fewer.
+  expect_identical(dim(theirs), c(2097L, 8L))
+  expect_identical(dim(ours), c(2088L, 8L))
+  expect_identical(names(ours), names(theirs))
+  live <- theirs[-c(69:72, 97, 1218:1221), ]
+  expect_equal(ours, live)
+  # skip/n_max count live rows only, also across deleted ones.
+  expect_equal(read_ours(path, skip = 60, n_max = 40), live[61:100, ])
+  expect_equal(read_ours(path, skip = 2080), live[2081:2088, ])
+  expect_identical(read_readstat(path, n_max = 0)$columns, names(theirs))
 })
 
 test_that("Stata period formats (%tw/%tm/%tq/%th/%ty) map to the period's first day (patched crate)", {
