@@ -65,7 +65,7 @@ pub use stata::{
 };
 
 use polars::prelude::DataFrame;
-use polars_core::runtime::THREAD_POOL as POOL;
+use polars::runtime::THREAD_POOL as POOL;
 use std::path::Path;
 
 /// Drop `rx` (disconnecting it) so workers blocked in `send` wake with an error.

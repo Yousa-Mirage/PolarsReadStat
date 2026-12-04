@@ -103,3 +103,18 @@ Changes:
    rustfmt-clean, and `cargo fmt` on the `src/rust` workspace formats every
    member, which rewrote ~20 files of untouched upstream code. Keeping
    upstream's formatting keeps manual merges of new releases readable.
+
+9. Depend on `polars-core` instead of the `polars` umbrella crate
+   (`[dependencies.polars] package = "polars-core"`, `default-features =
+   false`, plus `zip_with` and `dtype-time`, which `polars-io` used to enable).
+   Upstream took `polars` with default features (csv, parquet, temporal, fmt),
+   and `polars` always builds `polars-io` and `polars-ops`; none of them are
+   used. The rename keeps `use polars::prelude::*` working; the two
+   `polars_core::runtime::THREAD_POOL` imports (`lib.rs`, `parallel.rs`) now
+   say `polars::`. The `polars-core` dependency entry was dropped (Cargo
+   rejects one package under two names). Our crate (`src/rust/Cargo.toml`)
+   does the same rename.
+
+   Verified: identical schema and data on all 591 fixture files (value labels,
+   codes, `n_max = 0`). Cold release `R CMD INSTALL`: 261 s → 128 s wall,
+   `.so` 31.1 MB → 22.7 MB, peak RSS 3.9 → 3.0 GB; read speed unchanged.

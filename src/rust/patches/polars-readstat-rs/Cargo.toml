@@ -59,11 +59,15 @@ version = "1.0"
 version = "1"
 
 [dependencies.polars]
+package = "polars-core"
 version = "0.55"
+default-features = false
 features = [
+  "zip_with",
   "dtype-date",
   "dtype-datetime",
   "dtype-duration",
+  "dtype-time",
   "dtype-i8",
   "dtype-i16",
   "dtype-struct",
@@ -73,10 +77,6 @@ features = [
 
 [dependencies.polars-arrow]
 version = "0.55"
-
-[dependencies.polars-core]
-version = "0.55"
-default-features = false
 
 [dependencies.rayon]
 version = "1.8"

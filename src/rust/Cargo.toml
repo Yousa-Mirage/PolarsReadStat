@@ -8,8 +8,9 @@ publish = false
 crate-type = ["lib", "staticlib"]
 
 [dependencies]
-# Same major as polars-readstat-rs so Cargo unifies to a single polars build.
-polars = { version = "0.55", default-features = false }
+# polars-core under the name `polars`, like the vendored crate: the `polars`
+# umbrella crate always builds polars-io and polars-ops, which we never use.
+polars = { package = "polars-core", version = "0.55", default-features = false }
 polars-arrow = "0.55"
 polars-readstat-rs = "0.27"
 savvy = "0.11"

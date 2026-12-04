@@ -16,7 +16,7 @@
 //!   joined, so an early drop can never wait on a worker.
 
 use polars::prelude::{DataFrame, PolarsError, PolarsResult};
-use polars_core::runtime::THREAD_POOL as POOL;
+use polars::runtime::THREAD_POOL as POOL;
 use std::collections::{BTreeMap, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
