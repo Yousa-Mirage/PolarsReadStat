@@ -140,9 +140,7 @@ on purpose:
 | Labelled values | `labelled` vectors (codes + labels) | labels as text, or codes |
 | Variable labels, formats | attributes | `read_readstat_metadata()` |
 | Stata `%tw`, `%tm`, `%tq`, `%th`, `%ty` | period counts | dates (start of the period) |
-| Stata format 119 strLs | misread | read |
-| Stata formats 102, 103, 105 | error | read |
-| Rows SAS marked deleted | kept | dropped, as in SAS |
+| Stata formats 102 and 103 | error | read |
 | Empty strings | `""` | null (`empty_string_as_null = FALSE` keeps `""`) |
 
 ## Benchmark

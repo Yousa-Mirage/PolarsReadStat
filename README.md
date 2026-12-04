@@ -20,8 +20,8 @@ Arrow C stream interface without a copy into R, so reading is typically
 ## Features
 
 - **Formats**: SAS (`.sas7bdat`, transport `.xpt` v5/v8), Stata (`.dta`
-  formats 102 to 119) and SPSS (`.sav`,
-  compressed `.zsav`, portable `.por`).
+  formats 102 to 119) and SPSS (`.sav`, compressed `.zsav`, portable
+  `.por`).
 - **Reading only what you need**: a subset of columns (`col_select`) or
   a range of rows (`skip`, `n_max`), decoded on all cores (`threads`).
 - **Proper types**: dates, datetimes and times become Polars `Date`,
@@ -125,8 +125,8 @@ read_readstat(path)$group_by("Species")$agg(pl$col("Petal.Width")$mean())
 #> │ str        ┆ f64         │
 #> ╞════════════╪═════════════╡
 #> │ setosa     ┆ 0.246       │
-#> │ virginica  ┆ 2.026       │
 #> │ versicolor ┆ 1.326       │
+#> │ virginica  ┆ 2.026       │
 #> └────────────┴─────────────┘
 ```
 
@@ -195,9 +195,7 @@ it is on purpose:
 | Labelled values | `labelled` vectors (codes + labels) | labels as text, or codes |
 | Variable labels, formats | attributes | `read_readstat_metadata()` |
 | Stata `%tw`, `%tm`, `%tq`, `%th`, `%ty` | period counts | dates (start of the period) |
-| Stata format 119 strLs | misread | read |
-| Stata formats 102, 103, 105 | error | read |
-| Rows SAS marked deleted | kept | dropped, as in SAS |
+| Stata formats 102 and 103 | error | read |
 | Empty strings | `""` | null (`empty_string_as_null = FALSE` keeps `""`) |
 
 ## Benchmark

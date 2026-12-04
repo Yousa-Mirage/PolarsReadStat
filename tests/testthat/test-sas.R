@@ -1,27 +1,20 @@
-test_that("SAS rows marked deleted are dropped (haven keeps them)", {
-  # Header: 2097 physical rows, 9 marked deleted. SAS itself reports 2088.
+test_that("skip and n_max count only rows not marked deleted, like haven", {
+  # Header: 2097 physical rows, 9 marked deleted (rows 69-72, 97, 1218-1221 of
+  # the physical ones). SAS itself reports 2088.
   path <- fixture("sas", "data_pandas", "load_log.sas7bdat")
+  expected <- read_haven(path)
 
-  live <- read_haven(path) |>
-    slice_rows(-c(69:72, 97, 1218:1221))
-
-  expect_equal(
-    read_ours(path),
-    live
-  )
-
-  # skip/n_max count live rows only, also across deleted ones.
   expect_equal(
     read_ours(path, skip = 60, n_max = 40),
-    slice_rows(live, 61:100)
+    slice_rows(expected, 61:100)
   )
   expect_equal(
     read_ours(path, skip = 2080),
-    slice_rows(live, 2081:2088)
+    slice_rows(expected, 2081:2088)
   )
   expect_equal(
     read_ours(path, n_max = 0),
-    slice_rows(live, 0)
+    slice_rows(expected, 0)
   )
 })
 

@@ -4,42 +4,11 @@ test_that("variable names, labels and formats match haven", {
     ours <- read_metadata(path)$variables[c("name", "label", "format")]
     expected <- haven_variables(path)
 
-    # haven drops the format widths of 32-bit SAS files (see the next test).
-    if (sas_32bit(path)) {
-      ours$format <- sas_format_name(ours$format)
-      expected$format <- sas_format_name(expected$format)
-    }
-
     expect_equal(
       ours,
       expected
     )
   }
-})
-
-test_that("32-bit SAS formats keep their width and decimals (haven drops them)", {
-  path <- fixture("sas", "data_pandas", "productsales.sas7bdat")
-  ours <- read_metadata(path)$variables[c("name", "label", "format")]
-  expected <- haven_variables(path)
-
-  expect_not_equal(
-    ours,
-    expected
-  )
-
-  expected$format <- c(
-    "DOLLAR12.2",
-    "DOLLAR12.2",
-    rep("$CHAR10", 5),
-    NA,
-    NA,
-    "MONNAME3"
-  )
-
-  expect_equal(
-    ours,
-    expected
-  )
 })
 
 test_that("value labels match haven", {

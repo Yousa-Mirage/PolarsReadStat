@@ -94,8 +94,7 @@ read_haven <- function(
   df <- df |>
     haven::zap_labels(user_na = user_na) |>
     haven::zap_label() |>
-    haven::zap_formats() |>
-    haven::zap_widths()
+    zap_haven_meta()
 
   if (empty_string_as_null) {
     df[] <- lapply(df, function(col) {
@@ -109,6 +108,39 @@ read_haven <- function(
   attr(df, "notes") <- NULL
   attr(df, "label") <- NULL
   as.data.frame(df)
+}
+
+# Attributes in which haven keeps formats, widths and other metadata: the
+# "haven_meta" object from haven 2.6.0, separate attributes before.
+haven_meta_attributes <- c(
+  "haven_meta",
+  "format.sas",
+  "format.spss",
+  "format.stata",
+  "display_width"
+)
+
+# `df` without haven's metadata on its columns and itself, as
+# haven::zap_meta() (haven >= 2.6.0) or zap_formats() and zap_widths() do.
+zap_haven_meta <- function(df) {
+  df[] <- lapply(df, function(col) {
+    attributes(col)[haven_meta_attributes] <- NULL
+    col
+  })
+  attr(df, "haven_meta") <- NULL
+  df
+}
+
+# Display format of column `col` of a data frame haven read, or NA.
+haven_format <- function(col) {
+  meta <- attr(col, "haven_meta", exact = TRUE)
+  if (!is.null(meta)) {
+    return(meta@format %||% NA_character_)
+  }
+  attr(col, "format.stata", exact = TRUE) %||%
+    attr(col, "format.sas", exact = TRUE) %||%
+    attr(col, "format.spss", exact = TRUE) %||%
+    NA_character_
 }
 
 # Polars data type of each column of Polars DataFrame `df`, e.g. c(x = "Int64").
@@ -140,19 +172,14 @@ haven_fixtures <- function(
 # in the shape of read_readstat_metadata()'s `variables`.
 haven_variables <- function(path) {
   df <- haven_reader(path)(path, n_max = 0)
-  attribute <- function(name) {
-    vapply(
-      df,
-      function(col) attr(col, name, exact = TRUE) %||% NA_character_,
-      character(1),
-      USE.NAMES = FALSE
-    )
-  }
-  format <- attribute("format.stata")
-  for (name in c("format.sas", "format.spss")) {
-    format[is.na(format)] <- attribute(name)[is.na(format)]
-  }
-  data.frame(name = names(df), label = attribute("label"), format = format)
+  label <- vapply(
+    df,
+    function(col) attr(col, "label", exact = TRUE) %||% NA_character_,
+    character(1),
+    USE.NAMES = FALSE
+  )
+  format <- vapply(df, haven_format, character(1), USE.NAMES = FALSE)
+  data.frame(name = names(df), label = label, format = format)
 }
 
 # Value labels of `path` as haven reports them, in the shape of
@@ -236,18 +263,6 @@ read_metadata <- function(path, ...) {
   meta
 }
 
-# Whether `path` is a 32-bit SAS file, whose format widths haven drops.
-sas_32bit <- function(path) {
-  tolower(tools::file_ext(path)) == "sas7bdat" &&
-    readBin(path, "raw", 33)[[33]] != as.raw(0x33)
-}
-
-# A SAS display format without its width and decimals, e.g. "BEST" for
-# "BEST12" and "DOLLAR" for "DOLLAR12.2".
-sas_format_name <- function(format) {
-  sub("[0-9]+([.][0-9]+)?$", "", format)
-}
-
 # Old Stata files haven can't parse, each with a newer version of the same file
 # that haven reads.
 stata_twins <- c(
@@ -255,12 +270,10 @@ stata_twins <- c(
   "stata1_103" = "stata1_104",
   "stata4_102" = "stata4_104",
   "stata4_103" = "stata4_104",
-  "stata4_105" = "stata4_108",
   "stata8_102" = "stata8_104",
   "stata8_103" = "stata8_104",
   "stata-compat-102" = "stata-compat-104",
   "stata-compat-103" = "stata-compat-104",
-  "stata-compat-105" = "stata-compat-108",
   "stata-compat-be-103" = "stata-compat-be-104",
   "stata_int_validranges_102" = "stata_int_validranges_104",
   "stata_int_validranges_103" = "stata_int_validranges_104"
@@ -278,9 +291,10 @@ haven_cannot_read <- c(
 stata_period_units <- function(path) {
   formats <- vapply(
     haven::read_dta(path, n_max = 0),
-    function(col) attr(col, "format.stata") %||% "",
+    haven_format,
     character(1)
   )
+  formats[is.na(formats)] <- ""
   units <- sub("^%-?t([wmqhy]).*$", "\\1", formats)
   units[units != formats]
 }

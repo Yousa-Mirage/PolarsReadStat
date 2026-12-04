@@ -159,7 +159,7 @@ in the encoding become the replacement character (U+FFFD).
 
 \subsection{Deleted SAS rows}{
 
-Rows that SAS marked as deleted are dropped, as SAS itself does. \pkg{haven}
-returns them.
+Rows that SAS marked as deleted are dropped, as SAS itself (and
+\pkg{haven}) does.
 }
 }

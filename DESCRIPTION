@@ -20,7 +20,7 @@ Imports:
     rlang
 Suggests:
     bench,
-    haven,
+    haven (>= 2.6.0),
     spelling,
     testthat (>= 3.0.0),
     vctrs,

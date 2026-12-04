@@ -126,27 +126,6 @@ test_that("Stata long is Int64 before format 113 and Int32 from it, also with no
   )
 })
 
-test_that("Stata format 119 strLs read like haven reads format 118 (haven misreads 119)", {
-  # haven returns the 119 strLs as NA or another column's values.
-  for (file in c("stata12", "stata14", "stata16", "stata16_be")) {
-    path_118 <- fixture("stata", paste0(file, "_118.dta"))
-    path_119 <- fixture("stata", paste0(file, "_119.dta"))
-
-    expect_equal(
-      read_ours(path_119),
-      read_haven(path_118)
-    )
-    expect_equal(
-      read_ours(path_118),
-      read_ours(path_119)
-    )
-    expect_not_equal(
-      read_haven(path_119),
-      read_haven(path_118)
-    )
-  }
-})
-
 test_that("invalid bytes in Stata strings become U+FFFD (haven keeps the raw bytes)", {
   path <- fixture("stata", "stata1_encoding_118.dta")
   expected <- read_haven(path)
@@ -167,7 +146,7 @@ test_that("invalid bytes in Stata strings become U+FFFD (haven keeps the raw byt
   )
 })
 
-test_that("Stata 102, 103 and 105 files haven can't read match newer versions", {
+test_that("Stata 102 and 103 files haven can't read match newer versions", {
   # Each holds the same data as its newer twin, which haven reads.
   for (old in names(stata_twins)) {
     old_path <- fixture("stata", paste0(old, ".dta"))

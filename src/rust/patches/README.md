@@ -306,8 +306,8 @@ Changes:
     (`spss::data::count_rows`: from the data section's length when
     uncompressed, by expanding the bytecode or zsav blocks without decoding
     otherwise), and `readstat_metadata` reports it. R tests with haven files
-    whose count was set to -1, uncompressed, bytecode and zsav (haven reads
-    no rows of the uncompressed one).
+    whose count was set to -1, uncompressed, bytecode and zsav, equal to
+    haven.
 
 21. Stata `str#` values lost their trailing spaces
     (`src/stata/data.rs` `read_str_into`). Stata pads them with NULs, so

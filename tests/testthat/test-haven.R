@@ -2,7 +2,6 @@
 # test in test-sas.R or test-stata.R, which also checks the file's other
 # columns against haven.
 differs_from_haven <- c(
-  "sas/data_pandas/load_log.sas7bdat",
   "sas/data_pandas/productsales.sas7bdat",
   "stata/stata13_dates.dta",
   "stata/stata2_113.dta",
@@ -11,10 +10,6 @@ differs_from_haven <- c(
   "stata/stata2_117.dta",
   "stata/stata9_115.dta",
   "stata/stata9_117.dta",
-  "stata/stata12_119.dta",
-  "stata/stata14_119.dta",
-  "stata/stata16_119.dta",
-  "stata/stata16_be_119.dta",
   "stata/stata1_encoding_118.dta"
 )
 

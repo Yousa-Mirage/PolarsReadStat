@@ -81,8 +81,8 @@
 #'
 #' ## Deleted SAS rows
 #'
-#' Rows that SAS marked as deleted are dropped, as SAS itself does. \pkg{haven}
-#' returns them.
+#' Rows that SAS marked as deleted are dropped, as SAS itself (and
+#' \pkg{haven}) does.
 #'
 #' @param path Path to the file.
 #' @param col_select Character vector of column names to read, in the order
