@@ -77,7 +77,7 @@ known_differences <- list(
   "stata/stata_int_validranges_111.dta" = "long"
 )
 
-test_that("every fixture haven can read is read the same way", {
+test_that("every fixture that haven can read is read the same way", {
   skip_if_not_installed("haven")
   skip_if_no_fixture(fixture())
   files <- list.files(
@@ -213,15 +213,64 @@ test_that("datetimes are UTC, like haven", {
   expect_equal(as_plain_df(ours), read_haven(path))
 })
 
-test_that("old Stata (104-111) long -2147483648 is a value, not missing", {
+test_that("old Stata (102-111) long -2147483648 is a value, not missing", {
   # Valid in formats < 113 (only 2147483647 is missing). It is kept in polars;
   # converting to an R integer vector turns it into NA, since R uses INT_MIN
   # for NA_integer_.
-  path <- fixture("stata", "stata_int_validranges_104.dta")
-  skip_if_no_fixture(path)
-  long <- read_readstat(path)$get_column("long")
-  expect_identical(
-    as.vector(long$cast(polars::pl$Float64)),
-    c(-2147483648, 2147483646)
+  for (version in c(102, 103, 104, 105, 108, 110, 111)) {
+    path <- fixture("stata", paste0("stata_int_validranges_", version, ".dta"))
+    skip_if_no_fixture(path)
+    long <- read_readstat(path)$get_column("long")
+    expect_identical(
+      as.vector(long$cast(polars::pl$Float64)),
+      c(-2147483648, 2147483646),
+      info = version
+    )
+  }
+})
+
+test_that("Stata 102, 103 and 105 files haven can't read match newer versions", {
+  # haven fails to parse these. Each holds the same data as a newer version of
+  # the same file, which haven reads, so compare with that.
+  skip_if_not_installed("haven")
+  newer <- c(
+    "stata1_102" = "stata1_104",
+    "stata1_103" = "stata1_104",
+    "stata4_102" = "stata4_104",
+    "stata4_103" = "stata4_104",
+    "stata4_105" = "stata4_108",
+    "stata8_102" = "stata8_104",
+    "stata8_103" = "stata8_104",
+    "stata-compat-102" = "stata-compat-104",
+    "stata-compat-103" = "stata-compat-104",
+    "stata-compat-105" = "stata-compat-108",
+    "stata-compat-be-103" = "stata-compat-be-104",
+    "stata_int_validranges_102" = "stata_int_validranges_104",
+    "stata_int_validranges_103" = "stata_int_validranges_104"
   )
+  for (old in names(newer)) {
+    path <- fixture("stata", paste0(old, ".dta"))
+    twin <- file.path("stata", paste0(newer[[old]], ".dta"))
+    skip_if_no_fixture(path)
+    skip_if_no_fixture(fixture(twin))
+    expect_error(read_haven(path), info = old)
+
+    ours <- read_ours(path)
+    theirs <- read_haven(fixture(twin))
+    # stata-compat-102 was written without the string column `s10`.
+    missing <- if (old == "stata-compat-102") "s10" else character()
+    expect_named(ours, setdiff(names(theirs), missing), info = old)
+    keep <- setdiff(names(ours), known_differences[[twin]])
+    expect_equal(ours[keep], theirs[keep], info = old)
+  }
+})
+
+test_that("a SAS file with no variables reads as an empty DataFrame (haven errors)", {
+  skip_if_not_installed("haven")
+  path <- fixture("sas", "data_pandas", "zero_variables.sas7bdat")
+  skip_if_no_fixture(path)
+  expect_error(haven::read_sas(path))
+  df <- read_readstat(path)
+  expect_identical(df$width, 0L)
+  expect_identical(df$height, 0L)
 })
