@@ -309,6 +309,8 @@ pub(crate) fn spss_batch_iter_with_reader(
     // Compressed SPSS: a background thread reads the full range in one sequential
     // pass and slices it into batches. Re-seeking through compressed data for each
     // batch would require re-decompressing from row 0, making it O(N²).
+    // With several threads, the rows are decompressed in order but decoded in
+    // parallel (see `read_compressed_parallel`).
     if reader.compression() != 0 {
         let metadata = Arc::new(reader.metadata().clone());
         let endian = reader.endian();
@@ -323,38 +325,71 @@ pub(crate) fn spss_batch_iter_with_reader(
         let (tx, rx) = mpsc::sync_channel::<PolarsResult<DataFrame>>(2);
         let handle = std::thread::spawn(move || {
             let mut next_row = offset;
-            if let Err(e) = crate::spss::data::read_data_frame_streaming(
-                source.as_ref(),
-                &metadata,
-                endian,
-                compression,
-                bias,
-                cols_idx.as_deref(),
-                offset,
-                total,
-                missing_null,
-                labels,
-                batch_size,
-                &mut |mut df| {
-                    if let Some(ref name) = row_index_name {
-                        let row_start = next_row;
-                        next_row = next_row.saturating_add(df.height());
-                        match crate::append_row_index(df, name.as_str(), row_start) {
-                            Ok(with_idx) => df = with_idx,
-                            Err(e) => {
-                                let _ =
-                                    tx.send(Err(PolarsError::ComputeError(e.to_string().into())));
-                                return false;
-                            }
+            let mut on_batch = |mut df: DataFrame| -> bool {
+                if let Some(ref name) = row_index_name {
+                    let row_start = next_row;
+                    next_row = next_row.saturating_add(df.height());
+                    match crate::append_row_index(df, name.as_str(), row_start) {
+                        Ok(with_idx) => df = with_idx,
+                        Err(e) => {
+                            let _ = tx.send(Err(PolarsError::ComputeError(e.to_string().into())));
+                            return false;
                         }
-                    } else {
-                        next_row = next_row.saturating_add(df.height());
                     }
-                    tx.send(Ok(df)).is_ok()
-                },
-            ) {
-                let _ = tx.send(Err(PolarsError::ComputeError(e.to_string().into())));
-            }
+                } else {
+                    next_row = next_row.saturating_add(df.height());
+                }
+                tx.send(Ok(df)).is_ok()
+            };
+            // A panic here would only close the channel, which the consumer
+            // would take for the end of the data.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if n_threads > 1 {
+                    crate::spss::data::read_compressed_parallel(
+                        source.as_ref(),
+                        &metadata,
+                        endian,
+                        compression,
+                        bias,
+                        cols_idx.as_deref(),
+                        offset,
+                        total,
+                        missing_null,
+                        labels,
+                        batch_size,
+                        n_threads,
+                        &mut on_batch,
+                    )
+                } else {
+                    crate::spss::data::read_data_frame_streaming(
+                        source.as_ref(),
+                        &metadata,
+                        endian,
+                        compression,
+                        bias,
+                        cols_idx.as_deref(),
+                        offset,
+                        total,
+                        missing_null,
+                        labels,
+                        batch_size,
+                        &mut on_batch,
+                    )
+                }
+            }));
+            let err = match result {
+                Ok(Ok(())) => return,
+                Ok(Err(e)) => e.to_string(),
+                Err(p) => {
+                    let msg = p
+                        .downcast_ref::<&str>()
+                        .map(|s| s.to_string())
+                        .or_else(|| p.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "unknown panic".to_string());
+                    format!("SPSS reader panicked: {msg}")
+                }
+            };
+            let _ = tx.send(Err(PolarsError::ComputeError(err.into())));
         });
         return Ok(Box::new(SpssBackgroundIter {
             rx,

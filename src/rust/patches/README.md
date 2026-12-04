@@ -118,3 +118,24 @@ Changes:
    Verified: identical schema and data on all 591 fixture files (value labels,
    codes, `n_max = 0`). Cold release `R CMD INSTALL`: 261 s → 128 s wall,
    `.so` 31.1 MB → 22.7 MB, peak RSS 3.9 → 3.0 GB; read speed unchanged.
+
+10. Parallel decoding of compressed SPSS files (`src/spss/data.rs`,
+    `src/spss/polars_output.rs`). Bytecode-compressed `.sav` and `.zsav` were
+    read and decoded on a single background thread. With more than one
+    thread, `read_compressed_parallel` now expands the bytecode in order
+    (`CompressedRows`, reusing `SavRowStream`: `.sav` read in 8 MB blocks,
+    `.zsav` blocks inflated `n_threads` at a time on the pool) and decodes
+    the resulting rows in parallel, `n_threads` batches at a time, with
+    `rayon::join` overlapping the decompression of the next group. The
+    per-read column setup moved out of `read_data_frame_streaming` into
+    `BatchDecoder`, shared by both paths. `threads = 1` and the
+    informative-null path keep the serial reader. The background thread now
+    also catches panics and reports them as an error; before, a panic
+    closed the channel and looked like the end of the data.
+
+    Verified: identical output on all 591 fixtures (labels, codes,
+    `n_max = 0`, `threads = 1`, `skip`/`n_max` slices, reversed column
+    selections), and parallel = serial on the 2M-row benchmark files (full,
+    slices, tail, column subsets, 2 threads). Apple M5, 10 cores: `.sav`
+    0.40 s → 0.095 s, `.zsav` 0.87 s → 0.18 s; peak RSS +90–160 MB (two
+    groups of raw rows in flight).

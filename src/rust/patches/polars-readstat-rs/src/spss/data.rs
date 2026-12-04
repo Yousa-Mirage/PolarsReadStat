@@ -114,104 +114,16 @@ pub fn read_data_frame_streaming(
     let start_row = offset;
     let end_row = (offset + limit).min(total_rows);
 
-    let col_indices: Vec<usize> = match columns {
-        Some(cols) => cols.to_vec(),
-        None => (0..metadata.variables.len()).collect(),
-    };
-
-    let needed_label_names = if value_labels_as_strings && columns.is_some() {
-        let mut names = HashSet::new();
-        for &idx in &col_indices {
-            if let Some(name) = metadata.variables[idx].value_label.as_ref() {
-                names.insert(name.clone());
-            }
-        }
-        Some(names)
-    } else {
-        None
-    };
-    let label_maps = if value_labels_as_strings {
-        build_label_maps(metadata, needed_label_names.as_ref())
-    } else {
-        std::collections::HashMap::new()
-    };
-    // Plans are created once and reused across batches (they hold Arc refs to label maps).
-    let mut plans = Vec::with_capacity(col_indices.len());
-    for &idx in &col_indices {
-        let var = &metadata.variables[idx];
-        let label_map = var
-            .value_label
-            .as_ref()
-            .and_then(|n| label_maps.get(n))
-            .cloned();
-        let missing_set = if var.missing_strings.is_empty() {
-            None
-        } else {
-            Some(var.missing_strings.iter().cloned().collect::<HashSet<_>>())
-        };
-        plans.push(ColumnPlan::new(
-            var,
-            var.offset * 8,
-            var.width * 8,
-            label_map,
-            missing_set,
-            missing_string_as_null,
-        ));
-    }
-
-    // Inline helper: create a fresh set of column builders for one batch.
-    let make_builders =
-        |cap: usize| -> Vec<ColumnBuilder> {
-            col_indices
-                .iter()
-                .map(|&idx| {
-                    let var = &metadata.variables[idx];
-                    let name = var.name.as_str();
-                    let has_label = var
-                        .value_label
-                        .as_ref()
-                        .map(|n| label_maps.contains_key(n))
-                        .unwrap_or(false);
-                    match (var.var_type, has_label && value_labels_as_strings) {
-                        (VarType::Numeric, true) => ColumnBuilder::Utf8 {
-                            builder: StringChunkedBuilder::new(name.into(), cap),
-                            num_cache: Some(Box::new(NumericStringCache::new())),
-                            scratch: Vec::new(),
-                            decode_buf: Vec::new(),
-                        },
-                        (VarType::Numeric, false) => match var.format_class {
-                            Some(FormatClass::Date) => ColumnBuilder::Date(
-                                PrimitiveChunkedBuilder::<Int32Type>::new(name.into(), cap),
-                            ),
-                            Some(FormatClass::DateTime) => ColumnBuilder::DateTime(
-                                PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
-                            ),
-                            Some(FormatClass::Time) => ColumnBuilder::Time(
-                                PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
-                            ),
-                            Some(FormatClass::Duration) => ColumnBuilder::Duration(
-                                PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
-                            ),
-                            None => ColumnBuilder::Float64(
-                                PrimitiveChunkedBuilder::<Float64Type>::new(name.into(), cap),
-                            ),
-                        },
-                        (VarType::Str, _) => ColumnBuilder::Utf8 {
-                            builder: StringChunkedBuilder::new(name.into(), cap),
-                            num_cache: None,
-                            scratch: Vec::new(),
-                            decode_buf: Vec::new(),
-                        },
-                    }
-                })
-                .collect()
-        };
-
-    // Inline helper: finish builders into a DataFrame.
-    let finish_batch = |builders: Vec<ColumnBuilder>| -> Result<DataFrame> {
-        let cols: Vec<_> = builders.into_iter().map(|b| b.finish().into()).collect();
-        DataFrame::new_infer_height(cols).map_err(|e| Error::ParseError(e.to_string()))
-    };
+    let decoder = BatchDecoder::new(
+        metadata,
+        columns,
+        endian,
+        missing_string_as_null,
+        value_labels_as_strings,
+    );
+    let plans = &decoder.plans;
+    let make_builders = |cap: usize| decoder.builders(cap);
+    let finish_batch = finish_builders;
 
     let mut row_buf = vec![0u8; record_len];
 
@@ -381,6 +293,418 @@ pub fn read_data_frame_streaming(
         }
     }
 
+    Ok(())
+}
+
+/// Turns raw (uncompressed) row bytes into DataFrames for a fixed column
+/// selection. Built once per read and shared by every batch, so it can decode
+/// batches on several threads at once.
+struct BatchDecoder<'a> {
+    metadata: &'a Metadata,
+    col_indices: Vec<usize>,
+    plans: Vec<ColumnPlan>,
+    label_maps: std::collections::HashMap<String, Arc<LabelMap>>,
+    value_labels_as_strings: bool,
+    endian: Endian,
+}
+
+impl<'a> BatchDecoder<'a> {
+    fn new(
+        metadata: &'a Metadata,
+        columns: Option<&[usize]>,
+        endian: Endian,
+        missing_string_as_null: bool,
+        value_labels_as_strings: bool,
+    ) -> Self {
+        let col_indices: Vec<usize> = match columns {
+            Some(cols) => cols.to_vec(),
+            None => (0..metadata.variables.len()).collect(),
+        };
+
+        let needed_label_names = if value_labels_as_strings && columns.is_some() {
+            let mut names = HashSet::new();
+            for &idx in &col_indices {
+                if let Some(name) = metadata.variables[idx].value_label.as_ref() {
+                    names.insert(name.clone());
+                }
+            }
+            Some(names)
+        } else {
+            None
+        };
+        let label_maps = if value_labels_as_strings {
+            build_label_maps(metadata, needed_label_names.as_ref())
+        } else {
+            std::collections::HashMap::new()
+        };
+        // Plans are created once and reused across batches (they hold Arc refs to label maps).
+        let mut plans = Vec::with_capacity(col_indices.len());
+        for &idx in &col_indices {
+            let var = &metadata.variables[idx];
+            let label_map = var
+                .value_label
+                .as_ref()
+                .and_then(|n| label_maps.get(n))
+                .cloned();
+            let missing_set = if var.missing_strings.is_empty() {
+                None
+            } else {
+                Some(var.missing_strings.iter().cloned().collect::<HashSet<_>>())
+            };
+            plans.push(ColumnPlan::new(
+                var,
+                var.offset * 8,
+                var.width * 8,
+                label_map,
+                missing_set,
+                missing_string_as_null,
+            ));
+        }
+
+        Self {
+            metadata,
+            col_indices,
+            plans,
+            label_maps,
+            value_labels_as_strings,
+            endian,
+        }
+    }
+
+    /// A fresh set of column builders for one batch of `cap` rows.
+    fn builders(&self, cap: usize) -> Vec<ColumnBuilder> {
+        self.col_indices
+            .iter()
+            .map(|&idx| {
+                let var = &self.metadata.variables[idx];
+                let name = var.name.as_str();
+                let has_label = var
+                    .value_label
+                    .as_ref()
+                    .map(|n| self.label_maps.contains_key(n))
+                    .unwrap_or(false);
+                match (var.var_type, has_label && self.value_labels_as_strings) {
+                    (VarType::Numeric, true) => ColumnBuilder::Utf8 {
+                        builder: StringChunkedBuilder::new(name.into(), cap),
+                        num_cache: Some(Box::new(NumericStringCache::new())),
+                        scratch: Vec::new(),
+                        decode_buf: Vec::new(),
+                    },
+                    (VarType::Numeric, false) => match var.format_class {
+                        Some(FormatClass::Date) => ColumnBuilder::Date(
+                            PrimitiveChunkedBuilder::<Int32Type>::new(name.into(), cap),
+                        ),
+                        Some(FormatClass::DateTime) => ColumnBuilder::DateTime(
+                            PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
+                        ),
+                        Some(FormatClass::Time) => ColumnBuilder::Time(
+                            PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
+                        ),
+                        Some(FormatClass::Duration) => ColumnBuilder::Duration(
+                            PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
+                        ),
+                        None => ColumnBuilder::Float64(
+                            PrimitiveChunkedBuilder::<Float64Type>::new(name.into(), cap),
+                        ),
+                    },
+                    (VarType::Str, _) => ColumnBuilder::Utf8 {
+                        builder: StringChunkedBuilder::new(name.into(), cap),
+                        num_cache: None,
+                        scratch: Vec::new(),
+                        decode_buf: Vec::new(),
+                    },
+                }
+            })
+            .collect()
+    }
+
+    /// Decode `rows`, a whole number of `record_len`-byte rows, into one batch.
+    fn decode(&self, rows: &[u8], record_len: usize) -> Result<DataFrame> {
+        let mut builders = self.builders(rows.len() / record_len);
+        let np = build_numeric_plans(&self.plans, &builders);
+        for row in rows.chunks_exact(record_len) {
+            if let Some(np) = np.as_deref() {
+                append_numeric_row(&mut builders, &self.plans, np, row, self.endian)?;
+            } else {
+                append_row(
+                    &mut builders,
+                    &self.plans,
+                    row,
+                    self.endian,
+                    self.metadata.encoding,
+                )?;
+            }
+        }
+        finish_builders(builders)
+    }
+}
+
+fn finish_builders(builders: Vec<ColumnBuilder>) -> Result<DataFrame> {
+    let cols: Vec<_> = builders.into_iter().map(|b| b.finish().into()).collect();
+    DataFrame::new_infer_height(cols).map_err(|e| Error::ParseError(e.to_string()))
+}
+
+/// Size of the blocks read from a bytecode-compressed .sav. A multiple of 8,
+/// so blocks never split one of the format's 8-byte units.
+const SAV_READ_BLOCK: usize = 8 << 20;
+
+/// Where [`CompressedRows`] gets its next block of bytecode from.
+enum BytecodeBlocks {
+    /// .sav: the data section, read straight from the file.
+    Sav { reader: BufReader<Box<dyn ReadSeek>> },
+    /// .zsav: zlib blocks listed in the trailer. `ahead` blocks are inflated
+    /// at a time, in parallel; the inflated ones wait in `pending`.
+    Zsav {
+        reader: BufReader<Box<dyn ReadSeek>>,
+        entries: Vec<ZTrailerEntry>,
+        next: usize,
+        ahead: usize,
+        pending: std::collections::VecDeque<Vec<u8>>,
+    },
+}
+
+impl BytecodeBlocks {
+    /// The next block of bytecode, or `None` at the end of the data.
+    fn next_block(&mut self) -> Result<Option<Vec<u8>>> {
+        match self {
+            BytecodeBlocks::Sav { reader } => {
+                let mut block = Vec::with_capacity(SAV_READ_BLOCK);
+                (&mut *reader)
+                    .take(SAV_READ_BLOCK as u64)
+                    .read_to_end(&mut block)?;
+                Ok((!block.is_empty()).then_some(block))
+            }
+            BytecodeBlocks::Zsav {
+                reader,
+                entries,
+                next,
+                ahead,
+                pending,
+            } => {
+                if pending.is_empty() && *next < entries.len() {
+                    let end = (*next + *ahead).min(entries.len());
+                    let mut compressed = Vec::with_capacity(end - *next);
+                    for entry in &entries[*next..end] {
+                        reader.seek(SeekFrom::Start(entry.compressed_ofs as u64))?;
+                        let mut buf = vec![0u8; entry.compressed_size as usize];
+                        reader.read_exact(&mut buf)?;
+                        compressed.push((buf, entry.uncompressed_size as usize));
+                    }
+                    *next = end;
+                    let inflated = polars::runtime::THREAD_POOL.install(|| {
+                        use rayon::prelude::*;
+                        compressed
+                            .par_iter()
+                            .map(|(buf, size)| inflate_zsav_block(buf, *size))
+                            .collect::<Result<Vec<_>>>()
+                    })?;
+                    pending.extend(inflated);
+                }
+                Ok(pending.pop_front())
+            }
+        }
+    }
+}
+
+fn inflate_zsav_block(compressed: &[u8], size: usize) -> Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(size);
+    ZlibDecoder::new(compressed).read_to_end(&mut out)?;
+    if out.len() != size {
+        return Err(Error::ParseError("zsav block size mismatch".to_string()));
+    }
+    Ok(out)
+}
+
+/// Uncompressed rows of a bytecode-compressed (.sav) or zlib-compressed
+/// (.zsav) data section, in file order.
+struct CompressedRows {
+    blocks: BytecodeBlocks,
+    stream: SavRowStream,
+    block: Vec<u8>,
+    block_pos: usize,
+    record_len: usize,
+    done: bool,
+}
+
+impl CompressedRows {
+    fn open(
+        source: &dyn ReadSource,
+        metadata: &Metadata,
+        endian: Endian,
+        compression: i32,
+        bias: f64,
+        ahead: usize,
+    ) -> Result<Self> {
+        let data_offset = metadata
+            .data_offset
+            .ok_or_else(|| Error::ParseError("missing data offset".to_string()))?;
+        let mut reader = BufReader::with_capacity(64 * 1024, source.open_reader()?);
+        reader.seek(SeekFrom::Start(data_offset))?;
+        let blocks = match compression {
+            1 => BytecodeBlocks::Sav { reader },
+            2 => {
+                let entries = read_zsav_index(&mut reader, endian)?;
+                BytecodeBlocks::Zsav {
+                    reader,
+                    entries,
+                    next: 0,
+                    ahead: ahead.max(1),
+                    pending: std::collections::VecDeque::new(),
+                }
+            }
+            other => {
+                return Err(Error::ParseError(format!(
+                    "unsupported compression {other}"
+                )))
+            }
+        };
+        Ok(Self {
+            blocks,
+            stream: SavRowStream::new(endian, bias),
+            block: Vec::new(),
+            block_pos: 0,
+            record_len: metadata.variables.iter().map(|v| v.width * 8).sum(),
+            done: false,
+        })
+    }
+
+    /// Append up to `max_rows` rows to `out`; returns how many were added
+    /// (fewer only at the end of the data).
+    fn read_rows(&mut self, out: &mut Vec<u8>, max_rows: usize) -> Result<usize> {
+        let mut added = 0;
+        while added < max_rows && !self.done {
+            let start = out.len();
+            out.resize(start + self.record_len, 0);
+            let mut row_pos = 0;
+            loop {
+                let status = self.stream.decompress_from_slice(
+                    &self.block,
+                    &mut self.block_pos,
+                    &mut out[start..],
+                    &mut row_pos,
+                )?;
+                match status {
+                    StreamStatus::FinishedRow => {
+                        added += 1;
+                        break;
+                    }
+                    StreamStatus::NeedData => match self.blocks.next_block()? {
+                        Some(block) => {
+                            self.block = block;
+                            self.block_pos = 0;
+                        }
+                        None => {
+                            self.done = true;
+                            break;
+                        }
+                    },
+                    StreamStatus::FinishedAll => {
+                        self.done = true;
+                        break;
+                    }
+                }
+            }
+            if self.done {
+                // Drop the partial row.
+                out.truncate(start);
+            }
+        }
+        Ok(added)
+    }
+}
+
+/// Parallel version of [`read_data_frame_streaming`] for compressed (.sav
+/// and .zsav) files. The bytecode has to be expanded in order, because row
+/// boundaries aren't known in advance, but the rows can then be decoded in
+/// parallel: while the rows of `n_threads` batches are decoded on the
+/// thread pool, the rows of the next `n_threads` batches are decompressed.
+/// .zsav blocks are also inflated `n_threads` at a time.
+///
+/// Must not run on a thread of the pool: it blocks in `on_batch`.
+pub(crate) fn read_compressed_parallel(
+    source: &dyn ReadSource,
+    metadata: &Metadata,
+    endian: Endian,
+    compression: i32,
+    bias: f64,
+    columns: Option<&[usize]>,
+    offset: usize,
+    limit: usize,
+    missing_string_as_null: bool,
+    value_labels_as_strings: bool,
+    batch_size: usize,
+    n_threads: usize,
+    on_batch: &mut dyn FnMut(DataFrame) -> bool,
+) -> Result<()> {
+    use rayon::prelude::*;
+    let pool = &polars::runtime::THREAD_POOL;
+    let n_threads = n_threads.max(1);
+    let batch_size = batch_size.max(1);
+
+    let decoder = BatchDecoder::new(
+        metadata,
+        columns,
+        endian,
+        missing_string_as_null,
+        value_labels_as_strings,
+    );
+    let mut rows = CompressedRows::open(source, metadata, endian, compression, bias, n_threads)?;
+    let record_len = rows.record_len;
+    if record_len == 0 {
+        return Ok(());
+    }
+
+    // Skip the first `offset` rows a batch at a time.
+    let mut to_skip = offset;
+    let mut scratch = Vec::new();
+    while to_skip > 0 {
+        scratch.clear();
+        let n = pool.install(|| rows.read_rows(&mut scratch, batch_size.min(to_skip)))?;
+        if n == 0 {
+            return Ok(());
+        }
+        to_skip -= n;
+    }
+
+    let total_rows = metadata.row_count as usize;
+    let mut remaining = limit.min(total_rows.saturating_sub(offset));
+    // The rows of up to `n_threads` batches, one buffer per batch.
+    let mut fill_group = |rows: &mut CompressedRows| -> Result<Vec<Vec<u8>>> {
+        let mut group = Vec::with_capacity(n_threads);
+        while group.len() < n_threads && remaining > 0 {
+            let want = batch_size.min(remaining);
+            let mut buf = Vec::with_capacity(want * record_len);
+            let n = rows.read_rows(&mut buf, want)?;
+            if n == 0 {
+                remaining = 0;
+                break;
+            }
+            remaining -= n;
+            group.push(buf);
+        }
+        Ok(group)
+    };
+
+    let mut group = pool.install(|| fill_group(&mut rows))?;
+    while !group.is_empty() {
+        let (next, decoded) = pool.install(|| {
+            rayon::join(
+                || fill_group(&mut rows),
+                || {
+                    group
+                        .par_iter()
+                        .map(|buf| decoder.decode(buf, record_len))
+                        .collect::<Result<Vec<_>>>()
+                },
+            )
+        });
+        for df in decoded? {
+            if !on_batch(df) {
+                return Ok(());
+            }
+        }
+        group = next?;
+    }
     Ok(())
 }
 
