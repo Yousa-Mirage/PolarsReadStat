@@ -16,7 +16,7 @@ pub fn read_batches(
     format: ReadStatFormat,
     opts: &ReadOptions,
 ) -> savvy::Result<(Batches, Schema)> {
-    let scan = opts.scan_options();
+    let scan = opts.scan_options()?;
     let mut batches = readstat_batch_iter_with_offset(
         path,
         Some(scan.clone()),

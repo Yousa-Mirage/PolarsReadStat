@@ -260,3 +260,19 @@ Changes:
     and `spss_batch_iter` is test-only. The `.por` decoder skips its
     user-missing check. Verified: equal to `haven::read_sav(user_na = TRUE)`
     on every SPSS fixture, with codes and with labels.
+
+17. SAS value labels from a format catalog (`ScanOptions.sas_catalog`, new
+    `src/sas/value_labels.rs`): `sas7bcat` parsing was kept but unused. With
+    a catalog and `value_labels_as_strings`, `SasValueLabels` matches each
+    column's display format against the catalog's formats (case-insensitive,
+    trailing `.` dropped, `$` for string formats, as ReadStat) and the SAS
+    arms of `readstat_batch_iter*_with_offset` and `readstat_schema` turn
+    those columns into text: labelled values become their label, others the
+    value (numbers as text, as for SPSS). SAS special missing values stay
+    null, so their labels aren't used. `readstat_metadata` takes the catalog
+    and fills `value_label_codes`/`value_label_labels` from it (missing
+    values as `.`, `.A` ...; `metadata_df::string_list_series`).
+
+    Unit tests in `sas::value_labels`. Verified: `hadley.sas7bdat` with
+    `formats.sas7bcat` equals `haven::read_sas(catalog_file =)` with labels;
+    `tagged-na` differs only in the special missing values haven labels.

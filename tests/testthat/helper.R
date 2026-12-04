@@ -57,15 +57,19 @@ haven_reader <- function(path) {
 # Read `path` with haven and strip what polarsreadstat doesn't return:
 # variable labels, formats and widths. Labelled values become their codes, or
 # with `value_labels = TRUE` their labels as by haven::as_factor(). With
-# `user_na = TRUE`, SPSS user-defined missing values are kept.
+# `user_na = TRUE`, SPSS user-defined missing values are kept; `catalog_file`
+# gives a SAS file's value labels.
 read_haven <- function(
   path,
   value_labels = FALSE,
   empty_string_as_null = TRUE,
-  user_na = FALSE
+  user_na = FALSE,
+  catalog_file = NULL
 ) {
   df <- if (user_na) {
     haven_reader(path)(path, user_na = TRUE)
+  } else if (!is.null(catalog_file)) {
+    haven::read_sas(path, catalog_file)
   } else {
     haven_reader(path)(path)
   }
@@ -218,8 +222,8 @@ haven_missing_values <- function(path) {
 
 # The variables and value labels tables of read_readstat_metadata(path) as
 # data.frames.
-read_metadata <- function(path) {
-  meta <- read_readstat_metadata(path)
+read_metadata <- function(path, ...) {
+  meta <- read_readstat_metadata(path, ...)
   meta$variables <- as_plain_df(meta$variables)
   meta$value_labels <- as_plain_df(meta$value_labels)
   meta

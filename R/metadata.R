@@ -5,6 +5,10 @@
 #' reading the data itself.
 #'
 #' @inheritParams read_readstat
+#' @param catalog_file Path to a SAS format catalog (`.sas7bcat`) holding the
+#'   value labels of a SAS data file, or `NULL` (default). With it,
+#'   `value_labels` lists the labels of the columns whose display format the
+#'   catalog defines (SAS missing values as `"."`, `".A"`, ...).
 #' @returns A list with:
 #'
 #'   * `format`: the file format, as for the `format` argument.
@@ -22,9 +26,10 @@
 #'     `variable`, `value` (as text; Stata's missing values as `"."`, `".a"`,
 #'     ...) and `label`.
 #' @export
-read_readstat_metadata <- function(path, format = NULL) {
+read_readstat_metadata <- function(path, format = NULL, catalog_file = NULL) {
   file <- check_path(path)
   format <- resolve_format(format, path)
+  catalog_file <- check_catalog_file(catalog_file, format)
 
   variables <- nanoarrow::nanoarrow_allocate_array_stream()
   value_labels <- nanoarrow::nanoarrow_allocate_array_stream()
@@ -34,7 +39,8 @@ read_readstat_metadata <- function(path, format = NULL) {
         file,
         format,
         nanoarrow::nanoarrow_pointer_addr_chr(variables),
-        nanoarrow::nanoarrow_pointer_addr_chr(value_labels)
+        nanoarrow::nanoarrow_pointer_addr_chr(value_labels),
+        catalog_file
       )
       c(
         list(format = format),

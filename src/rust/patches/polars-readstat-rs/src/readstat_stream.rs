@@ -118,7 +118,7 @@ pub fn readstat_batch_iter_with_offset(
                 row_index_name.clone(),
                 opts.informative_nulls.clone(),
             )?;
-            Box::new(iter)
+            sas_value_labels(Box::new(iter), &reader, &opts, value_labels_as_strings)
         }
         ReadStatFormat::SasXpt => crate::sas::xpt::xpt_batch_iter(
             std::sync::Arc::new(crate::source::LocalFileSource::new(path)),
@@ -257,7 +257,7 @@ pub fn readstat_batch_iter_from_source_with_offset(
                 row_index_name.clone(),
                 opts.informative_nulls.clone(),
             )?;
-            Box::new(iter)
+            sas_value_labels(Box::new(iter), &reader, &opts, value_labels_as_strings)
         }
         ReadStatFormat::SasXpt => crate::sas::xpt::xpt_batch_iter(
             source,
@@ -368,6 +368,27 @@ fn por_batch_iter(
         df = crate::append_row_index(df, name, offset)?;
     }
     Ok(Box::new((df.height() > 0).then_some(Ok(df)).into_iter()))
+}
+
+/// `iter` with the value labels of `opts.sas_catalog` applied, if any.
+fn sas_value_labels(
+    iter: BatchIter,
+    reader: &crate::sas::reader::Sas7bdatReader,
+    opts: &ScanOptions,
+    value_labels_as_strings: bool,
+) -> BatchIter {
+    let Some(catalog) = opts
+        .sas_catalog
+        .as_ref()
+        .filter(|_| value_labels_as_strings)
+    else {
+        return iter;
+    };
+    let labels = crate::sas::value_labels::SasValueLabels::new(&reader.metadata().columns, catalog);
+    if labels.is_empty() {
+        return iter;
+    }
+    Box::new(iter.map(move |batch| labels.apply(batch?)))
 }
 
 fn resolve_sas_column_indices(

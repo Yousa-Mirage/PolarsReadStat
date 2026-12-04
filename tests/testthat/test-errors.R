@@ -67,3 +67,18 @@ test_that("metadata reader failures name the file and keep the cause", {
     error = TRUE
   )
 })
+
+test_that("catalog_file must exist, be a catalog and go with a SAS file", {
+  data <- fixture("sas", "haven", "hadley.sas7bdat")
+  not_catalog <- fixture("stata", "sample.dta")
+
+  expect_snapshot(
+    {
+      read_readstat(data, catalog_file = "missing.sas7bcat")
+      read_readstat(not_catalog, catalog_file = data)
+      read_readstat(data, catalog_file = not_catalog)
+      read_readstat_metadata(data, catalog_file = not_catalog)
+    },
+    error = TRUE
+  )
+})

@@ -136,3 +136,30 @@
       Caused by error:
       ! IO error: failed to fill whole buffer
 
+# catalog_file must exist, be a catalog and go with a SAS file
+
+    Code
+      read_readstat(data, catalog_file = "missing.sas7bcat")
+    Condition
+      Error in `read_readstat()`:
+      ! File 'missing.sas7bcat' doesn't exist.
+    Code
+      read_readstat(not_catalog, catalog_file = data)
+    Condition
+      Error in `read_readstat()`:
+      ! `catalog_file` only applies to SAS data files ('.sas7bdat'), not format "stata".
+    Code
+      read_readstat(data, catalog_file = not_catalog)
+    Condition
+      Error in `read_readstat()`:
+      ! Can't read 'fixtures/sas/haven/hadley.sas7bdat'.
+      Caused by error:
+      ! can't read the SAS format catalog: Invalid magic number in file header
+    Code
+      read_readstat_metadata(data, catalog_file = not_catalog)
+    Condition
+      Error in `read_readstat_metadata()`:
+      ! Can't read 'fixtures/sas/haven/hadley.sas7bdat'.
+      Caused by error:
+      ! can't read the SAS format catalog: Invalid magic number in file header
+

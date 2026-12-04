@@ -137,3 +137,25 @@ resolve_format <- function(
   }
   format
 }
+
+# `catalog_file` normalised, or NULL. Only SAS data files have catalogs.
+check_catalog_file <- function(
+  catalog_file,
+  format,
+  arg = rlang::caller_arg(catalog_file),
+  call = rlang::caller_env()
+) {
+  # Capture the name before `catalog_file` is reassigned below.
+  force(arg)
+  if (is.null(catalog_file)) {
+    return(NULL)
+  }
+  catalog_file <- check_path(catalog_file, arg = arg, call = call)
+  if (format != "sas") {
+    cli::cli_abort(
+      "{.arg {arg}} only applies to SAS data files ({.file .sas7bdat}), not format {.val {format}}.",
+      call = call
+    )
+  }
+  catalog_file
+}

@@ -17,6 +17,7 @@ read_readstat(
   value_labels = TRUE,
   empty_string_as_null = TRUE,
   user_na = FALSE,
+  catalog_file = NULL,
   threads = NULL,
   format = NULL
 )
@@ -51,6 +52,9 @@ null; if \code{FALSE}, they are kept as \code{""}. See Details.}
 \item{user_na}{If \code{TRUE}, SPSS user-defined missing values are kept as
 values; if \code{FALSE} (default), they are read as null. Other formats have
 no user-defined missing values. See Details.}
+
+\item{catalog_file}{Path to a SAS format catalog (\code{.sas7bcat}) holding the
+value labels of a SAS data file, or \code{NULL} (default). See Details.}
 
 \item{threads}{Number of decoding threads. \code{NULL} (default) picks one per
 physical core.}
@@ -124,8 +128,12 @@ Strings of spaces are data and are always kept.
 With \code{value_labels = TRUE}, a column that has value labels becomes a
 \code{String} column. Labelled values are replaced by their labels, and values
 without a label are written out as text (\code{2} becomes \code{"2"}), like
-\code{\link[haven:as_factor]{haven::as_factor()}}. SAS keeps value labels in a separate catalog file
-(\code{.sas7bcat}), which isn't read, so SAS columns always keep their codes.
+\code{\link[haven:as_factor]{haven::as_factor()}}.
+
+SAS keeps value labels in a separate format catalog (\code{.sas7bcat}). Pass it
+as \code{catalog_file} to label SAS columns: a column is labelled when the
+catalog has a format of the same name as the column's display format, as in
+\code{\link[haven:read_sas]{haven::read_sas()}}. Without a catalog, SAS columns keep their codes.
 }
 
 \subsection{Deleted SAS rows}{

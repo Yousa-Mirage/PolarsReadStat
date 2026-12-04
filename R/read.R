@@ -59,8 +59,12 @@
 #' With `value_labels = TRUE`, a column that has value labels becomes a
 #' `String` column. Labelled values are replaced by their labels, and values
 #' without a label are written out as text (`2` becomes `"2"`), like
-#' [haven::as_factor()]. SAS keeps value labels in a separate catalog file
-#' (`.sas7bcat`), which isn't read, so SAS columns always keep their codes.
+#' [haven::as_factor()].
+#'
+#' SAS keeps value labels in a separate format catalog (`.sas7bcat`). Pass it
+#' as `catalog_file` to label SAS columns: a column is labelled when the
+#' catalog has a format of the same name as the column's display format, as in
+#' [haven::read_sas()]. Without a catalog, SAS columns keep their codes.
 #'
 #' ## Deleted SAS rows
 #'
@@ -80,6 +84,8 @@
 #' @param user_na If `TRUE`, SPSS user-defined missing values are kept as
 #'   values; if `FALSE` (default), they are read as null. Other formats have
 #'   no user-defined missing values. See Details.
+#' @param catalog_file Path to a SAS format catalog (`.sas7bcat`) holding the
+#'   value labels of a SAS data file, or `NULL` (default). See Details.
 #' @param threads Number of decoding threads. `NULL` (default) picks one per
 #'   physical core.
 #' @param format One of `"sas"`, `"xpt"`, `"stata"`, `"spss"` (`.sav`, `.zsav`)
@@ -95,6 +101,7 @@ read_readstat <- function(
   value_labels = TRUE,
   empty_string_as_null = TRUE,
   user_na = FALSE,
+  catalog_file = NULL,
   threads = NULL,
   format = NULL
 ) {
@@ -106,6 +113,7 @@ read_readstat <- function(
     value_labels = value_labels,
     empty_string_as_null = empty_string_as_null,
     user_na = user_na,
+    catalog_file = catalog_file,
     threads = threads,
     format = format
   )
@@ -146,6 +154,7 @@ read_impl <- function(
   value_labels = TRUE,
   empty_string_as_null = TRUE,
   user_na = FALSE,
+  catalog_file = NULL,
   threads = NULL,
   format = NULL,
   call = rlang::caller_env()
@@ -164,6 +173,7 @@ read_impl <- function(
     check_whole_number(threads, min = 1, call = call)
   }
   format <- resolve_format(format, path, call = call)
+  catalog_file <- check_catalog_file(catalog_file, format, call = call)
 
   stream <- nanoarrow::nanoarrow_allocate_array_stream()
   rlang::try_fetch(
@@ -179,7 +189,8 @@ read_impl <- function(
           threads = threads,
           value_labels = value_labels,
           empty_string_as_null = empty_string_as_null,
-          user_na = user_na
+          user_na = user_na,
+          catalog_file = catalog_file
         )
       )
       polars::as_polars_series(stream)$struct$unnest()

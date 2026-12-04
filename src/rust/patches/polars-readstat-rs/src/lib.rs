@@ -160,6 +160,9 @@ pub struct ScanOptions {
     pub compress_opts: CompressOptionsLite,
     /// Keep SPSS user-defined missing values as values instead of nulls.
     pub keep_user_missing: bool,
+    /// A SAS format catalog (`.sas7bcat`) holding the value labels of SAS
+    /// columns, applied when `value_labels_as_strings`.
+    pub sas_catalog: Option<std::sync::Arc<CatalogMap>>,
 }
 
 impl Default for ScanOptions {
@@ -174,6 +177,7 @@ impl Default for ScanOptions {
             row_index_name: None,
             compress_opts: CompressOptionsLite::default(),
             keep_user_missing: false,
+            sas_catalog: None,
         }
     }
 }
@@ -515,11 +519,18 @@ pub fn readstat_schema(
     let schema = match format {
         ReadStatFormat::Sas => {
             let reader = sas::Sas7bdatReader::open(path).map_err(|e| err(&e))?;
-            sas::polars_output::schema_from_sas_metadata(
+            let schema = sas::polars_output::schema_from_sas_metadata(
                 reader.metadata(),
                 informative_nulls,
                 row_index_name,
-            )?
+            )?;
+            match (&opts.sas_catalog, value_labels_as_strings) {
+                (Some(catalog), true) => {
+                    sas::value_labels::SasValueLabels::new(&reader.metadata().columns, catalog)
+                        .apply_schema(schema)
+                }
+                _ => schema,
+            }
         }
         ReadStatFormat::SasXpt => {
             let meta = sas::read_xpt_metadata(path)?;
@@ -575,9 +586,13 @@ pub struct ReadStatMetadata {
 }
 
 /// Format-agnostic metadata, read without decoding any data.
+///
+/// For SAS, `sas_catalog` supplies the value labels, which the data file
+/// doesn't hold.
 pub fn readstat_metadata(
     path: impl AsRef<Path>,
     format: Option<ReadStatFormat>,
+    sas_catalog: Option<&CatalogMap>,
 ) -> polars::prelude::PolarsResult<ReadStatMetadata> {
     use polars::prelude::PolarsError;
     let path = path.as_ref();
@@ -590,11 +605,36 @@ pub fn readstat_metadata(
         ReadStatFormat::Sas => {
             let reader = sas::Sas7bdatReader::open(path).map_err(|e| err(&e))?;
             let meta = reader.metadata();
+            let mut variables = meta.metadata_df.clone();
+            if let Some(catalog) = sas_catalog {
+                let (codes, labels) = meta
+                    .columns
+                    .iter()
+                    .map(|col| {
+                        sas::value_labels::catalog_format(catalog, &col.format)
+                            .map(|entries| {
+                                entries
+                                    .iter()
+                                    .map(|(key, label)| {
+                                        (sas::value_labels::catalog_key_text(key), label.clone())
+                                    })
+                                    .unzip()
+                            })
+                            .unzip()
+                    })
+                    .unzip();
+                variables.with_column(
+                    metadata_df::string_list_series("value_label_codes", codes)?.into(),
+                )?;
+                variables.with_column(
+                    metadata_df::string_list_series("value_label_labels", labels)?.into(),
+                )?;
+            }
             ReadStatMetadata {
                 row_count: Some(meta.row_count as u64),
                 file_label: non_empty(&meta.file_label),
                 encoding: Some(sas::encoding::get_encoding_name(meta.encoding_byte).to_string()),
-                variables: meta.metadata_df.clone(),
+                variables,
             }
         }
         ReadStatFormat::SasXpt => {

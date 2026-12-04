@@ -30,6 +30,7 @@ fn readstat_to_arrow_stream(
 
 /// Read a file's metadata without decoding its data.
 ///
+/// `catalog_file` is a SAS format catalog with the value labels, or `NULL`.
 /// Returns the file-level fields as a named list and fills the two empty
 /// `ArrowArrayStream`s with the variables table and the value labels table.
 /// @noRd
@@ -39,9 +40,10 @@ fn readstat_metadata(
     format: &str,
     variables_addr: &str,
     value_labels_addr: &str,
+    catalog_file: Option<&str>,
 ) -> savvy::Result<savvy::Sexp> {
     let format = options::parse_format(format)?;
-    let meta = metadata::read_metadata(path, format)?;
+    let meta = metadata::read_metadata(path, format, catalog_file)?;
     for (df, addr) in [
         (meta.variables, variables_addr),
         (meta.value_labels, value_labels_addr),

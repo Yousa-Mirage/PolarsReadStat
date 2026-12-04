@@ -202,17 +202,7 @@ impl MetadataAccumulator {
             }
         }
 
-        let list_str_dtype = DataType::List(Box::new(DataType::String));
-        let make_list = |col_name: &str, vecs: Vec<Option<Vec<String>>>| -> PolarsResult<Series> {
-            let any_vals: Vec<AnyValue> = vecs
-                .into_iter()
-                .map(|opt| match opt {
-                    None => AnyValue::Null,
-                    Some(v) => AnyValue::List(Series::new(PlSmallStr::EMPTY, v)),
-                })
-                .collect();
-            Series::from_any_values_and_dtype(col_name.into(), &any_vals, &list_str_dtype, true)
-        };
+        let make_list = string_list_series;
 
         DataFrame::new_infer_height(vec![
             Series::new("name".into(), self.names).into_column(),
@@ -232,6 +222,24 @@ impl MetadataAccumulator {
             Series::new("missing_range_hi".into(), self.missing_range_hi).into_column(),
         ])
     }
+}
+
+/// A `List(String)` series with one (possibly null) list per row.
+pub(crate) fn string_list_series(
+    name: &str,
+    rows: Vec<Option<Vec<String>>>,
+) -> polars::prelude::PolarsResult<polars::prelude::Series> {
+    use polars::prelude::*;
+
+    let dtype = DataType::List(Box::new(DataType::String));
+    let values: Vec<AnyValue> = rows
+        .into_iter()
+        .map(|row| match row {
+            None => AnyValue::Null,
+            Some(v) => AnyValue::List(Series::new(PlSmallStr::EMPTY, v)),
+        })
+        .collect();
+    Series::from_any_values_and_dtype(name.into(), &values, &dtype, true)
 }
 
 fn redecode(

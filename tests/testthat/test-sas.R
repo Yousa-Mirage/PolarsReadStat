@@ -50,3 +50,51 @@ test_that("a SAS file with no variables reads as an empty data frame (haven erro
     data.frame()
   )
 })
+
+test_that("catalog_file labels SAS columns like haven", {
+  path <- fixture("sas", "haven", "hadley.sas7bdat")
+  catalog <- fixture("sas", "haven", "formats.sas7bcat")
+
+  expect_equal(
+    read_ours(path, value_labels = TRUE, catalog_file = catalog),
+    read_haven(path, value_labels = TRUE, catalog_file = catalog)
+  )
+})
+
+test_that("catalog_file with value_labels = FALSE keeps the codes", {
+  path <- fixture("sas", "haven", "hadley.sas7bdat")
+  catalog <- fixture("sas", "haven", "formats.sas7bcat")
+
+  expect_equal(
+    read_ours(path, catalog_file = catalog),
+    read_ours(path)
+  )
+})
+
+test_that("catalog_file labels SAS columns with no rows too", {
+  path <- fixture("sas", "haven", "hadley.sas7bdat")
+  catalog <- fixture("sas", "haven", "formats.sas7bcat")
+
+  expect_identical(
+    read_readstat(path, catalog_file = catalog, n_max = 0) |> dtypes(),
+    read_readstat(path, catalog_file = catalog) |> dtypes()
+  )
+})
+
+test_that("labels of SAS special missing values don't apply: the values are null (haven labels them)", {
+  path <- fixture("sas", "haven", "tagged-na.sas7bdat")
+  catalog <- fixture("sas", "haven", "tagged-na.sas7bcat")
+  expected <- read_haven(path, value_labels = TRUE, catalog_file = catalog)
+
+  expect_not_equal(
+    read_ours(path, value_labels = TRUE, catalog_file = catalog),
+    expected
+  )
+
+  expected$x[expected$x %in% c("Apple", "Zebra")] <- NA
+
+  expect_equal(
+    read_ours(path, value_labels = TRUE, catalog_file = catalog),
+    expected
+  )
+})

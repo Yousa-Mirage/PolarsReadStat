@@ -10,6 +10,7 @@ pub mod polars_output;
 pub mod profile;
 pub(crate) mod types;
 pub(crate) mod value;
+pub mod value_labels;
 
 pub mod header;
 pub mod metadata;

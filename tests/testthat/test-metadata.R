@@ -200,3 +200,31 @@ test_that("a SAS file with no variables has empty metadata tables (haven errors)
     data.frame(variable = character(), value = character(), label = character())
   )
 })
+
+test_that("a SAS catalog gives the value labels of the columns using its formats", {
+  path <- fixture("sas", "haven", "hadley.sas7bdat")
+  catalog <- fixture("sas", "haven", "formats.sas7bcat")
+
+  expect_equal(
+    read_metadata(path, catalog_file = catalog)$value_labels,
+    data.frame(
+      variable = c("workshop", "workshop", "gender", "gender"),
+      value = c("1", "2", "f", "m"),
+      label = c("R", "SAS", "Female", "Male")
+    )
+  )
+})
+
+test_that("labels of SAS special missing values are keyed by SAS's notation", {
+  path <- fixture("sas", "haven", "tagged-na.sas7bdat")
+  catalog <- fixture("sas", "haven", "tagged-na.sas7bcat")
+
+  expect_equal(
+    read_metadata(path, catalog_file = catalog)$value_labels,
+    data.frame(
+      variable = "x",
+      value = c(".A", ".Z"),
+      label = c("Apple", "Zebra")
+    )
+  )
+})

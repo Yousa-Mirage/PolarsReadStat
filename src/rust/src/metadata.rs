@@ -15,8 +15,13 @@ pub struct Metadata {
     pub value_labels: DataFrame,
 }
 
-pub fn read_metadata(path: &str, format: ReadStatFormat) -> savvy::Result<Metadata> {
-    let file = readstat_metadata(path, Some(format)).r_err()?;
+pub fn read_metadata(
+    path: &str,
+    format: ReadStatFormat,
+    catalog_file: Option<&str>,
+) -> savvy::Result<Metadata> {
+    let catalog = crate::options::read_catalog(catalog_file)?;
+    let file = readstat_metadata(path, Some(format), catalog.as_ref()).r_err()?;
     let variables = variables_table(&file.variables).r_err()?;
     let value_labels = value_labels_table(&file.variables).r_err()?;
     Ok(Metadata {

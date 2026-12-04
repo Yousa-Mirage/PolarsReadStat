@@ -4,7 +4,7 @@
 \alias{read_readstat_metadata}
 \title{Read the metadata of a SAS, Stata or SPSS file}
 \usage{
-read_readstat_metadata(path, format = NULL)
+read_readstat_metadata(path, format = NULL, catalog_file = NULL)
 }
 \arguments{
 \item{path}{Path to the file.}
@@ -12,6 +12,11 @@ read_readstat_metadata(path, format = NULL)
 \item{format}{One of \code{"sas"}, \code{"xpt"}, \code{"stata"}, \code{"spss"} (\code{.sav}, \code{.zsav})
 or \code{"por"} (SPSS portable). \code{NULL} (default) detects it from the
 extension.}
+
+\item{catalog_file}{Path to a SAS format catalog (\code{.sas7bcat}) holding the
+value labels of a SAS data file, or \code{NULL} (default). With it,
+\code{value_labels} lists the labels of the columns whose display format the
+catalog defines (SAS missing values as \code{"."}, \code{".A"}, ...).}
 }
 \value{
 A list with:
