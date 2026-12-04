@@ -12,7 +12,7 @@ read_readstat(
   path,
   col_select = NULL,
   skip = 0,
-  n_max = Inf,
+  n_max = NULL,
   value_labels = TRUE,
   empty_string_as_null = TRUE,
   threads = NULL,
@@ -35,7 +35,8 @@ they should appear. \code{NULL} (default) reads all columns.}
 
 \item{skip}{Number of rows to skip before reading.}
 
-\item{n_max}{Maximum number of rows to read.}
+\item{n_max}{Maximum number of rows to read. \code{NULL} (default) reads all
+rows.}
 
 \item{value_labels}{If \code{TRUE} (default), labelled values are returned as
 their labels; if \code{FALSE}, the stored codes are kept. See Details.}

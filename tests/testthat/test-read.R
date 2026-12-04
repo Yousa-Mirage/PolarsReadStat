@@ -170,21 +170,6 @@ test_that("format-specific readers and threads give identical results", {
   expect_equal(read_dta(path), read_readstat(path, threads = 1))
 })
 
-test_that("bad input is an R error, not a crash", {
-  expect_error(read_readstat("does-not-exist.dta"))
-  path <- fixture("stata", "sample.dta")
-  skip_if_no_fixture(path)
-  expect_error(
-    read_readstat(path, col_select = "no_such_column"),
-    "no_such_column"
-  )
-  expect_error(read_readstat(path, skip = -1), "skip")
-
-  bad <- fixture("sas", "data", "invalid_magic_number.err")
-  skip_if_no_fixture(bad)
-  expect_error(read_readstat(bad, format = "sas"))
-})
-
 test_that("SAS rows marked deleted are dropped (haven keeps them)", {
   # Header: 2097 physical rows, 9 marked deleted in the page bitmaps
   # (rows 69-72, 97, 1218-1221 in haven's output). SAS itself reports 2088.

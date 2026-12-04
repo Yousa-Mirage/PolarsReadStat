@@ -63,7 +63,8 @@
 #' @param col_select Character vector of column names to read, in the order
 #'   they should appear. `NULL` (default) reads all columns.
 #' @param skip Number of rows to skip before reading.
-#' @param n_max Maximum number of rows to read.
+#' @param n_max Maximum number of rows to read. `NULL` (default) reads all
+#'   rows.
 #' @param value_labels If `TRUE` (default), labelled values are returned as
 #'   their labels; if `FALSE`, the stored codes are kept. See Details.
 #' @param empty_string_as_null If `TRUE` (default), empty strings are read as
@@ -78,66 +79,88 @@ read_readstat <- function(
   path,
   col_select = NULL,
   skip = 0,
-  n_max = Inf,
+  n_max = NULL,
   value_labels = TRUE,
   empty_string_as_null = TRUE,
   threads = NULL,
   format = NULL
 ) {
-  path <- enc2utf8(normalizePath(path, mustWork = TRUE))
-  check_count(skip, "skip")
-  check_count(n_max, "n_max", allow_inf = TRUE)
-  if (!is.null(col_select) && !is.character(col_select)) {
-    stop("`col_select` must be a character vector or NULL.", call. = FALSE)
-  }
-  if (!is.null(threads)) {
-    check_count(threads, "threads")
-    threads <- as.integer(threads)
-  }
-
-  stream <- nanoarrow::nanoarrow_allocate_array_stream()
-  readstat_to_arrow_stream(
+  read_impl(
     path,
-    as.double(skip),
-    isTRUE(value_labels),
-    isTRUE(empty_string_as_null),
-    nanoarrow::nanoarrow_pointer_addr_chr(stream),
-    format = format,
-    columns = col_select,
-    n_max = if (is.infinite(n_max)) NULL else as.double(n_max),
-    threads = threads
+    col_select = col_select,
+    skip = skip,
+    n_max = n_max,
+    value_labels = value_labels,
+    empty_string_as_null = empty_string_as_null,
+    threads = threads,
+    format = format
   )
-  polars::as_polars_series(stream)$struct$unnest()
 }
-
-#' @rdname read_readstat
-#' @export
-read_dta <- function(path, ...) read_readstat(path, ..., format = "stata")
-
-#' @rdname read_readstat
-#' @export
-read_sas <- function(path, ...) read_readstat(path, ..., format = "sas")
-
-#' @rdname read_readstat
-#' @export
-read_xpt <- function(path, ...) read_readstat(path, ..., format = "xpt")
 
 #' @rdname read_readstat
 #' @param ... Passed on to `read_readstat()`.
 #' @export
-read_sav <- function(path, ...) read_readstat(path, ..., format = "spss")
+read_dta <- function(path, ...) read_impl(path, ..., format = "stata")
 
-check_count <- function(x, name, allow_inf = FALSE) {
-  ok <- is.numeric(x) &&
-    length(x) == 1L &&
-    !is.na(x) &&
-    x >= 0 &&
-    (x == floor(x) || (allow_inf && is.infinite(x)))
-  if (!ok) {
-    stop(
-      sprintf("`%s` must be a single non-negative whole number.", name),
-      call. = FALSE
-    )
+#' @rdname read_readstat
+#' @param ... Passed on to `read_readstat()`.
+#' @export
+read_sas <- function(path, ...) read_impl(path, ..., format = "sas")
+
+#' @rdname read_readstat
+#' @param ... Passed on to `read_readstat()`.
+#' @export
+read_xpt <- function(path, ...) read_impl(path, ..., format = "xpt")
+
+#' @rdname read_readstat
+#' @param ... Passed on to `read_readstat()`.
+#' @export
+read_sav <- function(path, ...) read_impl(path, ..., format = "spss")
+
+# Shared body of the exported readers. `call` is the exported function the
+# user called, so errors name it.
+read_impl <- function(
+  path,
+  col_select = NULL,
+  skip = 0,
+  n_max = NULL,
+  value_labels = TRUE,
+  empty_string_as_null = TRUE,
+  threads = NULL,
+  format = NULL,
+  call = rlang::caller_env()
+) {
+  check_path(path, call = call)
+  check_col_select(col_select, call = call)
+  check_whole_number(skip, call = call)
+  if (!is.null(n_max)) {
+    check_whole_number(n_max, call = call)
   }
-  invisible(x)
+  check_bool(value_labels, call = call)
+  check_bool(empty_string_as_null, call = call)
+  if (!is.null(threads)) {
+    check_whole_number(threads, min = 1, call = call)
+  }
+  format <- resolve_format(format, path, call = call)
+
+  stream <- nanoarrow::nanoarrow_allocate_array_stream()
+  rlang::try_fetch(
+    {
+      readstat_to_arrow_stream(
+        enc2utf8(normalizePath(path)),
+        as.double(skip),
+        value_labels,
+        empty_string_as_null,
+        nanoarrow::nanoarrow_pointer_addr_chr(stream),
+        format = format,
+        columns = col_select,
+        n_max = if (is.null(n_max)) NULL else as.double(n_max),
+        threads = if (is.null(threads)) NULL else as.integer(threads)
+      )
+      polars::as_polars_series(stream)$struct$unnest()
+    },
+    error = function(cnd) {
+      cli::cli_abort("Can't read {.file {path}}.", parent = cnd, call = call)
+    }
+  )
 }

@@ -1,0 +1,137 @@
+# Argument checks. Each reports the user-facing argument name (`arg`) and the
+# exported function the user called (`call`).
+
+check_path <- function(
+  path,
+  arg = rlang::caller_arg(path),
+  call = rlang::caller_env()
+) {
+  if (!rlang::is_string(path) || !nzchar(path)) {
+    cli::cli_abort(
+      "{.arg {arg}} must be a single file path, not {.obj_type_friendly {path}}.",
+      call = call
+    )
+  }
+  if (!file.exists(path)) {
+    cli::cli_abort("File {.file {path}} doesn't exist.", call = call)
+  }
+  if (dir.exists(path)) {
+    cli::cli_abort("{.file {path}} is a directory, not a file.", call = call)
+  }
+  invisible(path)
+}
+
+check_whole_number <- function(
+  x,
+  min = 0,
+  arg = rlang::caller_arg(x),
+  call = rlang::caller_env()
+) {
+  what <- if (min == 0) {
+    "a non-negative whole number"
+  } else {
+    sprintf("a whole number of at least %s", min)
+  }
+  if (!is.numeric(x) || length(x) != 1L || is.na(x)) {
+    cli::cli_abort(
+      "{.arg {arg}} must be {what}, not {.obj_type_friendly {x}}.",
+      call = call
+    )
+  }
+  if (!is.finite(x) || x != trunc(x) || x < min) {
+    cli::cli_abort("{.arg {arg}} must be {what}, not {.val {x}}.", call = call)
+  }
+  invisible(x)
+}
+
+check_bool <- function(
+  x,
+  arg = rlang::caller_arg(x),
+  call = rlang::caller_env()
+) {
+  if (!rlang::is_bool(x)) {
+    cli::cli_abort(
+      "{.arg {arg}} must be {.code TRUE} or {.code FALSE}, not {.obj_type_friendly {x}}.",
+      call = call
+    )
+  }
+  invisible(x)
+}
+
+check_col_select <- function(
+  x,
+  arg = rlang::caller_arg(x),
+  call = rlang::caller_env()
+) {
+  if (is.null(x)) {
+    return(invisible(x))
+  }
+  if (!is.character(x)) {
+    cli::cli_abort(
+      "{.arg {arg}} must be a character vector of column names or {.code NULL}, not {.obj_type_friendly {x}}.",
+      call = call
+    )
+  }
+  if (length(x) == 0L) {
+    cli::cli_abort(
+      c(
+        "{.arg {arg}} must name at least one column.",
+        "i" = "Use {.code NULL} to read all columns."
+      ),
+      call = call
+    )
+  }
+  if (anyNA(x)) {
+    cli::cli_abort("{.arg {arg}} can't contain missing values.", call = call)
+  }
+  if (anyDuplicated(x) > 0L) {
+    cli::cli_abort(
+      "{.arg {arg}} can't name a column more than once.",
+      call = call
+    )
+  }
+  invisible(x)
+}
+
+# File formats by (lower-case) extension.
+extension_formats <- c(
+  sas7bdat = "sas",
+  xpt = "xpt",
+  xpt5 = "xpt",
+  xpt8 = "xpt",
+  dta = "stata",
+  sav = "spss",
+  zsav = "spss"
+)
+
+resolve_format <- function(
+  format,
+  path,
+  arg = rlang::caller_arg(format),
+  call = rlang::caller_env()
+) {
+  # Capture the name before `format` is reassigned below.
+  force(arg)
+  if (!is.null(format)) {
+    return(rlang::arg_match0(
+      format,
+      unique(extension_formats),
+      arg_nm = arg,
+      error_call = call
+    ))
+  }
+
+  ext <- tolower(tools::file_ext(path))
+  format <- unname(extension_formats[ext])
+  if (length(format) != 1L || is.na(format)) {
+    cli::cli_abort(
+      c(
+        "Can't tell the format of {.file {path}} from its extension.",
+        "i" = "Known extensions: {.val {names(extension_formats)}}.",
+        "i" = "Use {.fn read_dta}, {.fn read_sas}, {.fn read_xpt} or {.fn read_sav}, or set {.arg {arg}}."
+      ),
+      call = call
+    )
+  }
+  format
+}

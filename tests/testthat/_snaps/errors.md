@@ -1,0 +1,92 @@
+# arguments are checked before reading, naming the function called
+
+    Code
+      read_readstat("missing.dta")
+    Condition
+      Error in `read_readstat()`:
+      ! File 'missing.dta' doesn't exist.
+    Code
+      read_readstat(1)
+    Condition
+      Error in `read_readstat()`:
+      ! `path` must be a single file path, not a number.
+    Code
+      read_readstat("folder.dta")
+    Condition
+      Error in `read_readstat()`:
+      ! 'folder.dta' is a directory, not a file.
+    Code
+      read_readstat("data.bin")
+    Condition
+      Error in `read_readstat()`:
+      ! Can't tell the format of 'data.bin' from its extension.
+      i Known extensions: "sas7bdat", "xpt", "xpt5", "xpt8", "dta", "sav", and "zsav".
+      i Use `read_dta()`, `read_sas()`, `read_xpt()` or `read_sav()`, or set `format`.
+    Code
+      read_readstat("data.dta", format = "stat")
+    Condition
+      Error in `read_readstat()`:
+      ! `format` must be one of "sas", "xpt", "stata", or "spss", not "stat".
+      i Did you mean "stata"?
+    Code
+      read_dta("data.dta", skip = -1)
+    Condition
+      Error in `read_dta()`:
+      ! `skip` must be a non-negative whole number, not -1.
+    Code
+      read_readstat("data.dta", n_max = 1.5)
+    Condition
+      Error in `read_readstat()`:
+      ! `n_max` must be a non-negative whole number, not 1.5.
+    Code
+      read_readstat("data.dta", n_max = Inf)
+    Condition
+      Error in `read_readstat()`:
+      ! `n_max` must be a non-negative whole number, not Inf.
+    Code
+      read_readstat("data.dta", value_labels = NA)
+    Condition
+      Error in `read_readstat()`:
+      ! `value_labels` must be `TRUE` or `FALSE`, not `NA`.
+    Code
+      read_readstat("data.dta", empty_string_as_null = "yes")
+    Condition
+      Error in `read_readstat()`:
+      ! `empty_string_as_null` must be `TRUE` or `FALSE`, not a string.
+    Code
+      read_readstat("data.dta", threads = 0)
+    Condition
+      Error in `read_readstat()`:
+      ! `threads` must be a whole number of at least 1, not 0.
+    Code
+      read_readstat("data.dta", col_select = 1:2)
+    Condition
+      Error in `read_readstat()`:
+      ! `col_select` must be a character vector of column names or `NULL`, not an integer vector.
+    Code
+      read_readstat("data.dta", col_select = character())
+    Condition
+      Error in `read_readstat()`:
+      ! `col_select` must name at least one column.
+      i Use `NULL` to read all columns.
+    Code
+      read_readstat("data.dta", col_select = c("a", NA))
+    Condition
+      Error in `read_readstat()`:
+      ! `col_select` can't contain missing values.
+    Code
+      read_readstat("data.dta", col_select = c("a", "b", "a"))
+    Condition
+      Error in `read_readstat()`:
+      ! `col_select` can't name a column more than once.
+
+# reader failures name the file and keep the cause
+
+    Code
+      read_sav("empty.dta")
+    Condition
+      Error in `read_sav()`:
+      ! Can't read 'empty.dta'.
+      Caused by error:
+      ! IO error: failed to fill whole buffer
+

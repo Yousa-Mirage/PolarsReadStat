@@ -14,8 +14,10 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 SystemRequirements: Cargo (Rust's package manager), rustc
 Imports:
+    cli,
     nanoarrow,
-    polars
+    polars,
+    rlang
 Suggests:
     bench,
     haven,
