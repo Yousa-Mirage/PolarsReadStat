@@ -37,19 +37,19 @@ test_that("reader failures name the file and keep the cause", {
 })
 
 test_that("an unknown column in col_select is an R error naming it", {
-  path <- fixture("stata", "sample.dta")
+  local_fixtures_dir()
 
   expect_snapshot(
-    read_readstat(path, col_select = "no_such_column"),
+    read_readstat("stata/sample.dta", col_select = "no_such_column"),
     error = TRUE
   )
 })
 
 test_that("a corrupt file is an R error, not a crash", {
-  path <- fixture("sas", "data", "invalid_magic_number.err")
+  local_fixtures_dir()
 
   expect_snapshot(
-    read_readstat(path, format = "sas"),
+    read_readstat("sas/data/invalid_magic_number.err", format = "sas"),
     error = TRUE
   )
 })
@@ -69,8 +69,9 @@ test_that("metadata reader failures name the file and keep the cause", {
 })
 
 test_that("catalog_file must exist, be a catalog and go with a SAS file", {
-  data <- fixture("sas", "haven", "hadley.sas7bdat")
-  not_catalog <- fixture("stata", "sample.dta")
+  local_fixtures_dir()
+  data <- "sas/haven/hadley.sas7bdat"
+  not_catalog <- "stata/sample.dta"
 
   expect_snapshot(
     {

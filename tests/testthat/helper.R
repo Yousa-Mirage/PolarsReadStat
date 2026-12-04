@@ -1,7 +1,13 @@
 fixture <- function(...) {
-  path <- test_path("fixtures", ...)
+  path <- file.path(fixtures_dir(), ...)
   skip_if_not(file.exists(path), "fixtures not available")
   path
+}
+
+# Work in the fixtures directory for the rest of the calling test, so that
+# snapshots show fixture paths relative to it wherever it is.
+local_fixtures_dir <- function(env = parent.frame()) {
+  withr::local_dir(fixture(), .local_envir = env)
 }
 
 # Compare data frames as plain data.frames, so Polars DataFrames, tibbles and

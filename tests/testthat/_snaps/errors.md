@@ -98,20 +98,20 @@
 # an unknown column in col_select is an R error naming it
 
     Code
-      read_readstat(path, col_select = "no_such_column")
+      read_readstat("stata/sample.dta", col_select = "no_such_column")
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'fixtures/stata/sample.dta'.
+      ! Can't read 'stata/sample.dta'.
       Caused by error:
       ! not found: no_such_column
 
 # a corrupt file is an R error, not a crash
 
     Code
-      read_readstat(path, format = "sas")
+      read_readstat("sas/data/invalid_magic_number.err", format = "sas")
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'fixtures/sas/data/invalid_magic_number.err'.
+      ! Can't read 'sas/data/invalid_magic_number.err'.
       Caused by error:
       ! Invalid magic number in file header
 
@@ -152,14 +152,14 @@
       read_readstat(data, catalog_file = not_catalog)
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'fixtures/sas/haven/hadley.sas7bdat'.
+      ! Can't read 'sas/haven/hadley.sas7bdat'.
       Caused by error:
       ! can't read the SAS format catalog: Invalid magic number in file header
     Code
       read_readstat_metadata(data, catalog_file = not_catalog)
     Condition
       Error in `read_readstat_metadata()`:
-      ! Can't read 'fixtures/sas/haven/hadley.sas7bdat'.
+      ! Can't read 'sas/haven/hadley.sas7bdat'.
       Caused by error:
       ! can't read the SAS format catalog: Invalid magic number in file header
 
