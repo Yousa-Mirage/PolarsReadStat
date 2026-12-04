@@ -6,6 +6,7 @@
 \alias{read_sas}
 \alias{read_xpt}
 \alias{read_sav}
+\alias{read_por}
 \title{Read SAS, Stata and SPSS files into a Polars DataFrame}
 \usage{
 read_readstat(
@@ -26,6 +27,8 @@ read_sas(path, ...)
 read_xpt(path, ...)
 
 read_sav(path, ...)
+
+read_por(path, ...)
 }
 \arguments{
 \item{path}{Path to the file.}
@@ -47,8 +50,9 @@ null; if \code{FALSE}, they are kept as \code{""}. See Details.}
 \item{threads}{Number of decoding threads. \code{NULL} (default) picks one per
 physical core.}
 
-\item{format}{One of \code{"sas"}, \code{"xpt"}, \code{"stata"} or \code{"spss"}. \code{NULL}
-(default) detects it from the extension.}
+\item{format}{One of \code{"sas"}, \code{"xpt"}, \code{"stata"}, \code{"spss"} (\code{.sav}, \code{.zsav})
+or \code{"por"} (SPSS portable). \code{NULL} (default) detects it from the
+extension.}
 
 \item{...}{Passed on to \code{read_readstat()}.}
 }
@@ -57,13 +61,14 @@ A Polars DataFrame.
 }
 \description{
 Read data files from SAS (\code{.sas7bdat}, \code{.xpt}), Stata (\code{.dta}) and SPSS
-(\code{.sav}, \code{.zsav}) into a Polars DataFrame, like \pkg{haven} reads them into
-tibbles. You can read only some columns or a range of rows, and choose
-whether labelled values come back as their labels or as the stored codes.
+(\code{.sav}, \code{.zsav}, \code{.por}) into a Polars DataFrame, like \pkg{haven} reads
+them into tibbles. You can read only some columns or a range of rows, and
+choose whether labelled values come back as their labels or as the stored
+codes.
 
 \code{read_readstat()} will detect the format from the file extension, while
-\code{read_dta()}, \code{read_sas()}, \code{read_xpt()} and \code{read_sav()} read the specified
-format.
+\code{read_dta()}, \code{read_sas()}, \code{read_xpt()}, \code{read_sav()} and \code{read_por()} read
+the specified format.
 }
 \details{
 \subsection{Column types}{\tabular{ll}{

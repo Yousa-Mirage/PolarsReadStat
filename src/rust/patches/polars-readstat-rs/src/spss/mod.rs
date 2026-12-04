@@ -11,7 +11,8 @@ pub(crate) mod types;
 pub use error::{Error, Result};
 pub use por::{
     metadata_json_por, metadata_json_por_from_source, metadata_por, metadata_por_from_source,
-    read_por, read_por_from_source, schema_from_por_metadata, PorMetadata, PorVariable,
+    read_por, read_por_from_source, schema_from_por_metadata, PorLabelKey, PorMetadata, PorMissing,
+    PorReadOptions, PorVariable,
 };
 pub use reader::SpssReader;
 pub use types::{Alignment, Endian, Header, Measure, Metadata, VarType};

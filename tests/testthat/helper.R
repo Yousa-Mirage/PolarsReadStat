@@ -55,6 +55,7 @@ read_haven <- function(
     xpt = haven::read_xpt,
     sav = haven::read_sav,
     zsav = haven::read_sav,
+    por = haven::read_por,
     stop("no haven reader for ", path, call. = FALSE)
   )
 

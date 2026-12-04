@@ -2,13 +2,14 @@
 #'
 #' @description
 #' Read data files from SAS (`.sas7bdat`, `.xpt`), Stata (`.dta`) and SPSS
-#' (`.sav`, `.zsav`) into a Polars DataFrame, like \pkg{haven} reads them into
-#' tibbles. You can read only some columns or a range of rows, and choose
-#' whether labelled values come back as their labels or as the stored codes.
+#' (`.sav`, `.zsav`, `.por`) into a Polars DataFrame, like \pkg{haven} reads
+#' them into tibbles. You can read only some columns or a range of rows, and
+#' choose whether labelled values come back as their labels or as the stored
+#' codes.
 #'
 #' `read_readstat()` will detect the format from the file extension, while
-#' `read_dta()`, `read_sas()`, `read_xpt()` and `read_sav()` read the specified
-#'  format.
+#' `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()` and `read_por()` read
+#' the specified format.
 #'
 #' @details
 #' ## Column types
@@ -73,8 +74,9 @@
 #'   null; if `FALSE`, they are kept as `""`. See Details.
 #' @param threads Number of decoding threads. `NULL` (default) picks one per
 #'   physical core.
-#' @param format One of `"sas"`, `"xpt"`, `"stata"` or `"spss"`. `NULL`
-#'   (default) detects it from the extension.
+#' @param format One of `"sas"`, `"xpt"`, `"stata"`, `"spss"` (`.sav`, `.zsav`)
+#'   or `"por"` (SPSS portable). `NULL` (default) detects it from the
+#'   extension.
 #' @returns A Polars DataFrame.
 #' @export
 read_readstat <- function(
@@ -118,6 +120,11 @@ read_xpt <- function(path, ...) read_impl(path, ..., format = "xpt")
 #' @param ... Passed on to `read_readstat()`.
 #' @export
 read_sav <- function(path, ...) read_impl(path, ..., format = "spss")
+
+#' @rdname read_readstat
+#' @param ... Passed on to `read_readstat()`.
+#' @export
+read_por <- function(path, ...) read_impl(path, ..., format = "por")
 
 # Shared body of the exported readers. `call` is the exported function the
 # user called, so errors name it.

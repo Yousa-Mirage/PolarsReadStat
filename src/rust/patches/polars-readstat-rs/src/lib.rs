@@ -51,7 +51,8 @@ pub use readstat_stream::{
 pub use spss::metadata_json_from_meta as spss_metadata_json_from_meta;
 pub use spss::{
     metadata_json_por, metadata_json_por_from_source, metadata_por, metadata_por_from_source,
-    read_por, read_por_from_source, schema_from_por_metadata, PorMetadata, PorVariable,
+    read_por, read_por_from_source, schema_from_por_metadata, PorLabelKey, PorMetadata, PorMissing,
+    PorReadOptions, PorVariable,
 };
 pub use spss::{
     Alignment as SpssAlignment, Error as SpssError, Header as SpssHeader, Measure as SpssMeasure,

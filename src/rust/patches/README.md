@@ -187,3 +187,22 @@ Changes:
 
     Verified: identical output on all 591 fixtures (labels, codes, `n_max =
     0`, `threads = 1`, slices, reversed column selections); Rust tests pass.
+
+13. SPSS portable (`.por`) reading (`src/spss/por.rs`), exposed through
+    `read_por`/`read_por_from_source` and `schema_from_por_metadata`:
+    - The header is parsed once (`read_por_header`, replacing the duplicated
+      `read_por_metadata_only`). It now keeps each variable's user-missing
+      values (`PorMissing`: tag 8 values, tags 9/A/B as ranges, string ranges
+      as values) and value labels (`PorLabelKey`, tag D applied to every
+      listed variable), and errors if one of those records comes before any
+      variable. Before, missing values and labels were skipped.
+    - `PorReadOptions` (`value_labels_as_strings`, `missing_string_as_null`,
+      `max_rows`) replaces the hard-coded behaviour: user-missing values are
+      null, labelled numbers become their label (or the number as text, as
+      for `.sav`) when `value_labels_as_strings`, empty strings are null when
+      `missing_string_as_null`, and reading stops after `max_rows`.
+    - `schema_from_por_metadata` takes the options, so labelled columns are
+      `String` in the zero-row schema too.
+
+    Verified: `sample.por` equals haven (codes, `as_factor()` labels, slices,
+    zero rows). No fixture has user-missing values or empty strings.

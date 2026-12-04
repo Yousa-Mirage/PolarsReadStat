@@ -135,12 +135,53 @@ pub struct PorVariable {
     pub write_format_decimals: u32,
     pub label: Option<String>,
     pub format_class: Option<FormatClass>,
+    /// User-defined missing values; read as null.
+    pub missing: PorMissing,
+    /// Value labels, in file order.
+    pub value_labels: Vec<(PorLabelKey, String)>,
 }
 
 impl PorVariable {
     fn is_string(&self) -> bool {
         self.width > 0
     }
+}
+
+/// User-defined missing values of one variable.
+#[derive(Debug, Clone, Default)]
+pub struct PorMissing {
+    pub values: Vec<f64>,
+    /// Inclusive ranges; `LO THRU x` and `x THRU HI` use infinite bounds.
+    pub ranges: Vec<(f64, f64)>,
+    pub strings: Vec<String>,
+}
+
+impl PorMissing {
+    fn is_missing_num(&self, v: f64) -> bool {
+        self.values.contains(&v) || self.ranges.iter().any(|&(lo, hi)| lo <= v && v <= hi)
+    }
+
+    fn is_missing_str(&self, s: &str) -> bool {
+        self.strings.iter().any(|m| m == s)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PorLabelKey {
+    Double(f64),
+    Str(String),
+}
+
+/// How to decode the data records.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PorReadOptions {
+    /// Return labelled columns as `String` holding the labels (unlabelled
+    /// values written out as text).
+    pub value_labels_as_strings: bool,
+    /// Read empty strings as null.
+    pub missing_string_as_null: bool,
+    /// Stop after this many rows.
+    pub max_rows: Option<usize>,
 }
 
 #[derive(Debug, Clone)]
@@ -348,16 +389,26 @@ fn format_class_from_por_type(code: u32) -> Option<FormatClass> {
 
 // ─── Reader: parse metadata + data ───────────────────────────────────────────
 
-pub fn read_por<P: AsRef<Path>>(path: P) -> Result<(PorMetadata, DataFrame)> {
-    read_por_from_source(&LocalFileSource::new(path))
+pub fn read_por<P: AsRef<Path>>(path: P, opts: PorReadOptions) -> Result<(PorMetadata, DataFrame)> {
+    read_por_from_source(&LocalFileSource::new(path), opts)
 }
 
 /// Same as [`read_por`] but backed by any [`ReadSource`].
-pub fn read_por_from_source(source: &dyn ReadSource) -> Result<(PorMetadata, DataFrame)> {
+pub fn read_por_from_source(
+    source: &dyn ReadSource,
+    opts: PorReadOptions,
+) -> Result<(PorMetadata, DataFrame)> {
     let file = source.open_reader()?;
     let reader = BufReader::with_capacity(1 << 20, file);
     let mut stream = PorStream::new(reader);
+    let meta = read_por_header(&mut stream)?;
+    let df = read_por_data(&mut stream, &meta.variables, opts)?;
+    Ok((meta, df))
+}
 
+/// Parse everything before the data: vanity, character table, signature and
+/// the tagged metadata records. Leaves `stream` at the first data value.
+fn read_por_header<R: Read>(stream: &mut PorStream<R>) -> Result<PorMetadata> {
     // 1. Vanity (5 × 40 = 200 logical bytes).
     let vanity = stream.read_n_raw(200)?;
     // File label is in vanity row 1 (bytes 40-79), positions 20-39 of that row.
@@ -434,72 +485,77 @@ pub fn read_por_from_source(source: &dyn ReadSource) -> Result<(PorMetadata, Dat
                     write_format_decimals: wfd,
                     label: None,
                     format_class,
+                    missing: PorMissing::default(),
+                    value_labels: Vec::new(),
                 });
             }
             b'8' => {
-                // single missing value — read and discard
-                if let Some(var) = variables.last() {
-                    if var.is_string() {
-                        let _ = stream.read_string_field()?;
-                    } else {
-                        let _ = stream.read_double()?;
-                    }
+                // single missing value of the last variable
+                let var = last_variable(&mut variables, tag)?;
+                if var.is_string() {
+                    let value = stream.read_string_field()?;
+                    var.missing.strings.push(value);
                 } else {
-                    let _ = stream.read_double()?;
+                    let value = stream.read_double()?;
+                    var.missing.values.push(value);
                 }
             }
             b'9' => {
-                // LO THRU x: single value
-                let _ = stream.read_double()?;
+                // LO THRU x
+                let hi = stream.read_double()?;
+                let var = last_variable(&mut variables, tag)?;
+                var.missing.ranges.push((f64::NEG_INFINITY, hi));
             }
             b'A' => {
-                // x THRU HI: single value
-                let _ = stream.read_double()?;
+                // x THRU HI
+                let lo = stream.read_double()?;
+                let var = last_variable(&mut variables, tag)?;
+                var.missing.ranges.push((lo, f64::INFINITY));
             }
             b'B' => {
-                // missing value range: lo, hi
-                if let Some(var) = variables.last() {
-                    if var.is_string() {
-                        let _ = stream.read_string_field()?;
-                        let _ = stream.read_string_field()?;
-                    } else {
-                        let _ = stream.read_double()?;
-                        let _ = stream.read_double()?;
-                    }
+                // missing value range: lo THRU hi
+                let var = last_variable(&mut variables, tag)?;
+                if var.is_string() {
+                    // SPSS has no string ranges; keep both ends as values.
+                    let lo = stream.read_string_field()?;
+                    let hi = stream.read_string_field()?;
+                    var.missing.strings.extend([lo, hi]);
                 } else {
-                    let _ = stream.read_double()?;
-                    let _ = stream.read_double()?;
+                    let lo = stream.read_double()?;
+                    let hi = stream.read_double()?;
+                    var.missing.ranges.push((lo, hi));
                 }
             }
             b'C' => {
                 // variable label
                 let label = stream.read_string_field()?;
-                if let Some(var) = variables.last_mut() {
-                    var.label = Some(label);
-                }
+                let var = last_variable(&mut variables, tag)?;
+                var.label = Some(label);
             }
             b'D' => {
                 // value labels: n_vars, [var_names], n_labels, [key, label]...
                 let n_vars = stream.read_integer()?;
-                // Determine type from first var
-                let is_string = {
-                    let mut s = false;
-                    for j in 0..n_vars {
-                        let vname = stream.read_string_field()?;
-                        if j == 0 {
-                            s = variables.iter().any(|v| v.name == vname && v.is_string());
-                        }
+                let mut targets = Vec::new();
+                for _ in 0..n_vars {
+                    let vname = stream.read_string_field()?;
+                    if let Some(i) = variables.iter().position(|v| v.name == vname) {
+                        targets.push(i);
                     }
-                    s
-                };
+                }
+                // All variables in one record share a type; take it from the first.
+                let is_string = targets.first().is_some_and(|&i| variables[i].is_string());
                 let n_labels = stream.read_integer()?;
+                let mut labels = Vec::new();
                 for _ in 0..n_labels {
-                    if is_string {
-                        let _ = stream.read_string_field()?;
+                    let key = if is_string {
+                        PorLabelKey::Str(stream.read_string_field()?)
                     } else {
-                        let _ = stream.read_double()?;
-                    }
-                    let _ = stream.read_string_field()?; // label text
+                        PorLabelKey::Double(stream.read_double()?)
+                    };
+                    labels.push((key, stream.read_string_field()?));
+                }
+                for i in targets {
+                    variables[i].value_labels.extend(labels.iter().cloned());
                 }
             }
             b'E' => {
@@ -520,146 +576,139 @@ pub fn read_por_from_source(source: &dyn ReadSource) -> Result<(PorMetadata, Dat
     }
 
     let metadata_df = build_por_metadata_df(&variables)?;
-
-    let meta = PorMetadata {
+    Ok(PorMetadata {
         file_label,
-        variables: variables.clone(),
+        variables,
         metadata_df,
         precision,
         row_count: None,
-    };
-
-    // 6. Data rows.
-    let df = read_por_data(&mut stream, &variables)?;
-
-    Ok((meta, df))
+    })
 }
 
-fn read_por_data<R: Read>(
-    stream: &mut PorStream<R>,
-    variables: &[PorVariable],
-) -> Result<DataFrame> {
-    if variables.is_empty() {
-        return Ok(DataFrame::empty());
-    }
+/// The variable a missing-value or label record applies to: the last one.
+fn last_variable(variables: &mut [PorVariable], tag: u8) -> Result<&mut PorVariable> {
+    variables.last_mut().ok_or_else(|| {
+        Error::ParseError(format!("POR: record '{}' before any variable", tag as char))
+    })
+}
 
-    // Pre-allocate builders.
-    enum ColBuilder {
-        Float(PrimitiveChunkedBuilder<Float64Type>),
-        DateI32(PrimitiveChunkedBuilder<Int32Type>),
-        DatetimeI64(PrimitiveChunkedBuilder<Int64Type>),
-        TimeI64(PrimitiveChunkedBuilder<Int64Type>),
-        DurationI64(PrimitiveChunkedBuilder<Int64Type>),
-        Str(StringChunkedBuilder),
-    }
+/// Whether `var` is read as a `String` column.
+fn is_string_column(var: &PorVariable, opts: PorReadOptions) -> bool {
+    var.is_string() || (opts.value_labels_as_strings && !var.value_labels.is_empty())
+}
 
-    let initial_cap = 4096usize;
-    let mut builders: Vec<ColBuilder> =
-        variables
-            .iter()
-            .map(|v| {
-                if v.is_string() {
-                    ColBuilder::Str(StringChunkedBuilder::new(
-                        v.name.as_str().into(),
-                        initial_cap,
-                    ))
-                } else {
-                    match v.format_class {
-                        Some(FormatClass::Date) => ColBuilder::DateI32(
-                            PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
-                        ),
-                        Some(FormatClass::DateTime) => ColBuilder::DatetimeI64(
-                            PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
-                        ),
-                        Some(FormatClass::Time) => ColBuilder::TimeI64(
-                            PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
-                        ),
-                        Some(FormatClass::Duration) => ColBuilder::DurationI64(
-                            PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
-                        ),
-                        None => ColBuilder::Float(PrimitiveChunkedBuilder::new(
-                            v.name.as_str().into(),
-                            initial_cap,
-                        )),
-                    }
-                }
-            })
-            .collect();
+enum ColBuilder {
+    Float(PrimitiveChunkedBuilder<Float64Type>),
+    DateI32(PrimitiveChunkedBuilder<Int32Type>),
+    DatetimeI64(PrimitiveChunkedBuilder<Int64Type>),
+    TimeI64(PrimitiveChunkedBuilder<Int64Type>),
+    DurationI64(PrimitiveChunkedBuilder<Int64Type>),
+    Str(StringChunkedBuilder),
+}
 
-    'rows: loop {
-        for (i, var) in variables.iter().enumerate() {
-            if var.is_string() {
-                match stream.maybe_read_string_field()? {
-                    None => {
-                        if i == 0 {
-                            break 'rows;
-                        }
-                        return Err(Error::ParseError("POR: Z in middle of row".into()));
-                    }
-                    Some(s) => {
-                        if let ColBuilder::Str(b) = &mut builders[i] {
-                            b.append_value(&s);
-                        }
-                    }
+/// One column's builder plus what it needs to decode values.
+struct ColDecoder<'a> {
+    var: &'a PorVariable,
+    builder: ColBuilder,
+    /// Labels by value, when labels are returned instead of codes.
+    num_labels: Option<std::collections::HashMap<u64, &'a str>>,
+    str_labels: Option<std::collections::HashMap<&'a str, &'a str>>,
+}
+
+impl<'a> ColDecoder<'a> {
+    fn new(var: &'a PorVariable, opts: PorReadOptions, cap: usize) -> Self {
+        let name = var.name.as_str().into();
+        let labelled = opts.value_labels_as_strings && !var.value_labels.is_empty();
+        let builder = if is_string_column(var, opts) {
+            ColBuilder::Str(StringChunkedBuilder::new(name, cap))
+        } else {
+            match var.format_class {
+                Some(FormatClass::Date) => {
+                    ColBuilder::DateI32(PrimitiveChunkedBuilder::new(name, cap))
                 }
-            } else {
-                match stream.maybe_read_double()? {
-                    None => {
-                        if i == 0 {
-                            break 'rows;
-                        }
-                        return Err(Error::ParseError("POR: Z in middle of row".into()));
-                    }
-                    Some(v) => {
-                        let is_null = v.is_nan();
-                        match &mut builders[i] {
-                            ColBuilder::Float(b) => {
-                                if is_null {
-                                    b.append_null();
-                                } else {
-                                    b.append_value(v);
-                                }
-                            }
-                            ColBuilder::DateI32(b) => {
-                                if is_null {
-                                    b.append_null();
-                                } else {
-                                    b.append_value(crate::spss::spss_date_to_days(v));
-                                }
-                            }
-                            ColBuilder::DatetimeI64(b) => {
-                                if is_null {
-                                    b.append_null();
-                                } else {
-                                    b.append_value(crate::spss::spss_datetime_to_millis(v));
-                                }
-                            }
-                            ColBuilder::TimeI64(b) => {
-                                if is_null {
-                                    b.append_null();
-                                } else {
-                                    b.append_value(crate::spss::spss_time_to_nanos(v));
-                                }
-                            }
-                            ColBuilder::DurationI64(b) => {
-                                if is_null {
-                                    b.append_null();
-                                } else {
-                                    b.append_value(crate::spss::spss_duration_to_micros(v)?);
-                                }
-                            }
-                            ColBuilder::Str(_) => unreachable!(),
-                        }
-                    }
+                Some(FormatClass::DateTime) => {
+                    ColBuilder::DatetimeI64(PrimitiveChunkedBuilder::new(name, cap))
                 }
+                Some(FormatClass::Time) => {
+                    ColBuilder::TimeI64(PrimitiveChunkedBuilder::new(name, cap))
+                }
+                Some(FormatClass::Duration) => {
+                    ColBuilder::DurationI64(PrimitiveChunkedBuilder::new(name, cap))
+                }
+                None => ColBuilder::Float(PrimitiveChunkedBuilder::new(name, cap)),
             }
+        };
+        let num_labels = (labelled && !var.is_string()).then(|| {
+            var.value_labels
+                .iter()
+                .filter_map(|(key, label)| match key {
+                    PorLabelKey::Double(v) => Some((v.to_bits(), label.as_str())),
+                    PorLabelKey::Str(_) => None,
+                })
+                .collect()
+        });
+        let str_labels = (labelled && var.is_string()).then(|| {
+            var.value_labels
+                .iter()
+                .filter_map(|(key, label)| match key {
+                    PorLabelKey::Str(s) => Some((s.as_str(), label.as_str())),
+                    PorLabelKey::Double(_) => None,
+                })
+                .collect()
+        });
+        Self {
+            var,
+            builder,
+            num_labels,
+            str_labels,
         }
     }
 
-    // Finalise columns.
-    let series: Vec<Series> = builders
-        .into_iter()
-        .map(|b| match b {
+    fn push_str(&mut self, s: &str, opts: PorReadOptions) {
+        let ColBuilder::Str(b) = &mut self.builder else {
+            return;
+        };
+        if (opts.missing_string_as_null && s.is_empty()) || self.var.missing.is_missing_str(s) {
+            b.append_null();
+        } else if let Some(label) = self.str_labels.as_ref().and_then(|m| m.get(s)) {
+            b.append_value(label);
+        } else {
+            b.append_value(s);
+        }
+    }
+
+    fn push_num(&mut self, v: f64) -> Result<()> {
+        // NaN is the system-missing value.
+        if v.is_nan() || self.var.missing.is_missing_num(v) {
+            match &mut self.builder {
+                ColBuilder::Float(b) => b.append_null(),
+                ColBuilder::DateI32(b) => b.append_null(),
+                ColBuilder::DatetimeI64(b) => b.append_null(),
+                ColBuilder::TimeI64(b) => b.append_null(),
+                ColBuilder::DurationI64(b) => b.append_null(),
+                ColBuilder::Str(b) => b.append_null(),
+            }
+            return Ok(());
+        }
+        match &mut self.builder {
+            ColBuilder::Float(b) => b.append_value(v),
+            ColBuilder::DateI32(b) => b.append_value(crate::spss::spss_date_to_days(v)),
+            ColBuilder::DatetimeI64(b) => b.append_value(crate::spss::spss_datetime_to_millis(v)),
+            ColBuilder::TimeI64(b) => b.append_value(crate::spss::spss_time_to_nanos(v)),
+            ColBuilder::DurationI64(b) => b.append_value(crate::spss::spss_duration_to_micros(v)?),
+            // A labelled number: its label, or the number written out.
+            ColBuilder::Str(b) => {
+                match self.num_labels.as_ref().and_then(|m| m.get(&v.to_bits())) {
+                    Some(label) => b.append_value(label),
+                    None => b.append_value(v.to_string()),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Series {
+        match self.builder {
             ColBuilder::Float(b) => b.finish().into_series(),
             ColBuilder::DateI32(b) => b.finish().into_date().into_series(),
             ColBuilder::DatetimeI64(b) => b
@@ -672,21 +721,68 @@ fn read_por_data<R: Read>(
                 .into_duration(TimeUnit::Microseconds)
                 .into_series(),
             ColBuilder::Str(b) => b.finish().into_series(),
-        })
+        }
+    }
+}
+
+fn read_por_data<R: Read>(
+    stream: &mut PorStream<R>,
+    variables: &[PorVariable],
+    opts: PorReadOptions,
+) -> Result<DataFrame> {
+    if variables.is_empty() {
+        return Ok(DataFrame::empty());
+    }
+
+    let cap = opts.max_rows.unwrap_or(4096).min(4096);
+    let mut cols: Vec<ColDecoder> = variables
+        .iter()
+        .map(|v| ColDecoder::new(v, opts, cap))
         .collect();
 
-    DataFrame::new_infer_height(series.into_iter().map(Column::from).collect())
-        .map_err(|e| Error::ParseError(e.to_string()))
+    let mut rows = 0usize;
+    'rows: while opts.max_rows.is_none_or(|max| rows < max) {
+        for (i, col) in cols.iter_mut().enumerate() {
+            // 'Z' where a row would start marks the end of the data.
+            let end = if col.var.is_string() {
+                match stream.maybe_read_string_field()? {
+                    Some(s) => {
+                        col.push_str(&s, opts);
+                        false
+                    }
+                    None => true,
+                }
+            } else {
+                match stream.maybe_read_double()? {
+                    Some(v) => {
+                        col.push_num(v)?;
+                        false
+                    }
+                    None => true,
+                }
+            };
+            if end {
+                if i == 0 {
+                    break 'rows;
+                }
+                return Err(Error::ParseError("POR: Z in middle of row".into()));
+            }
+        }
+        rows += 1;
+    }
+
+    let columns = cols.into_iter().map(|c| Column::from(c.finish())).collect();
+    DataFrame::new_infer_height(columns).map_err(|e| Error::ParseError(e.to_string()))
 }
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
 /// Build the output `Schema` for an SPSS .por file directly from its
 /// metadata — no data is read, so this is correct even for a zero-row file.
-pub fn schema_from_por_metadata(meta: &PorMetadata) -> Schema {
+pub fn schema_from_por_metadata(meta: &PorMetadata, opts: PorReadOptions) -> Schema {
     let mut schema = Schema::with_capacity(meta.variables.len());
     for v in &meta.variables {
-        let dtype = if v.is_string() {
+        let dtype = if is_string_column(v, opts) {
             DataType::String
         } else {
             match v.format_class {
@@ -700,151 +796,6 @@ pub fn schema_from_por_metadata(meta: &PorMetadata) -> Schema {
         schema.with_column(v.name.as_str().into(), dtype);
     }
     schema
-}
-
-fn read_por_metadata_only<R: Read>(stream: &mut PorStream<R>) -> Result<PorMetadata> {
-    let vanity = stream.read_n_raw(200)?;
-    let label_bytes = &vanity[60..80];
-    let file_label = String::from_utf8_lossy(label_bytes)
-        .trim_end_matches(' ')
-        .to_string();
-
-    let raw_lookup = stream.read_n_raw(256)?;
-    let mut lookup = [0u8; 256];
-    lookup.copy_from_slice(&raw_lookup);
-    stream.set_char_table(&lookup);
-
-    let sig = stream.read_chars(8)?;
-    if sig != b"SPSSPORT" {
-        return Err(Error::ParseError("not a POR file".into()));
-    }
-
-    let _version = stream.read_char()?;
-    let _ = stream.read_string_field()?;
-    let _ = stream.read_string_field()?;
-
-    let mut variables: Vec<PorVariable> = Vec::new();
-    let mut precision = 20u32;
-
-    loop {
-        let tag = stream.read_char()?;
-        match tag {
-            b'1' | b'2' | b'3' => {
-                let _ = stream.read_string_field()?;
-            }
-            b'4' => {
-                let _ = stream.read_integer()?;
-            }
-            b'5' => {
-                precision = stream.read_integer()? as u32;
-            }
-            b'6' => {
-                let _ = stream.read_string_field()?;
-            }
-            b'7' => {
-                let width = stream.read_integer()? as u32;
-                let name = stream.read_string_field()?;
-                let pft = stream.read_integer()? as u32;
-                let pfw = stream.read_integer()? as u32;
-                let pfd = stream.read_integer()? as u32;
-                let wft = stream.read_integer()? as u32;
-                let wfw = stream.read_integer()? as u32;
-                let wfd = stream.read_integer()? as u32;
-                let format_class = if width == 0 {
-                    format_class_from_por_type(pft)
-                } else {
-                    None
-                };
-                variables.push(PorVariable {
-                    name,
-                    width,
-                    print_format_type: pft,
-                    print_format_width: pfw,
-                    print_format_decimals: pfd,
-                    write_format_type: wft,
-                    write_format_width: wfw,
-                    write_format_decimals: wfd,
-                    label: None,
-                    format_class,
-                });
-            }
-            b'8' => {
-                if let Some(v) = variables.last() {
-                    if v.is_string() {
-                        let _ = stream.read_string_field()?;
-                    } else {
-                        let _ = stream.read_double()?;
-                    }
-                } else {
-                    let _ = stream.read_double()?;
-                }
-            }
-            b'9' | b'A' => {
-                let _ = stream.read_double()?;
-            }
-            b'B' => {
-                if let Some(v) = variables.last() {
-                    if v.is_string() {
-                        let _ = stream.read_string_field()?;
-                        let _ = stream.read_string_field()?;
-                    } else {
-                        let _ = stream.read_double()?;
-                        let _ = stream.read_double()?;
-                    }
-                } else {
-                    let _ = stream.read_double()?;
-                    let _ = stream.read_double()?;
-                }
-            }
-            b'C' => {
-                let label = stream.read_string_field()?;
-                if let Some(v) = variables.last_mut() {
-                    v.label = Some(label);
-                }
-            }
-            b'D' => {
-                let n_vars = stream.read_integer()?;
-                let mut is_string = false;
-                for j in 0..n_vars {
-                    let vname = stream.read_string_field()?;
-                    if j == 0 {
-                        is_string = variables.iter().any(|v| v.name == vname && v.is_string());
-                    }
-                }
-                let n_labels = stream.read_integer()?;
-                for _ in 0..n_labels {
-                    if is_string {
-                        let _ = stream.read_string_field()?;
-                    } else {
-                        let _ = stream.read_double()?;
-                    }
-                    let _ = stream.read_string_field()?;
-                }
-            }
-            b'E' => {
-                let n = stream.read_integer()?;
-                for _ in 0..n {
-                    let _ = stream.read_string_field()?;
-                }
-            }
-            b'F' | b'Z' => break,
-            _ => {
-                return Err(Error::ParseError(format!(
-                    "POR schema: unexpected tag '{}'",
-                    tag as char
-                )))
-            }
-        }
-    }
-
-    let metadata_df = build_por_metadata_df(&variables)?;
-    Ok(PorMetadata {
-        file_label,
-        variables,
-        metadata_df,
-        precision,
-        row_count: None,
-    })
 }
 
 // ─── Metadata helpers ─────────────────────────────────────────────────────────
@@ -890,7 +841,7 @@ pub fn metadata_json_por_from_source(source: &dyn ReadSource) -> Result<String> 
     let file = source.open_reader()?;
     let reader = BufReader::with_capacity(1 << 16, file);
     let mut stream = PorStream::new(reader);
-    let meta = read_por_metadata_only(&mut stream)?;
+    let meta = read_por_header(&mut stream)?;
     let df = &meta.metadata_df;
 
     let variables: Vec<Value> = meta
@@ -930,5 +881,5 @@ pub fn metadata_por_from_source(source: &dyn ReadSource) -> Result<PorMetadata> 
     let file = source.open_reader()?;
     let reader = BufReader::with_capacity(1 << 16, file);
     let mut stream = PorStream::new(reader);
-    read_por_metadata_only(&mut stream)
+    read_por_header(&mut stream)
 }

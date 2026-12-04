@@ -102,7 +102,8 @@ extension_formats <- c(
   xpt8 = "xpt",
   dta = "stata",
   sav = "spss",
-  zsav = "spss"
+  zsav = "spss",
+  por = "por"
 )
 
 resolve_format <- function(
@@ -129,7 +130,7 @@ resolve_format <- function(
       c(
         "Can't tell the format of {.file {path}} from its extension.",
         "i" = "Known extensions: {.val {names(extension_formats)}}.",
-        "i" = "Use {.fn read_dta}, {.fn read_sas}, {.fn read_xpt} or {.fn read_sav}, or set {.arg {arg}}."
+        "i" = "Use {.fn read_dta}, {.fn read_sas}, {.fn read_xpt}, {.fn read_sav} or {.fn read_por}, or set {.arg {arg}}."
       ),
       call = call
     )

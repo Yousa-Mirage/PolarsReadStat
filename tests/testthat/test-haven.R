@@ -28,7 +28,7 @@ haven_cannot_read <- c(
 test_that("every fixture is read like haven reads it", {
   files <- list.files(
     fixture(),
-    pattern = "[.](dta|sas7bdat|sav|zsav|xpt)$",
+    pattern = "[.](dta|sas7bdat|sav|zsav|xpt|por)$",
     recursive = TRUE
   )
 
@@ -60,12 +60,14 @@ test_that("empty_string_as_null = FALSE keeps empty strings like haven", {
 })
 
 test_that("value labels are returned like haven::as_factor()", {
-  path <- fixture("spss", "sample.sav")
+  for (file in c("sample.sav", "sample.por")) {
+    path <- fixture("spss", file)
 
-  expect_equal(
-    read_ours(path, value_labels = TRUE),
-    read_haven(path, value_labels = TRUE)
-  )
+    expect_equal(
+      read_ours(path, value_labels = TRUE),
+      read_haven(path, value_labels = TRUE)
+    )
+  }
 })
 
 test_that("datetimes keep their clock time in any session time zone, like haven", {

@@ -20,13 +20,13 @@
     Condition
       Error in `read_readstat()`:
       ! Can't tell the format of 'data.bin' from its extension.
-      i Known extensions: "sas7bdat", "xpt", "xpt5", "xpt8", "dta", "sav", and "zsav".
-      i Use `read_dta()`, `read_sas()`, `read_xpt()` or `read_sav()`, or set `format`.
+      i Known extensions: "sas7bdat", "xpt", "xpt5", "xpt8", "dta", "sav", "zsav", and "por".
+      i Use `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()` or `read_por()`, or set `format`.
     Code
       read_readstat("data.dta", format = "stat")
     Condition
       Error in `read_readstat()`:
-      ! `format` must be one of "sas", "xpt", "stata", or "spss", not "stat".
+      ! `format` must be one of "sas", "xpt", "stata", "spss", or "por", not "stat".
       i Did you mean "stata"?
     Code
       read_readstat("data.dta", skip = -1)
