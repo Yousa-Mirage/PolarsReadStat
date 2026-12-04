@@ -147,11 +147,12 @@ fn parse_namestr(buf: &[u8], version: u8) -> XptColumn {
     let nfd = u16::from_be_bytes([buf[66], buf[67]]) as usize;
 
     // Like ReadStat (and so haven): a width or decimals without a name still
-    // make a format, e.g. "12".
+    // make a format, and a width alone ends in a period, e.g. "BEST12." and
+    // "12.".
     let format = if nfd > 0 {
         format!("{}{}.{}", format_name, nfl, nfd)
     } else if nfl > 0 {
-        format!("{}{}", format_name, nfl)
+        format!("{}{}.", format_name, nfl)
     } else {
         format_name
     };

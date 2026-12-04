@@ -325,3 +325,10 @@ Changes:
     not 33, so no table was found (format 108). The name is now as long as
     a variable name, and old tables are read by entry count. R tests on the
     stata4 fixtures (formats 102 to 108), equal to haven 2.6.0.
+
+23. SAS display formats like ReadStat's (`src/sas/metadata.rs`
+    `sas_format`, `src/sas/xpt.rs`): a sas7bdat format with a width but no
+    name (SAS's `w.d`, e.g. `12`) was dropped, and an xpt width without
+    decimals now ends in a period (`BEST12.`, `12.`), as haven 2.6.0
+    reports them. Unit tests in `sas::metadata::tests`; the metadata of
+    every fixture equals haven's.

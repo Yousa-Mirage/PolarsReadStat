@@ -333,6 +333,19 @@ fn is_metadata_page_type(page_header: &PageHeader) -> bool {
     page_header.page_type.has_subheaders()
 }
 
+/// A column's display format as text: the name, then the width and decimals
+/// when set. None when none of them is.
+fn sas_format(name: &str, width: u16, decimals: u16) -> Option<String> {
+    let mut format = name.to_string();
+    if width > 0 {
+        format.push_str(&width.to_string());
+    }
+    if decimals > 0 {
+        format.push_str(&format!(".{decimals}"));
+    }
+    (!format.is_empty()).then_some(format)
+}
+
 /// Helper struct for building metadata incrementally
 struct MetadataBuilder {
     encoding: &'static encoding_rs::Encoding,
@@ -952,19 +965,9 @@ impl MetadataBuilder {
                 Some(cb.label.clone())
             };
             // Like ReadStat (and so haven): the name, then the width and
-            // decimals when set, e.g. BEST12 or COMMA10.2.
-            let format = if cb.format.is_empty() {
-                None
-            } else {
-                let mut format = cb.format.clone();
-                if cb.format_width > 0 {
-                    format.push_str(&cb.format_width.to_string());
-                }
-                if cb.format_decimals > 0 {
-                    format.push_str(&format!(".{}", cb.format_decimals));
-                }
-                Some(format)
-            };
+            // decimals when set, e.g. BEST12, COMMA10.2, or 12 for SAS's
+            // nameless w.d format.
+            let format = sas_format(&cb.format, cb.format_width, cb.format_decimals);
             acc.push(cb.name.clone(), label, format, None, None, None);
             let str_width = if cb.col_type == crate::sas::types::ColumnType::Character {
                 Some(cb.length as i32)
@@ -1018,3 +1021,26 @@ const SAS_SUBHEADER_SIGNATURE_COLUMN_ATTRS: u32 = 0xFFFF_FFFC;
 const SAS_SUBHEADER_SIGNATURE_COLUMN_TEXT: u32 = 0xFFFF_FFFD;
 const SAS_SUBHEADER_SIGNATURE_COLUMN_LIST: u32 = 0xFFFF_FFFE;
 const SAS_SUBHEADER_SIGNATURE_COLUMN_NAME: u32 = 0xFFFF_FFFF;
+
+#[cfg(test)]
+mod tests {
+    use super::sas_format;
+
+    #[test]
+    fn formats_name_width_and_decimals() {
+        assert_eq!(sas_format("BEST", 12, 0).as_deref(), Some("BEST12"));
+        assert_eq!(sas_format("COMMA", 10, 2).as_deref(), Some("COMMA10.2"));
+        assert_eq!(sas_format("DATE", 0, 0).as_deref(), Some("DATE"));
+    }
+
+    #[test]
+    fn a_width_without_a_name_is_a_format() {
+        assert_eq!(sas_format("", 12, 0).as_deref(), Some("12"));
+        assert_eq!(sas_format("", 8, 2).as_deref(), Some("8.2"));
+    }
+
+    #[test]
+    fn no_name_width_or_decimals_is_no_format() {
+        assert_eq!(sas_format("", 0, 0), None);
+    }
+}
