@@ -159,13 +159,15 @@ read_impl <- function(
       readstat_to_arrow_stream(
         nanoarrow::nanoarrow_pointer_addr_chr(stream),
         file,
-        as.double(skip),
-        value_labels,
-        empty_string_as_null,
         format,
-        columns = col_select,
-        n_max = if (is.null(n_max)) NULL else as.double(n_max),
-        threads = if (is.null(threads)) NULL else as.double(threads)
+        list(
+          columns = col_select,
+          skip = skip,
+          n_max = n_max,
+          threads = threads,
+          value_labels = value_labels,
+          empty_string_as_null = empty_string_as_null
+        )
       )
       polars::as_polars_series(stream)$struct$unnest()
     },

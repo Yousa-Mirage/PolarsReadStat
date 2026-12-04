@@ -475,6 +475,7 @@ pub enum ReadStatFormat {
     SasXpt,
     Stata,
     Spss,
+    Por,
 }
 
 fn detect_format(path: &Path) -> Option<ReadStatFormat> {
@@ -487,6 +488,7 @@ fn detect_format(path: &Path) -> Option<ReadStatFormat> {
         "xpt" | "xpt5" | "xpt8" => Some(ReadStatFormat::SasXpt),
         "dta" => Some(ReadStatFormat::Stata),
         "sav" | "zsav" => Some(ReadStatFormat::Spss),
+        "por" => Some(ReadStatFormat::Por),
         _ => None,
     }
 }
@@ -539,6 +541,18 @@ pub fn readstat_schema(
                 row_index_name,
             )?
         }
+        ReadStatFormat::Por => {
+            let meta = spss::metadata_por(path).map_err(|e| err(&e))?;
+            let opts = spss::PorReadOptions {
+                value_labels_as_strings,
+                ..spss::PorReadOptions::default()
+            };
+            let schema = spss::schema_from_por_metadata(&meta, opts);
+            match row_index_name {
+                Some(name) => append_row_index_schema(schema, name)?,
+                None => schema,
+            }
+        }
     };
     Ok(std::sync::Arc::new(schema))
 }
@@ -557,5 +571,6 @@ pub fn readstat_metadata_json(
         ReadStatFormat::SasXpt => sas::xpt::xpt_metadata_json(path).map_err(|e| e.to_string()),
         ReadStatFormat::Stata => stata::metadata_json(path).map_err(|e| e.to_string()),
         ReadStatFormat::Spss => spss::metadata_json(path).map_err(|e| e.to_string()),
+        ReadStatFormat::Por => spss::metadata_json_por(path).map_err(|e| e.to_string()),
     }
 }

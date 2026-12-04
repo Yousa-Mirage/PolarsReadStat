@@ -39,14 +39,14 @@ SEXP handle_result(SEXP res_) {
     return (SEXP)res;
 }
 
-SEXP savvy_readstat_to_arrow_stream__impl(SEXP c_arg__stream_addr, SEXP c_arg__path, SEXP c_arg__skip, SEXP c_arg__value_labels, SEXP c_arg__empty_string_as_null, SEXP c_arg__format, SEXP c_arg__columns, SEXP c_arg__n_max, SEXP c_arg__threads) {
-    SEXP res = savvy_readstat_to_arrow_stream__ffi(c_arg__stream_addr, c_arg__path, c_arg__skip, c_arg__value_labels, c_arg__empty_string_as_null, c_arg__format, c_arg__columns, c_arg__n_max, c_arg__threads);
+SEXP savvy_readstat_to_arrow_stream__impl(SEXP c_arg__stream_addr, SEXP c_arg__path, SEXP c_arg__format, SEXP c_arg__options) {
+    SEXP res = savvy_readstat_to_arrow_stream__ffi(c_arg__stream_addr, c_arg__path, c_arg__format, c_arg__options);
     return handle_result(res);
 }
 
 
 static const R_CallMethodDef CallEntries[] = {
-    {"savvy_readstat_to_arrow_stream__impl", (DL_FUNC) &savvy_readstat_to_arrow_stream__impl, 9},
+    {"savvy_readstat_to_arrow_stream__impl", (DL_FUNC) &savvy_readstat_to_arrow_stream__impl, 4},
     {NULL, NULL, 0}
 };
 

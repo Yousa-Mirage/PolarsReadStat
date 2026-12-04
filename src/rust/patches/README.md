@@ -206,3 +206,15 @@ Changes:
 
     Verified: `sample.por` equals haven (codes, `as_factor()` labels, slices,
     zero rows). No fixture has user-missing values or empty strings.
+
+14. `.por` in the format-agnostic API (`src/lib.rs`, `src/readstat_stream.rs`):
+    `ReadStatFormat::Por` (detected from `.por`), so `readstat_schema`,
+    `readstat_metadata_json` and both `readstat_batch_iter*_with_offset`
+    handle portable files like the other formats. `por_batch_iter` reads the
+    file whole up to `offset + n_rows` (there's no chunked `.por` reader) and
+    returns at most one batch, after checking the requested columns and
+    applying them, the offset and the row index.
+
+    Verified: identical output on all 584 fixtures (codes, labels, empty
+    strings kept, `n_max = 0`, slices, `threads = 1`, reversed column
+    selections) before and after.

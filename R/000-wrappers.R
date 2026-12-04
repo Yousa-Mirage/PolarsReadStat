@@ -41,10 +41,11 @@ NULL
 #'
 #' `stream_addr` is the address of an empty `ArrowArrayStream` (as returned by
 #' `nanoarrow::nanoarrow_pointer_addr_chr()`); it is filled in place.
+#' `options` is the named list of read options built by `read_impl()`.
 #' Batches are decoded lazily as the consumer pulls them.
 #' @noRd
-`readstat_to_arrow_stream` <- function(`stream_addr`, `path`, `skip`, `value_labels`, `empty_string_as_null`, `format`, `columns` = NULL, `n_max` = NULL, `threads` = NULL) {
-  invisible(.Call(savvy_readstat_to_arrow_stream__impl, `stream_addr`, `path`, `skip`, `value_labels`, `empty_string_as_null`, `format`, `columns`, `n_max`, `threads`))
+`readstat_to_arrow_stream` <- function(`stream_addr`, `path`, `format`, `options`) {
+  invisible(.Call(savvy_readstat_to_arrow_stream__impl, `stream_addr`, `path`, `format`, `options`))
 }
 
 

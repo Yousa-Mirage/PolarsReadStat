@@ -1,10 +1,14 @@
 use crate::compress_df_if_enabled;
 use crate::sas::polars_output::sas_batch_iter_with_reader;
+use crate::source::LocalFileSource;
 use crate::source::ReadSource;
 use crate::spss::polars_output::{spss_batch_iter, spss_batch_iter_with_reader};
+use crate::spss::por::{read_por_from_source, PorReadOptions};
 use crate::stata::polars_output::{stata_batch_iter, stata_batch_iter_with_reader};
 use crate::{ReadStatFormat, ScanOptions};
 use polars::prelude::{DataFrame, PolarsError, PolarsResult};
+
+type BatchIter = Box<dyn Iterator<Item = PolarsResult<DataFrame>> + Send>;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -93,7 +97,7 @@ pub fn readstat_batch_iter_with_offset(
     let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);
     let value_labels_as_strings = opts.value_labels_as_strings.unwrap_or(true);
     let preserve_order = opts.preserve_order.unwrap_or(false);
-    let iter: Box<dyn Iterator<Item = PolarsResult<DataFrame>> + Send> = match format {
+    let iter: BatchIter = match format {
         ReadStatFormat::Sas => {
             let reader = crate::sas::reader::Sas7bdatReader::open(path)
                 .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
@@ -159,6 +163,15 @@ pub fn readstat_batch_iter_with_offset(
             )?;
             Box::new(iter)
         }
+        ReadStatFormat::Por => por_batch_iter(
+            &LocalFileSource::new(path),
+            missing_string_as_null,
+            value_labels_as_strings,
+            columns.as_deref(),
+            offset,
+            n_rows,
+            row_index_name.as_deref(),
+        )?,
     };
 
     if opts.compress_opts.enabled {
@@ -177,9 +190,7 @@ pub fn readstat_batch_iter_with_offset(
 /// Same as [`readstat_batch_iter`] but backed by any [`ReadSource`] instead
 /// of a local path — e.g. an in-memory buffer. Since there's no path to
 /// sniff an extension from, `format` is required (unlike the path-based
-/// version, where it's an optional override). POR isn't included: it has no
-/// entry in [`ReadStatFormat`] and no chunked-streaming implementation even
-/// on the path-based side (see `read_por`/`read_por_from_source`).
+/// version, where it's an optional override).
 pub fn readstat_batch_iter_from_source(
     source: Arc<dyn ReadSource>,
     format: ReadStatFormat,
@@ -218,7 +229,7 @@ pub fn readstat_batch_iter_from_source_with_offset(
     let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);
     let value_labels_as_strings = opts.value_labels_as_strings.unwrap_or(true);
     let preserve_order = opts.preserve_order.unwrap_or(false);
-    let iter: Box<dyn Iterator<Item = PolarsResult<DataFrame>> + Send> = match format {
+    let iter: BatchIter = match format {
         ReadStatFormat::Sas => {
             let reader = crate::sas::reader::Sas7bdatReader::open_source(source)
                 .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
@@ -290,6 +301,15 @@ pub fn readstat_batch_iter_from_source_with_offset(
             )?;
             Box::new(iter)
         }
+        ReadStatFormat::Por => por_batch_iter(
+            source.as_ref(),
+            missing_string_as_null,
+            value_labels_as_strings,
+            columns.as_deref(),
+            offset,
+            n_rows,
+            row_index_name.as_deref(),
+        )?,
     };
 
     if opts.compress_opts.enabled {
@@ -303,6 +323,38 @@ pub fn readstat_batch_iter_from_source_with_offset(
     } else {
         Ok(ReadstatBatchIter::new(iter))
     }
+}
+
+/// A portable file has no chunked reader: it's read whole, up to the last row
+/// wanted, and returned as one batch (none if no rows are left).
+fn por_batch_iter(
+    source: &dyn ReadSource,
+    missing_string_as_null: bool,
+    value_labels_as_strings: bool,
+    columns: Option<&[String]>,
+    offset: usize,
+    n_rows: Option<usize>,
+    row_index_name: Option<&str>,
+) -> PolarsResult<BatchIter> {
+    let opts = PorReadOptions {
+        value_labels_as_strings,
+        missing_string_as_null,
+        max_rows: n_rows.map(|n| offset.saturating_add(n)),
+    };
+    let (meta, df) = read_por_from_source(source, opts)
+        .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+    let names = meta.variables.iter().map(|v| v.name.as_str());
+    crate::check_row_index_collision(row_index_name, names.clone())?;
+    crate::resolve_column_indices(names, columns)?;
+
+    let mut df = df.slice(i64::try_from(offset).unwrap_or(i64::MAX), usize::MAX);
+    if let Some(columns) = columns {
+        df = df.select(columns.iter().map(String::as_str))?;
+    }
+    if let Some(name) = row_index_name {
+        df = crate::append_row_index(df, name, offset)?;
+    }
+    Ok(Box::new((df.height() > 0).then_some(Ok(df)).into_iter()))
 }
 
 fn resolve_sas_column_indices(
