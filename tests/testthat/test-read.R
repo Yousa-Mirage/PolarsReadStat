@@ -1,133 +1,112 @@
-# Columns (or whole files, `NA`) where we intentionally or knowingly differ
-# from haven. Each entry has a dedicated test below or is a known bug.
-known_differences <- list(
-  # SAS rows marked deleted: we drop them like SAS, haven keeps them.
-  "sas/data_pandas/load_log.sas7bdat" = NA,
-  # SAS MONNAME stores a date: we return Date, haven a number.
-  "sas/data_pandas/productsales.sas7bdat" = "MONTH",
-  # Stata %tw/%tm/%tq/%th/%ty: we return the period's first day as Date.
-  "stata/stata13_dates.dta" = c(
-    "week",
-    "week_fmt",
-    "month",
-    "month_fmt",
-    "qtr",
-    "qtr_fmt",
-    "half",
-    "half_fmt",
-    "yr",
-    "yr_fmt"
-  ),
-  "stata/stata2_113.dta" = c(
-    "weekly_date",
-    "monthly_date",
-    "quarterly_date",
-    "half_yearly_date",
-    "yearly_date"
-  ),
-  "stata/stata2_114.dta" = c(
-    "weekly_date",
-    "monthly_date",
-    "quarterly_date",
-    "half_yearly_date",
-    "yearly_date"
-  ),
-  "stata/stata2_115.dta" = c(
-    "weekly_date",
-    "monthly_date",
-    "quarterly_date",
-    "half_yearly_date",
-    "yearly_date"
-  ),
-  "stata/stata2_117.dta" = c(
-    "weekly_date",
-    "monthly_date",
-    "quarterly_date",
-    "half_yearly_date",
-    "yearly_date"
-  ),
-  "stata/stata9_115.dta" = c(
-    "date_tw",
-    "date_tm",
-    "date_tq",
-    "date_th",
-    "date_ty"
-  ),
-  "stata/stata9_117.dta" = c(
-    "date_tw",
-    "date_tm",
-    "date_tq",
-    "date_th",
-    "date_ty"
-  ),
-  # haven misreads format-119 strLs (all NA, or another column's values).
-  "stata/stata12_119.dta" = "z",
-  "stata/stata14_119.dta" = "Unicode_Cities_Strl",
-  "stata/stata16_119.dta" = c("utf8_strl", "ascii_strl"),
-  "stata/stata16_be_119.dta" = c("utf8_strl", "ascii_strl"),
-  # Invalid bytes become U+FFFD; haven keeps the raw bytes.
-  "stata/stata1_encoding_118.dta" = "kreis1849",
-  # Old Stata long -2147483648 is a value; haven reads it as missing.
-  "stata/stata_int_validranges_104.dta" = "long",
-  "stata/stata_int_validranges_105.dta" = "long",
-  "stata/stata_int_validranges_108.dta" = "long",
-  "stata/stata_int_validranges_110.dta" = "long",
-  "stata/stata_int_validranges_111.dta" = "long"
+# Files that differ from haven on purpose. Each difference is pinned by its own
+# test below, which also checks the file's other columns against haven.
+differs_from_haven <- c(
+  "sas/data_pandas/load_log.sas7bdat",
+  "sas/data_pandas/productsales.sas7bdat",
+  "stata/stata13_dates.dta",
+  "stata/stata2_113.dta",
+  "stata/stata2_114.dta",
+  "stata/stata2_115.dta",
+  "stata/stata2_117.dta",
+  "stata/stata9_115.dta",
+  "stata/stata9_117.dta",
+  "stata/stata12_119.dta",
+  "stata/stata14_119.dta",
+  "stata/stata16_119.dta",
+  "stata/stata16_be_119.dta",
+  "stata/stata1_encoding_118.dta"
+)
+
+# Old Stata files haven can't parse, each with a newer version of the same file
+# that haven reads.
+stata_twins <- c(
+  "stata1_102" = "stata1_104",
+  "stata1_103" = "stata1_104",
+  "stata4_102" = "stata4_104",
+  "stata4_103" = "stata4_104",
+  "stata4_105" = "stata4_108",
+  "stata8_102" = "stata8_104",
+  "stata8_103" = "stata8_104",
+  "stata-compat-102" = "stata-compat-104",
+  "stata-compat-103" = "stata-compat-104",
+  "stata-compat-105" = "stata-compat-108",
+  "stata-compat-be-103" = "stata-compat-be-104",
+  "stata_int_validranges_102" = "stata_int_validranges_104",
+  "stata_int_validranges_103" = "stata_int_validranges_104"
+)
+
+# Files haven can't read at all. Each has its own test below.
+haven_cannot_read <- c(
+  file.path("stata", paste0(names(stata_twins), ".dta")),
+  "sas/data_pandas/zero_variables.sas7bdat"
 )
 
 test_that("every fixture that haven can read is read the same way", {
   skip_if_not_installed("haven")
   skip_if_no_fixture(fixture())
+
   files <- list.files(
     fixture(),
     pattern = "[.](dta|sas7bdat|sav|zsav|xpt)$",
     recursive = TRUE
   )
-  for (file in files) {
-    ignore <- known_differences[[file]]
-    if (identical(ignore, NA)) {
-      next
-    }
+
+  for (file in setdiff(files, c(differs_from_haven, haven_cannot_read))) {
     path <- fixture(file)
-    theirs <- tryCatch(read_haven(path), error = function(e) NULL)
-    if (is.null(theirs)) {
-      next
-    }
-    keep <- setdiff(names(theirs), ignore)
-    expect_equal(read_ours(path)[keep], theirs[keep], info = file)
+    expect_equal(
+      read_ours(path),
+      read_haven(path)
+    )
   }
 })
 
 test_that("empty_string_as_null = FALSE keeps empty strings like haven", {
   skip_if_not_installed("haven")
+
   files <- c(
     "sas/data_pandas/test1.sas7bdat",
     "spss/sample_missing.sav",
     "stata/stata12_118.dta"
   )
+
   for (file in files) {
     path <- fixture(file)
     skip_if_no_fixture(path)
-    ours <- read_ours(path, empty_string_as_null = FALSE)
-    theirs <- read_haven(path, empty_string_as_null = FALSE)
-    expect_true(
-      any(vapply(ours, function(col) any(col %in% ""), logical(1))),
-      info = file
+
+    expect_equal(
+      read_ours(path, empty_string_as_null = FALSE),
+      read_haven(path, empty_string_as_null = FALSE)
     )
-    expect_equal(ours, theirs, info = file)
   }
 })
 
-test_that("Stata format 119 strLs read like format 118 (haven misreads them)", {
-  for (file in c("stata12", "stata14", "stata16", "stata16_be")) {
+test_that("Stata format 119 strLs read like haven reads format 118 (haven misreads 119)", {
+  # haven returns the 119 strLs as NA or another column's values.
+  skip_if_not_installed("haven")
+  strls <- list(
+    stata12 = "z",
+    stata14 = "Unicode_Cities_Strl",
+    stata16 = c("utf8_strl", "ascii_strl"),
+    stata16_be = c("utf8_strl", "ascii_strl")
+  )
+  for (file in names(strls)) {
     path_118 <- fixture("stata", paste0(file, "_118.dta"))
     path_119 <- fixture("stata", paste0(file, "_119.dta"))
     skip_if_no_fixture(path_118)
     skip_if_no_fixture(path_119)
-    expect_equal(read_ours(path_119), read_ours(path_118), info = file)
+    theirs_118 <- read_haven(path_118)
+    expect_equal(read_ours(path_119), theirs_118, info = file)
+    theirs_119 <- read_haven(path_119)
+    for (col in strls[[file]]) {
+      expect_false(identical(theirs_119[[col]], theirs_118[[col]]), info = col)
+    }
   }
-  # Spaces are data, only empty strLs are null.
-  ours <- read_ours(fixture("stata", "stata16_be_119.dta"))
+})
+
+test_that("Stata strLs of spaces are kept, only empty ones are null", {
+  path <- fixture("stata", "stata16_be_119.dta")
+  skip_if_no_fixture(path)
+  ours <- read_ours(path)
   expect_identical(ours$utf8_strl[4:7], c("      ", " ", NA, NA))
   expect_identical(ours$ascii_strl[5:7], c("a", "s", " "))
 })
@@ -186,6 +165,61 @@ test_that("SAS rows marked deleted are dropped (haven keeps them)", {
   expect_equal(read_ours(path, skip = 60, n_max = 40), live[61:100, ])
   expect_equal(read_ours(path, skip = 2080), live[2081:2088, ])
   expect_identical(read_readstat(path, n_max = 0)$columns, names(theirs))
+})
+
+test_that("SAS MONNAME columns are dates (haven returns the SAS day count)", {
+  skip_if_not_installed("haven")
+  path <- fixture("sas", "data_pandas", "productsales.sas7bdat")
+  skip_if_no_fixture(path)
+  ours <- read_ours(path)
+  theirs <- read_haven(path)
+  expect_type(theirs$MONTH, "double")
+  expect_equal(ours$MONTH, as.Date(theirs$MONTH, origin = "1960-01-01"))
+  others <- setdiff(names(theirs), "MONTH")
+  expect_equal(ours[others], theirs[others])
+})
+
+test_that("Stata period formats are dates (haven returns the period count)", {
+  skip_if_not_installed("haven")
+  files <- c(
+    "stata13_dates",
+    "stata2_113",
+    "stata2_114",
+    "stata2_115",
+    "stata2_117",
+    "stata9_115",
+    "stata9_117"
+  )
+  for (file in files) {
+    path <- fixture("stata", paste0(file, ".dta"))
+    skip_if_no_fixture(path)
+    ours <- read_ours(path)
+    theirs <- read_haven(path)
+    units <- stata_period_units(path)
+    expect_gt(length(units), 0)
+    for (col in names(units)) {
+      expect_type(theirs[[col]], "double")
+      expected <- stata_period_start(theirs[[col]], units[[col]])
+      expect_equal(ours[[col]], expected, info = paste(file, col))
+    }
+    others <- setdiff(names(theirs), names(units))
+    expect_equal(ours[others], theirs[others], info = file)
+  }
+})
+
+test_that("invalid bytes in Stata strings become U+FFFD (haven keeps the raw bytes)", {
+  skip_if_not_installed("haven")
+  path <- fixture("stata", "stata1_encoding_118.dta")
+  skip_if_no_fixture(path)
+  ours <- read_ours(path)
+  theirs <- read_haven(path)
+  expect_false(any(validUTF8(theirs$kreis1849)))
+  # iconv() writes each invalid byte as "<xx>". (Its `sub` can't insert U+FFFD
+  # directly: tests run in a C locale.)
+  bytes_marked <- iconv(theirs$kreis1849, "UTF-8", "UTF-8", sub = "byte")
+  expect_equal(ours$kreis1849, gsub("<[0-9a-f]{2}>", "\uFFFD", bytes_marked))
+  others <- setdiff(names(theirs), "kreis1849")
+  expect_equal(ours[others], theirs[others])
 })
 
 test_that("Stata period formats (%tw/%tm/%tq/%th/%ty) map to the period's first day (patched crate)", {
@@ -283,27 +317,11 @@ test_that("left-aligned Stata date formats (%-td, %-tc) are dates (haven misses 
 })
 
 test_that("Stata 102, 103 and 105 files haven can't read match newer versions", {
-  # haven fails to parse these. Each holds the same data as a newer version of
-  # the same file, which haven reads, so compare with that.
+  # Each holds the same data as its newer twin, which haven reads.
   skip_if_not_installed("haven")
-  newer <- c(
-    "stata1_102" = "stata1_104",
-    "stata1_103" = "stata1_104",
-    "stata4_102" = "stata4_104",
-    "stata4_103" = "stata4_104",
-    "stata4_105" = "stata4_108",
-    "stata8_102" = "stata8_104",
-    "stata8_103" = "stata8_104",
-    "stata-compat-102" = "stata-compat-104",
-    "stata-compat-103" = "stata-compat-104",
-    "stata-compat-105" = "stata-compat-108",
-    "stata-compat-be-103" = "stata-compat-be-104",
-    "stata_int_validranges_102" = "stata_int_validranges_104",
-    "stata_int_validranges_103" = "stata_int_validranges_104"
-  )
-  for (old in names(newer)) {
+  for (old in names(stata_twins)) {
     path <- fixture("stata", paste0(old, ".dta"))
-    twin <- file.path("stata", paste0(newer[[old]], ".dta"))
+    twin <- file.path("stata", paste0(stata_twins[[old]], ".dta"))
     skip_if_no_fixture(path)
     skip_if_no_fixture(fixture(twin))
     expect_error(read_haven(path), info = old)
@@ -313,8 +331,7 @@ test_that("Stata 102, 103 and 105 files haven can't read match newer versions", 
     # stata-compat-102 was written without the string column `s10`.
     missing <- if (old == "stata-compat-102") "s10" else character()
     expect_named(ours, setdiff(names(theirs), missing), info = old)
-    keep <- setdiff(names(ours), known_differences[[twin]])
-    expect_equal(ours[keep], theirs[keep], info = old)
+    expect_equal(ours, theirs[names(ours)], info = old)
   }
 })
 
