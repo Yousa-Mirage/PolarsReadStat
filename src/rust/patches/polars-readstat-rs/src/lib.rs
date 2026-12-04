@@ -666,10 +666,9 @@ pub fn readstat_metadata(
         ReadStatFormat::Spss => {
             let reader = spss::SpssReader::open(path).map_err(|e| err(&e))?;
             let meta = reader.metadata();
-            // A negative count in the header means "unknown".
-            let known = reader.header().row_count >= 0;
+            // Counted from the data when the header doesn't record it.
             ReadStatMetadata {
-                row_count: known.then_some(meta.row_count),
+                row_count: Some(meta.row_count),
                 file_label: reader.header().data_label.as_deref().and_then(non_empty),
                 encoding: Some(meta.encoding.name().to_string()),
                 variables: meta.metadata_df.clone(),

@@ -34,7 +34,11 @@ impl SpssReader {
         // just makes an object-store source fetch that much extra up front.
         let mut reader = BufReader::with_capacity(1 << 20, file);
         let header = read_header(&mut reader)?;
-        let metadata = read_metadata(&mut reader, &header)?;
+        let mut metadata = read_metadata(&mut reader, &header)?;
+        // A negative count means the writer didn't know it: count the rows.
+        if header.row_count < 0 {
+            metadata.row_count = crate::spss::data::count_rows(&*source, &metadata, &header)?;
+        }
         Ok(Self {
             source,
             header,

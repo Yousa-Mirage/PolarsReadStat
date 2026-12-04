@@ -337,3 +337,11 @@ write_gbk_dta <- function(path) {
   haven::write_dta(df, path, version = 13)
   patch_file(path, "QQQQ", as.raw(c(0xb1, 0xb1, 0xbe, 0xa9)))
 }
+
+# Overwrite the row count in the header of the SPSS file at `path` (-1: the
+# writer didn't know it, as when the data is streamed).
+set_sav_row_count <- function(path, n) {
+  bytes <- readBin(path, "raw", file.size(path))
+  bytes[81:84] <- writeBin(as.integer(n), raw(), size = 4, endian = "little")
+  writeBin(bytes, path)
+}

@@ -297,3 +297,13 @@ Changes:
     test-only). `readstat_metadata` takes `&ScanOptions` (its `sas_catalog`
     and `stata_encoding`) instead of the catalog alone. Verified against
     `haven::read_dta(encoding =)` on GBK and UTF-8 Stata 13 files.
+
+20. SPSS files whose header doesn't record the row count (-1, written by
+    programs that stream the data) were read as empty: the readers stop at
+    `Metadata.row_count`, which was the header's count clamped to 0. Now
+    `SpssReader::open_source` counts the rows when the header's is negative
+    (`spss::data::count_rows`: from the data section's length when
+    uncompressed, by expanding the bytecode or zsav blocks without decoding
+    otherwise), and `readstat_metadata` reports it. R tests with haven files
+    whose count was set to -1, uncompressed, bytecode and zsav (haven reads
+    no rows of the uncompressed one).

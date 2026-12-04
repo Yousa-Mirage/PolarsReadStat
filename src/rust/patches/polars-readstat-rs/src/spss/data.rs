@@ -1,6 +1,8 @@
 use crate::source::{ReadSeek, ReadSource};
 use crate::spss::error::{Error, Result};
-use crate::spss::types::{ColumnPlan as SpssColumnPlan, Endian, FormatClass, Metadata, VarType};
+use crate::spss::types::{
+    ColumnPlan as SpssColumnPlan, Endian, FormatClass, Header, Metadata, VarType,
+};
 use crate::text_utils::trim_trailing_pad;
 use flate2::read::ZlibDecoder;
 use polars::prelude::*;
@@ -620,6 +622,46 @@ impl CompressedRows {
             }
         }
         Ok(added)
+    }
+}
+
+/// The number of rows in the data section, counted from the data itself: for
+/// files whose header doesn't record it (a row count of -1, as written by
+/// programs that stream the data). Uncompressed rows have a fixed size; a
+/// compressed data section is expanded, without decoding, to its end.
+pub(crate) fn count_rows(
+    source: &dyn ReadSource,
+    metadata: &Metadata,
+    header: &Header,
+) -> Result<u64> {
+    let record_len: usize = metadata.variables.iter().map(|v| v.width * 8).sum();
+    if record_len == 0 {
+        return Ok(0);
+    }
+    if header.compression == 0 {
+        let data_offset = metadata
+            .data_offset
+            .ok_or_else(|| Error::ParseError("missing data offset".to_string()))?;
+        let data_len = source.byte_len()?.saturating_sub(data_offset);
+        return Ok(data_len / record_len as u64);
+    }
+    let mut rows = CompressedRows::open(
+        source,
+        metadata,
+        header.endian,
+        header.compression,
+        header.bias,
+        1,
+    )?;
+    let mut scratch = Vec::new();
+    let mut count = 0u64;
+    loop {
+        scratch.clear();
+        let n = rows.read_rows(&mut scratch, 4096)?;
+        if n == 0 {
+            return Ok(count);
+        }
+        count += n as u64;
     }
 }
 
