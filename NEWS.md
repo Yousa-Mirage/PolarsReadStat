@@ -1,3 +1,22 @@
-# polarsreadstat (development version)
+# polarsreadstat 0.0.0.9000
 
-* Initial CRAN submission.
+First development version.
+
+* `read_readstat()`, with `read_dta()`, `read_sas()`, `read_xpt()`,
+  `read_sav()` and `read_por()`, reads SAS (`.sas7bdat`, `.xpt`), Stata
+  (`.dta`, formats 102 to 119) and SPSS (`.sav`, `.zsav`, `.por`) files into
+  Polars DataFrames, decoding on several threads. Columns (`col_select`) and
+  rows (`skip`, `n_max`) can be read selectively.
+
+* Value labels are returned as text (`value_labels = TRUE`) or as the stored
+  codes. SAS value labels are read from a format catalog (`catalog_file`).
+
+* SPSS user-defined missing values are read as null, or kept with
+  `user_na = TRUE`.
+
+* Stata files from before Stata 14, which don't record their text encoding,
+  can be read in any code page with `encoding`.
+
+* `read_readstat_metadata()` reads a file's metadata without its data:
+  variable labels, display formats, value labels, user-defined missing values
+  and more.
