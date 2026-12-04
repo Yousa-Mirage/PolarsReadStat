@@ -31,21 +31,17 @@ read_sav(path, ...)
 \item{path}{Path to the file.}
 
 \item{col_select}{Character vector of column names to read, in the order
-they should appear. \code{NULL} (default) reads all columns. Unselected columns
-are never decoded.}
+they should appear. \code{NULL} (default) reads all columns.}
 
 \item{skip}{Number of rows to skip before reading.}
 
 \item{n_max}{Maximum number of rows to read.}
 
-\item{value_labels}{If \code{TRUE} (default), columns with value labels are
-returned as strings holding the labels; if \code{FALSE}, the raw codes are kept.
-Ignored for SAS files, whose labels live in a separate catalog.}
+\item{value_labels}{If \code{TRUE} (default), labelled values are returned as
+their labels; if \code{FALSE}, the stored codes are kept. See Details.}
 
 \item{empty_string_as_null}{If \code{TRUE} (default), empty strings are read as
-null. SAS, Stata and SPSS have no missing value for strings and store an
-empty string instead, so null is usually what is meant. If \code{FALSE}, they
-are kept as \code{""}, like haven does.}
+null; if \code{FALSE}, they are kept as \code{""}. See Details.}
 
 \item{threads}{Number of decoding threads. \code{NULL} (default) picks one per
 physical core.}
@@ -59,13 +55,65 @@ physical core.}
 A Polars DataFrame.
 }
 \description{
-Parsing happens in Rust (via the \code{polars-readstat-rs} crate) on multiple
-threads, and the result is handed to Polars through the Arrow C stream
-interface. Row order always matches the file. Datetimes are returned in UTC,
-like haven: the files store clock times without a time zone.
+Read data files from SAS (\code{.sas7bdat}, \code{.xpt}), Stata (\code{.dta}) and SPSS
+(\code{.sav}, \code{.zsav}) into a Polars DataFrame, like \pkg{haven} reads them into
+tibbles. You can read only some columns or a range of rows, and choose
+whether labelled values come back as their labels or as the stored codes.
+
+\code{read_readstat()} will detect the format from the file extension, while
+\code{read_dta()}, \code{read_sas()}, \code{read_xpt()} and \code{read_sav()} read the specified
+format.
 }
 \details{
-\code{read_readstat()} detects the format from the file extension; the other
-functions fix the format, which is useful for files with non-standard
-extensions.
+\subsection{Column types}{\tabular{ll}{
+   Stored in the file \tab Polars type \cr
+   Stata \code{byte} / \code{int} / \code{long} \tab \code{Int8} / \code{Int16} / \code{Int32} \cr
+   Stata \code{float} / \code{double} \tab \code{Float32} / \code{Float64} \cr
+   SAS and SPSS numbers \tab \code{Float64} \cr
+   Strings, including Stata strLs \tab \code{String} \cr
+   Dates: SAS date formats, Stata \verb{\%td}, SPSS date formats \tab \code{Date} \cr
+   Stata \verb{\%tw}, \verb{\%tm}, \verb{\%tq}, \verb{\%th}, \verb{\%ty} \tab \code{Date}, the first day of the period \cr
+   Datetimes: SAS datetime formats, Stata \verb{\%tc}/\verb{\%tC}, SPSS \code{DATETIME} \tab \code{Datetime} in UTC \cr
+   Times of day: SAS time formats, Stata \verb{\%tc} displayed without a date, SPSS \code{TIME} \tab \code{Time} \cr
+   SPSS \code{DTIME} \tab \code{Duration} \cr
+}
+
+
+Datetimes are stored as clock times without a time zone. They are returned
+in UTC, like \pkg{haven}, so the clock time stays the same whatever R's time
+zone is. Their unit is milliseconds, or microseconds for SAS. Fractional
+seconds are kept.
+
+In Stata files older than format 113, \code{long} -2147483648 is a valid value.
+Polars keeps it, but it becomes \code{NA} when converted to an R integer vector,
+because R uses that number for \code{NA_integer_}.
+}
+
+\subsection{Missing values}{
+
+All numeric missing values become null: system missing values, the extended
+missing values \code{.a} to \code{.z} in Stata and \code{.A} to \code{.Z} and \code{._} in SAS, and
+user-defined missing values and ranges in SPSS. The missing-value codes are
+not returned.
+
+These formats have no missing value for strings and store an empty string
+instead, so empty strings are read as null by default. Set
+\code{empty_string_as_null = FALSE} to keep them as \code{""}, like \pkg{haven} does.
+Strings of spaces are data and are always kept.
+}
+
+\subsection{Value labels}{
+
+With \code{value_labels = TRUE}, a column that has value labels becomes a
+\code{String} column. Labelled values are replaced by their labels, and values
+without a label are written out as text (\code{2} becomes \code{"2"}), like
+\code{\link[haven:as_factor]{haven::as_factor()}}. SAS keeps value labels in a separate catalog file
+(\code{.sas7bcat}), which isn't read, so SAS columns always keep their codes.
+}
+
+\subsection{Deleted SAS rows}{
+
+Rows that SAS marked as deleted are dropped, as SAS itself does. \pkg{haven}
+returns them.
+}
 }
