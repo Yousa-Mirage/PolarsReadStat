@@ -2,7 +2,11 @@
 library(polarsreadstat)
 
 args <- commandArgs(trailingOnly = TRUE)
-data_dir <- if (length(args) >= 1) args[[1]] else file.path(tempdir(), "prs-bench")
+data_dir <- if (length(args) >= 1) {
+  args[[1]]
+} else {
+  file.path(tempdir(), "prs-bench")
+}
 
 cases <- list(
   dta = list(haven = haven::read_dta),

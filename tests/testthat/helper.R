@@ -39,7 +39,9 @@ read_haven <- function(path, empty_string_as_null = TRUE) {
     zsav = haven::read_sav,
     stop("no haven reader for ", path, call. = FALSE)
   )
-  df <- haven::zap_widths(haven::zap_formats(haven::zap_label(haven::zap_labels(reader(path)))))
+  df <- haven::zap_widths(haven::zap_formats(haven::zap_label(haven::zap_labels(reader(
+    path
+  )))))
   if (empty_string_as_null) {
     df[] <- lapply(df, function(col) {
       if (is.character(col)) {

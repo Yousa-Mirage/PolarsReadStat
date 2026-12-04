@@ -48,8 +48,20 @@ known_differences <- list(
     "half_yearly_date",
     "yearly_date"
   ),
-  "stata/stata9_115.dta" = c("date_tw", "date_tm", "date_tq", "date_th", "date_ty"),
-  "stata/stata9_117.dta" = c("date_tw", "date_tm", "date_tq", "date_th", "date_ty"),
+  "stata/stata9_115.dta" = c(
+    "date_tw",
+    "date_tm",
+    "date_tq",
+    "date_th",
+    "date_ty"
+  ),
+  "stata/stata9_117.dta" = c(
+    "date_tw",
+    "date_tm",
+    "date_tq",
+    "date_th",
+    "date_ty"
+  ),
   # haven misreads format-119 strLs (all NA, or another column's values).
   "stata/stata12_119.dta" = "z",
   "stata/stata14_119.dta" = "Unicode_Cities_Strl",
@@ -100,7 +112,10 @@ test_that("empty_string_as_null = FALSE keeps empty strings like haven", {
     skip_if_no_fixture(path)
     ours <- read_ours(path, empty_string_as_null = FALSE)
     theirs <- read_haven(path, empty_string_as_null = FALSE)
-    expect_true(any(vapply(ours, function(col) any(col %in% ""), logical(1))), info = file)
+    expect_true(
+      any(vapply(ours, function(col) any(col %in% ""), logical(1))),
+      info = file
+    )
     expect_equal(ours, theirs, info = file)
   }
 })
@@ -126,7 +141,11 @@ test_that("value labels are returned like haven::as_factor()", {
   theirs <- haven::read_sav(path)
   ours <- as_plain_df(read_readstat(path))
   for (col in c("mylabl", "myord")) {
-    expect_identical(ours[[col]], as.character(haven::as_factor(theirs[[col]])), info = col)
+    expect_identical(
+      ours[[col]],
+      as.character(haven::as_factor(theirs[[col]])),
+      info = col
+    )
   }
 })
 
@@ -155,7 +174,10 @@ test_that("bad input is an R error, not a crash", {
   expect_error(read_readstat("does-not-exist.dta"))
   path <- fixture("stata", "sample.dta")
   skip_if_no_fixture(path)
-  expect_error(read_readstat(path, col_select = "no_such_column"), "no_such_column")
+  expect_error(
+    read_readstat(path, col_select = "no_such_column"),
+    "no_such_column"
+  )
   expect_error(read_readstat(path, skip = -1), "skip")
 
   bad <- fixture("sas", "data", "invalid_magic_number.err")
@@ -197,7 +219,10 @@ test_that("datetimes are UTC, like haven", {
   ours <- read_readstat(path)
   dtypes <- vapply(ours$schema, format, character(1))
   expect_true(any(grepl("Datetime", dtypes, fixed = TRUE)))
-  expect_false(any(grepl("Datetime", dtypes, fixed = TRUE) & !grepl("UTC", dtypes, fixed = TRUE)))
+  expect_false(any(
+    grepl("Datetime", dtypes, fixed = TRUE) &
+      !grepl("UTC", dtypes, fixed = TRUE)
+  ))
   # Clock times survive conversion to R whatever the session time zone is.
   withr::local_timezone("Asia/Shanghai")
   expect_equal(as_plain_df(ours), read_haven(path))
@@ -210,5 +235,8 @@ test_that("old Stata (104-111) long -2147483648 is a value, not missing", {
   path <- fixture("stata", "stata_int_validranges_104.dta")
   skip_if_no_fixture(path)
   long <- read_readstat(path)$get_column("long")
-  expect_identical(as.vector(long$cast(polars::pl$Float64)), c(-2147483648, 2147483646))
+  expect_identical(
+    as.vector(long$cast(polars::pl$Float64)),
+    c(-2147483648, 2147483646)
+  )
 })

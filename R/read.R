@@ -88,7 +88,10 @@ check_count <- function(x, name, allow_inf = FALSE) {
     x >= 0 &&
     (x == floor(x) || (allow_inf && is.infinite(x)))
   if (!ok) {
-    stop(sprintf("`%s` must be a single non-negative whole number.", name), call. = FALSE)
+    stop(
+      sprintf("`%s` must be a single non-negative whole number.", name),
+      call. = FALSE
+    )
   }
   invisible(x)
 }
