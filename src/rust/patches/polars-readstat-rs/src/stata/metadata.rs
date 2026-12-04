@@ -10,10 +10,12 @@ use std::io::{Read, Seek, SeekFrom};
 pub fn read_metadata<R: Read + Seek>(reader: &mut R, header: &Header) -> Result<Metadata> {
     let layout = layout_for_version(header.version)?;
 
-    let mut metadata = Metadata::default();
-    metadata.row_count = header.nobs;
-    metadata.byte_order = header.endian;
-    metadata.encoding = encoding::default_encoding(header.version);
+    let mut metadata = Metadata {
+        row_count: header.nobs,
+        byte_order: header.endian,
+        encoding: encoding::default_encoding(header.version),
+        ..Metadata::default()
+    };
 
     read_label_and_timestamp(reader, header.endian, &layout, &mut metadata)?;
 
@@ -77,8 +79,8 @@ pub fn read_metadata<R: Read + Seek>(reader: &mut R, header: &Header) -> Result<
     let mut storage_widths = Vec::with_capacity(n);
     let mut acc = MetadataAccumulator::with_capacity(n);
 
-    for i in 0..n {
-        let (var_type, storage_width) = typecode_to_vartype(typlist[i], &layout)?;
+    for (i, &typecode) in typlist.iter().enumerate() {
+        let (var_type, storage_width) = typecode_to_vartype(typecode, &layout)?;
         storage_widths.push(storage_width);
         let name = varnames.get(i).cloned().unwrap_or_default();
         let format = formats.get(i).cloned().filter(|s| !s.is_empty());
@@ -311,8 +313,8 @@ fn read_label_and_timestamp<R: Read>(
 fn read_map<R: Read>(reader: &mut R, endian: Endian) -> Result<(u64, u64, u64)> {
     read_tag(reader, b"<map>")?;
     let mut map = [0u64; 14];
-    for i in 0..14 {
-        map[i] = read_u64_endian(reader, endian)?;
+    for entry in &mut map {
+        *entry = read_u64_endian(reader, endian)?;
     }
     read_tag(reader, b"</map>")?;
     Ok((map[9], map[10], map[11]))
@@ -334,13 +336,13 @@ fn read_typlist<R: Read>(
     )?;
     let mut typlist = vec![0u16; nvar];
     if layout.typlist_entry_len == 1 {
-        for i in 0..nvar {
-            typlist[i] = buf[i] as u16;
+        for (t, &b) in typlist.iter_mut().zip(&buf) {
+            *t = u16::from(b);
         }
     } else {
         let mut cursor = std::io::Cursor::new(&buf);
-        for i in 0..nvar {
-            typlist[i] = read_u16_endian(&mut cursor, endian)?;
+        for t in &mut typlist {
+            *t = read_u16_endian(&mut cursor, endian)?;
         }
     }
     Ok(typlist)
@@ -523,10 +525,8 @@ fn read_value_labels<R: Read + Seek>(
             let mut cursor = std::io::Cursor::new(&buf);
             read_u16_endian(&mut cursor, header.endian)? as usize
         } else {
-            if layout.file_is_xmlish {
-                if let Err(_) = read_tag(reader, b"<lbl>") {
-                    break;
-                }
+            if layout.file_is_xmlish && read_tag(reader, b"<lbl>").is_err() {
+                break;
             }
             let mut buf = [0u8; 4];
             if reader.read(&mut buf)? < 4 {
@@ -578,8 +578,8 @@ fn read_value_labels<R: Read + Seek>(
             }
 
             let mut off = vec![0u32; n];
-            for i in 0..n {
-                off[i] = read_u32_endian(&mut cursor, header.endian)?;
+            for o in &mut off {
+                *o = read_u32_endian(&mut cursor, header.endian)?;
             }
 
             let mut vals = vec![0u8; n * 4];

@@ -155,7 +155,7 @@ impl Sas7bdatReader {
         } else {
             Some(1)
         };
-        let mut iter = crate::sas::polars_output::sas_batch_iter_with_reader(
+        let iter = crate::sas::polars_output::sas_batch_iter_with_reader(
             self,
             self.source(),
             threads,
@@ -171,7 +171,7 @@ impl Sas7bdatReader {
         .map_err(|e| crate::error::Error::ParseError(e.to_string()))?;
 
         let mut df: Option<DataFrame> = None;
-        while let Some(batch) = iter.next() {
+        for batch in iter {
             let batch = batch.map_err(|e| crate::error::Error::ParseError(e.to_string()))?;
             if let Some(acc) = df.as_mut() {
                 acc.vstack_mut(&batch)?;

@@ -51,7 +51,8 @@ pub fn read_header<R: Read>(reader: &mut R) -> Result<Header> {
 }
 
 fn read_i32(buf: &[u8], endian: Endian) -> i32 {
-    let bytes: [u8; 4] = buf.try_into().expect("i32 slice");
+    let mut bytes = [0u8; 4];
+    bytes.copy_from_slice(buf);
     match endian {
         Endian::Little => i32::from_le_bytes(bytes),
         Endian::Big => i32::from_be_bytes(bytes),
@@ -59,7 +60,8 @@ fn read_i32(buf: &[u8], endian: Endian) -> i32 {
 }
 
 fn read_f64(buf: &[u8], endian: Endian) -> f64 {
-    let bytes: [u8; 8] = buf.try_into().expect("f64 slice");
+    let mut bytes = [0u8; 8];
+    bytes.copy_from_slice(buf);
     match endian {
         Endian::Little => f64::from_le_bytes(bytes),
         Endian::Big => f64::from_be_bytes(bytes),

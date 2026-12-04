@@ -58,7 +58,7 @@ Changes:
    - `Cargo.toml`: polars features `dtype-i8`/`dtype-i16` added explicitly
      (`lazy` used to enable them; without them Int8/Int16 columns panic at
      runtime); dev-dependencies and `[profile.test]` removed; clippy
-     disabled for this crate (`[lints.clippy] all = "allow"`).
+     disabled for this crate (`[lints.clippy] all = "allow"`; re-enabled in 12).
    - Kept for planned features: `spss/por.rs` reader, `sas/catalog.rs`,
      metadata/JSON code, `stata/compress.rs` (`ScanOptions.compress_opts`).
    - `base30.rs` float-to-text (writer side) is `#[cfg(test)]` only, for its
@@ -164,3 +164,26 @@ Changes:
     the only changes are 44 `long` columns in pre-113 files (Int32 → Int64,
     same values except -2147483648, which was NA in R) and
     `sample_pyreadstat.dta` `mytime` (Time → Datetime, now equal to haven).
+
+12. Linted with clippy like the rest of `src/rust` (`Cargo.toml` `[lints]`:
+    `warnings`, `clippy::unwrap_used` and `clippy::expect_used` denied;
+    `clippy::too_many_arguments` allowed, as the readers pass many read
+    options through each layer; `../clippy.toml` allows `unwrap`/`expect` in
+    tests). Besides `cargo clippy --fix`'s mechanical changes:
+    - `unwrap`/`expect` removed from library code: SAS string decoding writes
+      into a `String` (`decode_string_into`), so the UTF-8 re-check is gone;
+      `.por` dates/times use `into_date()`/`into_datetime()`/`into_time()`
+      instead of a fallible cast; SPSS integer/float readers use
+      `copy_from_slice`; SAS informative-null code matches on the `Option`
+      instead of unwrapping it.
+    - `ReadSource::len` renamed `byte_len` (a `len` without `is_empty`).
+    - No `unsafe` (`unsafe_code = "forbid"`). The only block,
+      `from_utf8_unchecked` on SPSS strings transcoded by encoding_rs
+      (`spss/data.rs`), is now `Decoder::decode_to_string` into a reused
+      `String` (which also drops a per-row zero-fill of the buffer).
+    - `&mut Vec` parameters that only modify elements became `&mut [_]`;
+      index loops became iterator loops; `ColumnSetup` alias in
+      `stata/data.rs`.
+
+    Verified: identical output on all 591 fixtures (labels, codes, `n_max =
+    0`, `threads = 1`, slices, reversed column selections); Rust tests pass.

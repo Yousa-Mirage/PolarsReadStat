@@ -123,7 +123,7 @@ fn r_double_be(data: &[u8], offset: usize) -> f64 {
 fn decode(bytes: &[u8], encoding_byte: u8) -> String {
     let enc = encoding::get_encoding(encoding_byte);
     let s = encoding::decode_string(bytes, encoding_byte, enc);
-    s.trim_end_matches(|c| c == '\0' || c == ' ').to_string()
+    s.trim_end_matches(['\0', ' ']).to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -283,12 +283,10 @@ fn parse_value_labels(
     let mut result = Vec::with_capacity(label_count_used);
 
     // Pass 2: read (value, label) pairs
-    for i in 0..label_count_used {
+    for voff in value_offsets {
         if lpos + 10 > payload.len() {
             break;
         }
-
-        let voff = value_offsets[i];
 
         let key = if is_string {
             if voff + 4 > payload.len() {
@@ -308,10 +306,10 @@ fn parse_value_labels(
             let raw_val = r_double_be(payload, voff + 22);
             let bits = raw_val.to_bits();
             // SAS missing/tag values: lower 40 bits are all 1, upper 24 bits 0
-            if (bits | 0xFF_0000_0000_00) == 0xFF_FFFF_FFFF_FF {
+            if (bits | 0xFF00_0000_0000) == 0xFFFF_FFFF_FFFF {
                 CatalogKey::Missing(missing_tag((bits >> 40) as u8))
             } else {
-                CatalogKey::Numeric(raw_val * -1.0)
+                CatalogKey::Numeric(-raw_val)
             }
         };
 

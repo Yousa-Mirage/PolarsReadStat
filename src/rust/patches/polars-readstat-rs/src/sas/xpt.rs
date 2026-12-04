@@ -179,7 +179,7 @@ fn parse_namestr(buf: &[u8], version: u8) -> XptColumn {
 // LABELV8: each entry is [index u16, name_len u16, label_len u16] + bytes
 fn read_labels_v8(
     reader: &mut (impl Read + Seek),
-    columns: &mut Vec<XptColumn>,
+    columns: &mut [XptColumn],
     label_count: usize,
 ) -> PolarsResult<()> {
     for _ in 0..label_count {
@@ -213,7 +213,7 @@ fn read_labels_v8(
 // LABELV9: each entry is [index, name_len, label_len, format_len, informat_len] u16 + bytes
 fn read_labels_v9(
     reader: &mut (impl Read + Seek),
-    columns: &mut Vec<XptColumn>,
+    columns: &mut [XptColumn],
     label_count: usize,
 ) -> PolarsResult<()> {
     for _ in 0..label_count {
@@ -352,15 +352,13 @@ pub fn read_xpt_metadata_from_source(source: &dyn ReadSource) -> PolarsResult<Xp
         .map_err(|e| PolarsError::ComputeError(format!("XPT seek: {e}").into()))?;
 
     let file_size = source
-        .len()
+        .byte_len()
         .map_err(|e| PolarsError::ComputeError(format!("XPT stat: {e}").into()))?;
 
     let row_length: usize = columns.iter().map(|c| c.storage_width).sum();
-    let row_count = if row_length == 0 {
-        0
-    } else {
-        ((file_size.saturating_sub(data_offset)) as usize) / row_length
-    };
+    let row_count = (file_size.saturating_sub(data_offset) as usize)
+        .checked_div(row_length)
+        .unwrap_or(0);
 
     let mut acc = crate::metadata_df::MetadataAccumulator::with_capacity(columns.len());
     for (i, col) in columns.iter().enumerate() {
@@ -419,7 +417,7 @@ fn is_xpt_missing(bytes: &[u8]) -> bool {
         return false;
     }
     let b = bytes[0];
-    b == b'.' || (b >= b'A' && b <= b'Z') || b == b'_'
+    b == b'.' || b.is_ascii_uppercase() || b == b'_'
 }
 
 fn xpt_to_f64(xport: &[u8; 8]) -> Option<f64> {

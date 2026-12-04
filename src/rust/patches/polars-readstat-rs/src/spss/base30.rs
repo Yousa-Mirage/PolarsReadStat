@@ -226,7 +226,7 @@ pub(crate) fn decompose(abs: f64) -> (u64, i64) {
         }
         q += drop as i64;
     }
-    while m % 30 == 0 {
+    while m.is_multiple_of(30) {
         m /= 30;
         q += 1;
     }
@@ -399,7 +399,7 @@ impl Big {
             }
         }
         if limbs > 0 {
-            self.0.splice(0..0, std::iter::repeat(0).take(limbs));
+            self.0.splice(0..0, std::iter::repeat_n(0, limbs));
         }
     }
 
@@ -600,7 +600,7 @@ mod tests {
             2.5e-300,
             1e-310,
             1e300,
-            123456789.123456789,
+            123_456_789.123_456_79,
             (1u64 << 53) as f64 - 1.0,
             1e17,
         ] {

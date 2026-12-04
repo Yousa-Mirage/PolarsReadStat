@@ -39,7 +39,7 @@ mod tests {
         if !path.exists() {
             return;
         }
-        let mut iter = stata_batch_iter(
+        let iter = stata_batch_iter(
             path,
             None,
             true,
@@ -55,7 +55,7 @@ mod tests {
         .expect("batch iter");
         let mut batches = 0usize;
         let mut rows = 0usize;
-        while let Some(batch) = iter.next() {
+        for batch in iter {
             let df = batch.expect("batch");
             rows += df.height();
             batches += 1;
@@ -238,7 +238,7 @@ pub(crate) fn stata_batch_iter_with_reader(
 
     let n_threads = threads.unwrap_or(crate::default_thread_count()).max(1);
     if informative_nulls.is_none() && n_threads > 1 && total >= 1000 {
-        let total_chunks = (total + batch_size - 1) / batch_size;
+        let total_chunks = total.div_ceil(batch_size);
         let metadata = Arc::new(reader.metadata().clone());
         let endian = reader.header().endian;
         let version = reader.header().version;

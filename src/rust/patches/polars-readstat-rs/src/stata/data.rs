@@ -59,7 +59,7 @@ pub fn read_data_frame_range(
     shared: &SharedDecode,
 ) -> Result<DataFrame> {
     let file = source.open_reader()?;
-    let data_offset = metadata.data_offset.ok_or_else(|| Error::MissingMetadata)?;
+    let data_offset = metadata.data_offset.ok_or(Error::MissingMetadata)?;
     let mut reader = BufReader::with_capacity(8 * 1024 * 1024, file);
 
     seek_to_data(&mut reader, data_offset, ds_format, offset == 0)?;
@@ -171,7 +171,7 @@ pub fn read_data_frame_streaming(
     on_batch: &mut dyn FnMut(DataFrame) -> bool,
 ) -> Result<()> {
     let file = source.open_reader()?;
-    let data_offset = metadata.data_offset.ok_or_else(|| Error::MissingMetadata)?;
+    let data_offset = metadata.data_offset.ok_or(Error::MissingMetadata)?;
     let record_len = metadata
         .storage_widths
         .iter()
@@ -433,20 +433,24 @@ fn read_numeric_only(
     Ok(rows_read)
 }
 
-fn build_column_builders(
-    metadata: &Metadata,
-    columns: Option<&[usize]>,
-    capacity: usize,
-    label_maps: &HashMap<String, Arc<LabelMap>>,
-    value_labels_as_strings: bool,
-) -> Result<(
+/// Per selected column, in output order: its index in the file, builder, byte
+/// offset and width in the record, value labels, and string decode scratch.
+type ColumnSetup = (
     Vec<usize>,
     Vec<ColumnBuilder>,
     Vec<usize>,
     Vec<usize>,
     Vec<Option<Arc<LabelMap>>>,
     Vec<Option<StringScratch>>,
-)> {
+);
+
+fn build_column_builders(
+    metadata: &Metadata,
+    columns: Option<&[usize]>,
+    capacity: usize,
+    label_maps: &HashMap<String, Arc<LabelMap>>,
+    value_labels_as_strings: bool,
+) -> Result<ColumnSetup> {
     let col_indices: Vec<usize> = match columns {
         Some(cols) => cols.to_vec(),
         None => (0..metadata.variables.len()).collect(),
@@ -900,7 +904,7 @@ fn append_labeled_int(
                 return;
             }
         }
-        builder.append_value(&v.to_string());
+        builder.append_value(v.to_string());
     } else {
         builder.append_null();
     }
@@ -918,7 +922,7 @@ fn append_labeled_float(
                 return;
             }
         }
-        builder.append_value(&v.to_string());
+        builder.append_value(v.to_string());
     } else {
         builder.append_null();
     }
@@ -977,7 +981,7 @@ pub fn read_data_frame_range_with_indicators(
     indicator_suffix: &str,
 ) -> Result<DataFrame> {
     let file = source.open_reader()?;
-    let data_offset = metadata.data_offset.ok_or_else(|| Error::MissingMetadata)?;
+    let data_offset = metadata.data_offset.ok_or(Error::MissingMetadata)?;
     let mut reader = BufReader::with_capacity(8 * 1024 * 1024, file);
 
     seek_to_data(&mut reader, data_offset, ds_format, offset == 0)?;
@@ -1089,10 +1093,8 @@ pub fn read_data_frame_range_with_indicators(
     for builder in builders {
         cols.push(builder.finish().into());
     }
-    for null_builder in null_builders {
-        if let Some(b) = null_builder {
-            cols.push(b.finish().into_series().into());
-        }
+    for b in null_builders.into_iter().flatten() {
+        cols.push(b.finish().into_series().into());
     }
 
     Ok(DataFrame::new_infer_height(cols)?)
@@ -1124,7 +1126,7 @@ fn append_value_tagged(
                 (None, Some(k)) => {
                     b.append_null();
                     let raw = rules.system_missing_int32 + k as i32;
-                    null_builder.append_value(&indicator_from_offset(
+                    null_builder.append_value(indicator_from_offset(
                         k,
                         raw,
                         label_map,
@@ -1147,7 +1149,7 @@ fn append_value_tagged(
                 (None, Some(k)) => {
                     b.append_null();
                     let raw = rules.system_missing_int32 + k as i32;
-                    null_builder.append_value(&indicator_from_offset(
+                    null_builder.append_value(indicator_from_offset(
                         k,
                         raw,
                         label_map,
@@ -1170,7 +1172,7 @@ fn append_value_tagged(
                 (None, Some(k)) => {
                     b.append_null();
                     let raw = rules.system_missing_int32 + k as i32;
-                    null_builder.append_value(&indicator_from_offset(
+                    null_builder.append_value(indicator_from_offset(
                         k,
                         raw,
                         label_map,
@@ -1193,7 +1195,7 @@ fn append_value_tagged(
                 (None, Some(k)) => {
                     b.append_null();
                     let raw = rules.system_missing_int32 + k as i32;
-                    null_builder.append_value(&indicator_from_offset(
+                    null_builder.append_value(indicator_from_offset(
                         k,
                         raw,
                         label_map,
@@ -1216,7 +1218,7 @@ fn append_value_tagged(
                 (None, Some(k)) => {
                     b.append_null();
                     let raw = rules.system_missing_int32 + k as i32;
-                    null_builder.append_value(&indicator_from_offset(
+                    null_builder.append_value(indicator_from_offset(
                         k,
                         raw,
                         label_map,
@@ -1243,7 +1245,7 @@ fn append_value_tagged(
                     builder.append_null();
                 }
                 let raw = rules.system_missing_int32 + k as i32;
-                null_builder.append_value(&indicator_from_offset(
+                null_builder.append_value(indicator_from_offset(
                     k,
                     raw,
                     label_map,

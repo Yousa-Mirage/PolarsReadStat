@@ -136,14 +136,14 @@ pub fn read_data_frame_streaming(
         while row_idx < end_row {
             let batch_rows = batch_size.min(end_row - row_idx);
             let mut builders = make_builders(batch_rows);
-            let np = build_numeric_plans(&plans, &builders);
+            let np = build_numeric_plans(plans, &builders);
             let mut added = 0usize;
             while added < batch_rows {
                 reader.read_exact(&mut row_buf)?;
                 if let Some(np) = np.as_deref() {
-                    append_numeric_row(&mut builders, &plans, np, &row_buf, endian)?;
+                    append_numeric_row(&mut builders, plans, np, &row_buf, endian)?;
                 } else {
-                    append_row(&mut builders, &plans, &row_buf, endian, metadata.encoding)?;
+                    append_row(&mut builders, plans, &row_buf, endian, metadata.encoding)?;
                 }
                 row_idx += 1;
                 added += 1;
@@ -175,7 +175,7 @@ pub fn read_data_frame_streaming(
         while row_idx < end_row {
             let batch_rows = batch_size.min(end_row - row_idx);
             let mut builders = make_builders(batch_rows);
-            let np = build_numeric_plans(&plans, &builders);
+            let np = build_numeric_plans(plans, &builders);
             let mut added = 0usize;
             while added < batch_rows {
                 let status = decompressor.read_row(&mut reader, &mut row_buf, record_len)?;
@@ -183,9 +183,9 @@ pub fn read_data_frame_streaming(
                     break;
                 }
                 if let Some(np) = np.as_deref() {
-                    append_numeric_row(&mut builders, &plans, np, &row_buf, endian)?;
+                    append_numeric_row(&mut builders, plans, np, &row_buf, endian)?;
                 } else {
-                    append_row(&mut builders, &plans, &row_buf, endian, metadata.encoding)?;
+                    append_row(&mut builders, plans, &row_buf, endian, metadata.encoding)?;
                 }
                 row_idx += 1;
                 added += 1;
@@ -210,7 +210,7 @@ pub fn read_data_frame_streaming(
         let mut out_offset = 0usize;
         let mut builders = make_builders(batch_size);
         // np depends only on column types, which are fixed — compute once and reuse.
-        let np = build_numeric_plans(&plans, &builders);
+        let np = build_numeric_plans(plans, &builders);
         let mut added = 0usize;
 
         'blocks: for entry in &entries {
@@ -240,11 +240,11 @@ pub fn read_data_frame_streaming(
                         out_offset = 0;
                         if row_idx >= start_row && row_idx < end_row {
                             if let Some(np) = np.as_deref() {
-                                append_numeric_row(&mut builders, &plans, np, &row_buf, endian)?;
+                                append_numeric_row(&mut builders, plans, np, &row_buf, endian)?;
                             } else {
                                 append_row(
                                     &mut builders,
-                                    &plans,
+                                    plans,
                                     &row_buf,
                                     endian,
                                     metadata.encoding,
@@ -394,7 +394,7 @@ impl<'a> BatchDecoder<'a> {
                         builder: StringChunkedBuilder::new(name.into(), cap),
                         num_cache: Some(Box::new(NumericStringCache::new())),
                         scratch: Vec::new(),
-                        decode_buf: Vec::new(),
+                        decode_buf: String::new(),
                     },
                     (VarType::Numeric, false) => {
                         match var.format_class {
@@ -419,7 +419,7 @@ impl<'a> BatchDecoder<'a> {
                         builder: StringChunkedBuilder::new(name.into(), cap),
                         num_cache: None,
                         scratch: Vec::new(),
-                        decode_buf: Vec::new(),
+                        decode_buf: String::new(),
                     },
                 }
             })
@@ -784,7 +784,7 @@ pub fn read_data_frame_with_reader(
                 builder: StringChunkedBuilder::new(name.into(), limit),
                 num_cache: Some(Box::new(NumericStringCache::new())),
                 scratch: Vec::new(),
-                decode_buf: Vec::new(),
+                decode_buf: String::new(),
             },
             (VarType::Numeric, false) => match var.format_class {
                 Some(FormatClass::Date) => ColumnBuilder::Date(
@@ -812,7 +812,7 @@ pub fn read_data_frame_with_reader(
                 builder: StringChunkedBuilder::new(name.into(), limit),
                 num_cache: None,
                 scratch: Vec::new(),
-                decode_buf: Vec::new(),
+                decode_buf: String::new(),
             },
         };
         let missing_set = if var.missing_strings.is_empty() {
@@ -966,7 +966,7 @@ pub fn read_data_columns_uncompressed(
                 builder: StringChunkedBuilder::new(name.into(), limit),
                 num_cache: Some(Box::new(NumericStringCache::new())),
                 scratch: Vec::new(),
-                decode_buf: Vec::new(),
+                decode_buf: String::new(),
             },
             (VarType::Numeric, false) => match var.format_class {
                 Some(FormatClass::Date) => ColumnBuilder::Date(
@@ -994,7 +994,7 @@ pub fn read_data_columns_uncompressed(
                 builder: StringChunkedBuilder::new(name.into(), limit),
                 num_cache: None,
                 scratch: Vec::new(),
-                decode_buf: Vec::new(),
+                decode_buf: String::new(),
             },
         };
         let missing_set = if var.missing_strings.is_empty() {
@@ -1026,7 +1026,7 @@ pub fn read_data_columns_uncompressed(
 
     let mut cols = Vec::with_capacity(builders.len());
     for b in builders {
-        cols.push(b.finish().into());
+        cols.push(b.finish());
     }
     Ok(cols)
 }
@@ -1238,7 +1238,7 @@ fn append_value(
                             builder.append_value(cache.insert(bits, v));
                         }
                     } else {
-                        builder.append_value(&v.to_string());
+                        builder.append_value(v.to_string());
                     }
                 }
             } else {
@@ -1249,7 +1249,7 @@ fn append_value(
                         builder.append_value(cache.insert(bits, v));
                     }
                 } else {
-                    builder.append_value(&v.to_string());
+                    builder.append_value(v.to_string());
                 }
             }
             if let Some(t0) = t0 {
@@ -1294,9 +1294,9 @@ fn append_value(
             // allocating a new Vec per row.
             if encoding == encoding_rs::UTF_8 {
                 let has_null = if in_scratch {
-                    scratch.iter().any(|b| *b == 0)
+                    scratch.contains(&0)
                 } else {
-                    buf[..short_end].iter().any(|b| *b == 0)
+                    buf[..short_end].contains(&0)
                 };
                 if has_null {
                     if in_scratch {
@@ -1337,19 +1337,17 @@ fn append_value(
             } else {
                 // Fix #2: Decode into reusable `decode_buf` to avoid a per-row String
                 // allocation. The buffer grows to the high-water mark and stays there.
+                // Malformed bytes become U+FFFD. Reserving the worst-case length
+                // lets the decoder finish in one call.
                 let input = &raw[..end];
-                let max_len = encoding
-                    .new_decoder_without_bom_handling()
+                let mut decoder = encoding.new_decoder_without_bom_handling();
+                let max_len = decoder
                     .max_utf8_buffer_length(input.len())
                     .unwrap_or_else(|| input.len().saturating_mul(4));
-                decode_buf.resize(max_len, 0);
-                let mut decoder = encoding.new_decoder_without_bom_handling();
-                let (_, _, written, _) =
-                    decoder.decode_to_utf8(input, &mut decode_buf[..max_len], true);
-                decode_buf.truncate(written);
-                // SAFETY: encoding_rs guarantees valid UTF-8 output (replacing malformed
-                // bytes with U+FFFD) when using decode_to_utf8.
-                unsafe { std::str::from_utf8_unchecked(decode_buf) }
+                decode_buf.clear();
+                decode_buf.reserve(max_len);
+                let (_, _, _) = decoder.decode_to_string(input, decode_buf, true);
+                decode_buf.as_str()
             };
             if let Some(t_decode) = t_decode {
                 add_ns(&PROFILE_DECODE_NS, t_decode.elapsed());
@@ -1361,10 +1359,7 @@ fn append_value(
             }
 
             let is_missing = (plan.missing_string_as_null && s.is_empty())
-                || plan
-                    .missing_set
-                    .as_ref()
-                    .map_or(false, |set| set.contains(s));
+                || plan.missing_set.as_ref().is_some_and(|set| set.contains(s));
             if is_missing {
                 builder.append_null();
             } else if let Some(labels) = plan.label_map.as_deref() {
@@ -1414,14 +1409,10 @@ fn is_missing_numeric(plan: &ColumnPlan, v: f64, bits: u64) -> bool {
                 return true;
             }
         }
-        if plan.missing_doubles.len() >= 3 {
-            if bits == plan.missing_double_bits.get(2).copied().unwrap_or(0) {
-                return true;
-            }
-        }
-        false
+        plan.missing_doubles.len() >= 3
+            && bits == plan.missing_double_bits.get(2).copied().unwrap_or(0)
     } else {
-        plan.missing_double_bits.iter().any(|b| *b == bits)
+        plan.missing_double_bits.contains(&bits)
     }
 }
 
@@ -1489,7 +1480,7 @@ fn missing_numeric_indicator(plan: &ColumnPlan, v: f64, bits: u64) -> Option<Str
         }
         None
     } else {
-        if plan.missing_double_bits.iter().any(|b| *b == bits) {
+        if plan.missing_double_bits.contains(&bits) {
             if let Some(label_map) = plan.label_map.as_deref() {
                 if let Some(label) = label_map.get_float_bits(bits) {
                     return Some(label.clone());
@@ -1727,7 +1718,7 @@ pub fn read_data_frame_with_indicators(
                 builder: StringChunkedBuilder::new(name.into(), limit),
                 num_cache: Some(Box::new(NumericStringCache::new())),
                 scratch: Vec::new(),
-                decode_buf: Vec::new(),
+                decode_buf: String::new(),
             },
             (VarType::Numeric, false) => match var.format_class {
                 Some(FormatClass::Date) => ColumnBuilder::Date(
@@ -1755,7 +1746,7 @@ pub fn read_data_frame_with_indicators(
                 builder: StringChunkedBuilder::new(name.into(), limit),
                 num_cache: None,
                 scratch: Vec::new(),
-                decode_buf: Vec::new(),
+                decode_buf: String::new(),
             },
         };
         let missing_set = if var.missing_strings.is_empty() {
@@ -1842,7 +1833,7 @@ pub fn read_data_frame_with_indicators(
     // Interleave main and indicator columns
     let mut cols: Vec<Column> =
         Vec::with_capacity(builders.len() + ind_builders.iter().filter(|b| b.is_some()).count());
-    for (b, ind_b) in builders.into_iter().zip(ind_builders.into_iter()) {
+    for (b, ind_b) in builders.into_iter().zip(ind_builders) {
         cols.push(b.finish().into());
         if let Some(ind_b) = ind_b {
             cols.push(Column::from(ind_b.finish().into_series()));
@@ -1943,7 +1934,7 @@ enum ColumnBuilder {
         // `scratch` is used for long-string reconstruction and UTF-8 null filtering;
         // `decode_buf` holds the UTF-8 output when transcoding from a non-UTF-8 encoding.
         scratch: Vec<u8>,
-        decode_buf: Vec<u8>,
+        decode_buf: String,
     },
 }
 

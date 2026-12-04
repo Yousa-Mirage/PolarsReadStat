@@ -90,6 +90,12 @@ version = "1.0"
 [target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies.libc]
 version = "0.2"
 
-# Upstream code: don't fail our `cargo clippy -- -D warnings` on its style.
 [lints.clippy]
-all = { level = "allow", priority = -1 }
+expect_used = "deny"
+unwrap_used = "deny"
+# The readers thread many independent read options through each layer.
+too_many_arguments = "allow"
+
+[lints.rust]
+unsafe_code = "forbid"
+warnings = "deny"

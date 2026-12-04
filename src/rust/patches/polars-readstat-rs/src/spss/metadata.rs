@@ -60,7 +60,7 @@ fn prescan_char_encoding_inner<R: Read + Seek>(
                 let n_missing = read_i32(&buf[8..12], header.endian);
                 if has_label != 0 {
                     let len = read_u32(reader, header.endian).ok()? as usize;
-                    let padded = ((len + 3) / 4) * 4;
+                    let padded = len.div_ceil(4) * 4;
                     drain(reader, padded).ok()?;
                 }
                 let abs_missing = n_missing.unsigned_abs() as usize;
@@ -116,7 +116,7 @@ fn prescan_char_encoding_inner<R: Read + Seek>(
                     drain(reader, data_len).ok()?;
                 }
             }
-            REC_TYPE_DICT_TERMINATION | _ => break,
+            _ => break,
         }
     }
     fallback_encoding
@@ -315,7 +315,7 @@ fn coalesce_very_long_strings(
             continue;
         }
 
-        let n_segments = (string_len + 251) / 252;
+        let n_segments = string_len.div_ceil(252);
         if n_segments <= 1 {
             i += 1;
             continue;
@@ -345,7 +345,7 @@ fn read_variable_record<R: Read + Seek>(
     header: &Header,
     encoding: &'static encoding_rs::Encoding,
     last_var_index: Option<usize>,
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
     acc: &mut MetadataAccumulator,
     current_offset: &mut usize,
 ) -> Result<Option<ColumnPlan>> {
@@ -386,7 +386,7 @@ fn read_variable_record<R: Read + Seek>(
     let mut label: Option<String> = None;
     if has_label != 0 {
         let len = read_u32(reader, header.endian)? as usize;
-        let padded = ((len + 3) / 4) * 4;
+        let padded = len.div_ceil(4) * 4;
         let mut label_buf = vec![0u8; padded];
         reader.read_exact(&mut label_buf)?;
         let raw = &label_buf[..len.min(label_buf.len())];
@@ -490,7 +490,7 @@ fn parse_variable_display_parameters(
     data: &[u8],
     header: &Header,
     count: usize,
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
     acc: &mut MetadataAccumulator,
 ) -> Result<()> {
     if count == 0 || data.len() < count * 4 {
@@ -571,7 +571,7 @@ fn read_value_label_record<R: Read + Seek>(
     reader: &mut R,
     header: &Header,
     encoding: &'static encoding_rs::Encoding,
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
     acc: &mut MetadataAccumulator,
     value_labels_out: &mut Vec<crate::spss::types::ValueLabel>,
     label_set_index: &mut usize,
@@ -626,7 +626,7 @@ fn read_value_label_record<R: Read + Seek>(
     let mut codes = Vec::with_capacity(entry_count);
     let mut code_labels = Vec::with_capacity(entry_count);
 
-    for (raw, label) in raw_values.into_iter().zip(labels.into_iter()) {
+    for (raw, label) in raw_values.into_iter().zip(labels) {
         if is_string {
             let s = decode_string(&raw, header.endian, encoding);
             codes.push(s.clone());
@@ -671,9 +671,9 @@ fn parse_integer_info_encoding(
 }
 
 fn redecode_all(
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
     acc: &mut MetadataAccumulator,
-    value_labels: &mut Vec<crate::spss::types::ValueLabel>,
+    value_labels: &mut [crate::spss::types::ValueLabel],
     from: &'static encoding_rs::Encoding,
     to: &'static encoding_rs::Encoding,
 ) {
@@ -703,7 +703,7 @@ fn redecode_all(
 
 fn parse_very_long_string_record(
     data: &[u8],
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
     ghosts: &mut Vec<bool>,
 ) -> Result<()> {
     ghosts.resize(variables.len(), false);
@@ -741,7 +741,7 @@ fn parse_very_long_string_record(
             .or_else(|| (0..cursor).find(|&i| matches(i)));
         if let Some(idx) = found {
             variables[idx].string_len = len;
-            let n_segments = (len + 251) / 252;
+            let n_segments = len.div_ceil(252);
             if len > 255 && n_segments > 1 {
                 let last = (idx + n_segments).min(variables.len());
                 for g in ghosts[idx + 1..last].iter_mut() {
@@ -758,7 +758,7 @@ fn parse_very_long_string_record(
 
 fn flush_long_names(
     pending: &mut Option<Vec<u8>>,
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
     acc: &mut MetadataAccumulator,
     ghosts: &[bool],
 ) -> Result<()> {
@@ -770,7 +770,7 @@ fn flush_long_names(
 
 fn parse_long_variable_names_record(
     data: &[u8],
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
     acc: &mut MetadataAccumulator,
     ghosts: &[bool],
 ) -> Result<()> {
@@ -814,7 +814,7 @@ fn parse_long_string_value_labels(
     data: &[u8],
     header: &Header,
     encoding: &'static encoding_rs::Encoding,
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
     acc: &mut MetadataAccumulator,
     value_labels_out: &mut Vec<crate::spss::types::ValueLabel>,
     label_set_index: &mut usize,
@@ -890,7 +890,7 @@ fn parse_long_string_missing_values(
     data: &[u8],
     header: &Header,
     encoding: &'static encoding_rs::Encoding,
-    variables: &mut Vec<ColumnPlan>,
+    variables: &mut [ColumnPlan],
 ) -> Result<()> {
     let name_to_idx: std::collections::HashMap<String, usize> = variables
         .iter()
@@ -948,7 +948,8 @@ fn read_u32<R: Read>(reader: &mut R, endian: Endian) -> Result<u32> {
 }
 
 fn read_i32(buf: &[u8], endian: Endian) -> i32 {
-    let bytes: [u8; 4] = buf.try_into().expect("i32 slice");
+    let mut bytes = [0u8; 4];
+    bytes.copy_from_slice(buf);
     match endian {
         Endian::Little => i32::from_le_bytes(bytes),
         Endian::Big => i32::from_be_bytes(bytes),
@@ -966,7 +967,8 @@ fn read_u32_from(data: &[u8], offset: usize, endian: Endian) -> Result<u32> {
     if offset + 4 > data.len() {
         return Err(Error::ParseError("read_u32_from out of bounds".to_string()));
     }
-    let bytes: [u8; 4] = data[offset..offset + 4].try_into().expect("u32 slice");
+    let mut bytes = [0u8; 4];
+    bytes.copy_from_slice(&data[offset..offset + 4]);
     Ok(match endian {
         Endian::Little => u32::from_le_bytes(bytes),
         Endian::Big => u32::from_be_bytes(bytes),
@@ -979,7 +981,8 @@ fn read_name(buf: &[u8]) -> String {
 }
 
 fn read_f64(buf: &[u8], endian: Endian) -> f64 {
-    let bytes: [u8; 8] = buf.try_into().expect("f64 slice");
+    let mut bytes = [0u8; 8];
+    bytes.copy_from_slice(buf);
     match endian {
         Endian::Little => f64::from_le_bytes(bytes),
         Endian::Big => f64::from_be_bytes(bytes),

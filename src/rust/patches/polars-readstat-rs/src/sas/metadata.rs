@@ -123,7 +123,7 @@ fn read_metadata_inner<R: Read + Seek>(
         let buf = Buffer::from_slice(page_buffer, endian);
 
         for subheader in subheaders.iter() {
-            metadata_builder.process_subheader(&buf, &subheader, format)?;
+            metadata_builder.process_subheader(&buf, subheader, format)?;
         }
 
         // For MIX pages in fast mode, stop if we can tell this page is data-bearing.
@@ -150,40 +150,38 @@ fn read_metadata_inner<R: Read + Seek>(
         // are available even when the ROW_SIZE subheader lives on this same page.
         if matches!(page_header.page_type, PageType::Mix) {
             if let (Some(row_length), Some(mix_row_count)) = (
-                metadata_builder.row_length,
+                metadata_builder.row_length.filter(|&v| v > 0),
                 metadata_builder.mix_page_row_count,
             ) {
-                if row_length > 0 {
-                    let data_start = mix_page_data_start(
+                let data_start = mix_page_data_start(
+                    page_buffer,
+                    header.sas_release.as_str(),
+                    page_bit_offset,
+                    page_header.subheader_count as usize,
+                    integer_size,
+                );
+                let available = header.page_length.saturating_sub(data_start);
+                let max_fit = available / row_length;
+                // As the DataReader reads the page: the ROW_SIZE page row count, capped
+                // at the file's rows and at what fits, less deleted rows.
+                let total_rows = metadata_builder.row_count.unwrap_or(mix_row_count);
+                let bitmap_rows = mix_row_count.min(total_rows);
+                let rows = max_fit.min(bitmap_rows);
+                let added = if page_header.has_deleted_rows {
+                    crate::data::live_rows_on_flagged_page(
                         page_buffer,
-                        header.sas_release.as_str(),
-                        page_bit_offset,
-                        page_header.subheader_count as usize,
-                        integer_size,
-                    );
-                    let available = header.page_length.saturating_sub(data_start);
-                    let max_fit = available / row_length;
-                    // As the DataReader reads the page: the ROW_SIZE page row count, capped
-                    // at the file's rows and at what fits, less deleted rows.
-                    let total_rows = metadata_builder.row_count.unwrap_or(mix_row_count);
-                    let bitmap_rows = mix_row_count.min(total_rows);
-                    let rows = max_fit.min(bitmap_rows);
-                    let added = if page_header.has_deleted_rows {
-                        crate::data::live_rows_on_flagged_page(
-                            page_buffer,
-                            format,
-                            endian,
-                            data_start,
-                            bitmap_rows,
-                            row_length,
-                            rows,
-                        )?
-                        .len()
-                    } else {
-                        rows
-                    };
-                    mix_data_rows += added;
-                }
+                        format,
+                        endian,
+                        data_start,
+                        bitmap_rows,
+                        row_length,
+                        rows,
+                    )?
+                    .len()
+                } else {
+                    rows
+                };
+                mix_data_rows += added;
             }
         }
 

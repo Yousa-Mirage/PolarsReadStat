@@ -73,19 +73,15 @@ fn read_xmlish_header<R: Read>(reader: &mut R) -> Result<Header> {
     };
 
     let nvars = if ds_format >= 119 {
-        let n = read_u32_tagged(reader, endian, b"<K>", b"</K>")?;
-        n
+        read_u32_tagged(reader, endian, b"<K>", b"</K>")?
     } else {
-        let n = read_u16_tagged(reader, endian, b"<K>", b"</K>")? as u32;
-        n
+        read_u16_tagged(reader, endian, b"<K>", b"</K>")? as u32
     };
 
     let nobs = if ds_format >= 118 {
-        let n = read_u64_tagged(reader, endian, b"<N>", b"</N>")?;
-        n
+        read_u64_tagged(reader, endian, b"<N>", b"</N>")?
     } else {
-        let n = read_u32_tagged(reader, endian, b"<N>", b"</N>")? as u64;
-        n
+        read_u32_tagged(reader, endian, b"<N>", b"</N>")? as u64
     };
 
     Ok(Header {

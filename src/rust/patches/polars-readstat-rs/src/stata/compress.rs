@@ -119,7 +119,7 @@ pub fn compress_df(df: &DataFrame, opts: CompressOptions) -> Result<DataFrame> {
             continue;
         }
 
-        if s.len() > 0 && s.null_count() == s.len() && opts.cast_all_null_to_boolean {
+        if !s.is_empty() && s.null_count() == s.len() && opts.cast_all_null_to_boolean {
             let casted = s.cast(&DataType::Boolean).map_err(Error::Polars)?;
             out_cols.push(casted.into_column());
             continue;
@@ -228,22 +228,18 @@ fn all_integers(series: &Series) -> Result<bool> {
     match series.dtype() {
         DataType::Float32 => {
             let ca = series.f32().map_err(Error::Polars)?;
-            for v in ca.iter() {
-                if let Some(v) = v {
-                    if v.fract() != 0.0 {
-                        return Ok(false);
-                    }
+            for v in ca.iter().flatten() {
+                if v.fract() != 0.0 {
+                    return Ok(false);
                 }
             }
             Ok(true)
         }
         DataType::Float64 => {
             let ca = series.f64().map_err(Error::Polars)?;
-            for v in ca.iter() {
-                if let Some(v) = v {
-                    if v.fract() != 0.0 {
-                        return Ok(false);
-                    }
+            for v in ca.iter().flatten() {
+                if v.fract() != 0.0 {
+                    return Ok(false);
                 }
             }
             Ok(true)
@@ -259,30 +255,26 @@ fn min_max_f64(series: &Series) -> Result<(Option<f64>, Option<f64>)> {
     match series.dtype() {
         DataType::Float32 => {
             let ca = series.f32().map_err(Error::Polars)?;
-            for v in ca.iter() {
-                if let Some(v) = v {
-                    let v = v as f64;
-                    any = true;
-                    if v < min {
-                        min = v;
-                    }
-                    if v > max {
-                        max = v;
-                    }
+            for v in ca.iter().flatten() {
+                let v = v as f64;
+                any = true;
+                if v < min {
+                    min = v;
+                }
+                if v > max {
+                    max = v;
                 }
             }
         }
         _ => {
             let ca = series.f64().map_err(Error::Polars)?;
-            for v in ca.iter() {
-                if let Some(v) = v {
-                    any = true;
-                    if v < min {
-                        min = v;
-                    }
-                    if v > max {
-                        max = v;
-                    }
+            for v in ca.iter().flatten() {
+                any = true;
+                if v < min {
+                    min = v;
+                }
+                if v > max {
+                    max = v;
                 }
             }
         }
@@ -339,16 +331,14 @@ fn min_max_i64(series: &Series) -> Result<(Option<i64>, Option<i64>)> {
 fn is_all_midnight(series: &Series, unit: TimeUnit) -> Result<bool> {
     let day_ms = 86_400_000i64;
     let ca = series.datetime().map_err(Error::Polars)?;
-    for v in ca.phys.iter() {
-        if let Some(v) = v {
-            let millis = match unit {
-                TimeUnit::Milliseconds => v,
-                TimeUnit::Microseconds => v / 1_000,
-                TimeUnit::Nanoseconds => v / 1_000_000,
-            };
-            if millis % day_ms != 0 {
-                return Ok(false);
-            }
+    for v in ca.phys.iter().flatten() {
+        let millis = match unit {
+            TimeUnit::Milliseconds => v,
+            TimeUnit::Microseconds => v / 1_000,
+            TimeUnit::Nanoseconds => v / 1_000_000,
+        };
+        if millis % day_ms != 0 {
+            return Ok(false);
         }
     }
     Ok(true)

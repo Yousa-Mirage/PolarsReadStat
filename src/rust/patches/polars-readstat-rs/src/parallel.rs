@@ -139,7 +139,10 @@ impl ParallelBatches {
 
     fn wait(&mut self) -> JobResult {
         if POOL.current_thread_index().is_none() {
-            return self.rx.recv().expect("scheduler keeps a sender alive");
+            return match self.rx.recv() {
+                Ok(msg) => msg,
+                Err(_) => unreachable!("scheduler keeps a sender alive"),
+            };
         }
         // On a pool thread: run other queued work (possibly our own jobs) while waiting.
         loop {

@@ -661,21 +661,12 @@ fn read_por_data<R: Read>(
         .into_iter()
         .map(|b| match b {
             ColBuilder::Float(b) => b.finish().into_series(),
-            ColBuilder::DateI32(b) => b
-                .finish()
-                .into_series()
-                .cast(&DataType::Date)
-                .expect("cast to Date"),
+            ColBuilder::DateI32(b) => b.finish().into_date().into_series(),
             ColBuilder::DatetimeI64(b) => b
                 .finish()
-                .into_series()
-                .cast(&DataType::Datetime(TimeUnit::Milliseconds, None))
-                .expect("cast to Datetime"),
-            ColBuilder::TimeI64(b) => b
-                .finish()
-                .into_series()
-                .cast(&DataType::Time)
-                .expect("cast to Time"),
+                .into_datetime(TimeUnit::Milliseconds, None)
+                .into_series(),
+            ColBuilder::TimeI64(b) => b.finish().into_time().into_series(),
             ColBuilder::DurationI64(b) => b
                 .finish()
                 .into_duration(TimeUnit::Microseconds)
@@ -692,9 +683,6 @@ fn read_por_data<R: Read>(
 
 /// Build the output `Schema` for an SPSS .por file directly from its
 /// metadata — no data is read, so this is correct even for a zero-row file.
-/// Shared by [`PorScan::schema`] (lazy, path-based) and callers that only
-/// have already-loaded [`PorMetadata`] (e.g. a bytes-backed read, which has
-/// no lazy-scan equivalent).
 pub fn schema_from_por_metadata(meta: &PorMetadata) -> Schema {
     let mut schema = Schema::with_capacity(meta.variables.len());
     for v in &meta.variables {

@@ -156,8 +156,8 @@ impl<'a> ReadBuilder<'a> {
         } else {
             Some(1)
         };
-        let mut iter = crate::spss::polars_output::spss_batch_iter_with_reader(
-            &self.reader,
+        let iter = crate::spss::polars_output::spss_batch_iter_with_reader(
+            self.reader,
             self.reader.source(),
             threads,
             self.missing_string_as_null,
@@ -172,7 +172,7 @@ impl<'a> ReadBuilder<'a> {
         )
         .map_err(|e| Error::ParseError(e.to_string()))?;
 
-        while let Some(batch) = iter.next() {
+        for batch in iter {
             let batch = batch.map_err(|e| Error::ParseError(e.to_string()))?;
             if !on_batch(batch) {
                 break;
@@ -190,8 +190,8 @@ impl<'a> ReadBuilder<'a> {
         } else {
             Some(1)
         };
-        let mut iter = crate::spss::polars_output::spss_batch_iter_with_reader(
-            &self.reader,
+        let iter = crate::spss::polars_output::spss_batch_iter_with_reader(
+            self.reader,
             self.reader.source(),
             threads,
             self.missing_string_as_null,
@@ -207,7 +207,7 @@ impl<'a> ReadBuilder<'a> {
         .map_err(|e| Error::ParseError(e.to_string()))?;
 
         let mut df: Option<DataFrame> = None;
-        while let Some(batch) = iter.next() {
+        for batch in iter {
             let batch = batch.map_err(|e| Error::ParseError(e.to_string()))?;
             if let Some(acc) = df.as_mut() {
                 acc.vstack_mut(&batch)

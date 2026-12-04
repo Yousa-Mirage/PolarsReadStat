@@ -34,7 +34,7 @@ pub trait ReadSource: Send + Sync + 'static {
     /// `fs::metadata(path).len()`, which has no equivalent for a non-file
     /// source. The default implementation opens a reader and seeks to the
     /// end; concrete sources override it with something cheaper.
-    fn len(&self) -> std::io::Result<u64> {
+    fn byte_len(&self) -> std::io::Result<u64> {
         let mut r = self.open_reader()?;
         r.seek(SeekFrom::End(0))
     }
@@ -60,7 +60,7 @@ impl ReadSource for LocalFileSource {
         Ok(Box::new(std::fs::File::open(&self.0)?))
     }
 
-    fn len(&self) -> std::io::Result<u64> {
+    fn byte_len(&self) -> std::io::Result<u64> {
         Ok(std::fs::metadata(&self.0)?.len())
     }
 }
@@ -82,7 +82,7 @@ impl ReadSource for InMemorySource {
         Ok(Box::new(Cursor::new(Arc::clone(&self.0))))
     }
 
-    fn len(&self) -> std::io::Result<u64> {
+    fn byte_len(&self) -> std::io::Result<u64> {
         Ok(self.0.len() as u64)
     }
 }
@@ -118,8 +118,8 @@ mod tests {
         let file_source = LocalFileSource::new(&path);
         let mem_source = InMemorySource::new(bytes.clone());
 
-        assert_eq!(file_source.len().unwrap(), bytes.len() as u64);
-        assert_eq!(mem_source.len().unwrap(), bytes.len() as u64);
+        assert_eq!(file_source.byte_len().unwrap(), bytes.len() as u64);
+        assert_eq!(mem_source.byte_len().unwrap(), bytes.len() as u64);
     }
 
     #[test]

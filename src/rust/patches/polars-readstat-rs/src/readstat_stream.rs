@@ -87,7 +87,7 @@ pub fn readstat_batch_iter_with_offset(
             cols.retain(|c| c != name);
         }
     }
-    let columns = columns.and_then(|cols| if cols.is_empty() { None } else { Some(cols) });
+    let columns = columns.filter(|cols| !cols.is_empty());
 
     let chunk_size = batch_size.or(opts.chunk_size);
     let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);
@@ -212,7 +212,7 @@ pub fn readstat_batch_iter_from_source_with_offset(
             cols.retain(|c| c != name);
         }
     }
-    let columns = columns.and_then(|cols| if cols.is_empty() { None } else { Some(cols) });
+    let columns = columns.filter(|cols| !cols.is_empty());
 
     let chunk_size = batch_size.or(opts.chunk_size);
     let missing_string_as_null = opts.missing_string_as_null.unwrap_or(true);

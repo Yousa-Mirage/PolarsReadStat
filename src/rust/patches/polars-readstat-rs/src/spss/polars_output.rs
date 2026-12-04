@@ -7,61 +7,6 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::Arc;
 
-#[cfg(test)]
-mod tests {
-    use super::spss_batch_iter;
-    use std::path::PathBuf;
-
-    fn small_spss_path() -> PathBuf {
-        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join("spss")
-            .join("data");
-        let candidates = [
-            base.join("sample.sav"),
-            base.join("labelled-num.sav"),
-            base.join("missing_test.sav"),
-        ];
-        for path in candidates {
-            if path.exists() {
-                return path;
-            }
-        }
-        base.join("sample.sav")
-    }
-
-    #[test]
-    fn test_spss_batch_streaming() {
-        let path = small_spss_path();
-        if !path.exists() {
-            return;
-        }
-        let mut iter = spss_batch_iter(
-            path,
-            None,
-            true,
-            true,
-            Some(10),
-            false,
-            None,
-            None,
-            0,
-            Some(25),
-            None,
-        )
-        .expect("batch iter");
-        let mut batches = 0usize;
-        let mut rows = 0usize;
-        while let Some(batch) = iter.next() {
-            let df = batch.expect("batch");
-            rows += df.height();
-            batches += 1;
-        }
-        assert!(batches >= 1);
-        assert!(rows <= 25);
-    }
-}
-
 pub(crate) type SpssBatchIter = Box<dyn Iterator<Item = PolarsResult<DataFrame>> + Send>;
 
 // For compressed SPSS files: reads the full range sequentially in a background
@@ -256,7 +201,7 @@ pub(crate) fn spss_batch_iter_with_reader(
     }
 
     if reader.compression() == 0 && n_threads > 1 && total >= 1000 {
-        let total_chunks = (total + batch_size - 1) / batch_size;
+        let total_chunks = total.div_ceil(batch_size);
         let metadata = Arc::new(reader.metadata().clone());
         let endian = reader.endian();
         let bias = reader.header().bias;
@@ -517,4 +462,59 @@ fn build_schema(metadata: &crate::spss::types::Metadata, value_labels_as_strings
         schema.with_column(var.name.as_str().into(), dtype);
     }
     schema
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spss_batch_iter;
+    use std::path::PathBuf;
+
+    fn small_spss_path() -> PathBuf {
+        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("spss")
+            .join("data");
+        let candidates = [
+            base.join("sample.sav"),
+            base.join("labelled-num.sav"),
+            base.join("missing_test.sav"),
+        ];
+        for path in candidates {
+            if path.exists() {
+                return path;
+            }
+        }
+        base.join("sample.sav")
+    }
+
+    #[test]
+    fn test_spss_batch_streaming() {
+        let path = small_spss_path();
+        if !path.exists() {
+            return;
+        }
+        let iter = spss_batch_iter(
+            path,
+            None,
+            true,
+            true,
+            Some(10),
+            false,
+            None,
+            None,
+            0,
+            Some(25),
+            None,
+        )
+        .expect("batch iter");
+        let mut batches = 0usize;
+        let mut rows = 0usize;
+        for batch in iter {
+            let df = batch.expect("batch");
+            rows += df.height();
+            batches += 1;
+        }
+        assert!(batches >= 1);
+        assert!(rows <= 25);
+    }
 }

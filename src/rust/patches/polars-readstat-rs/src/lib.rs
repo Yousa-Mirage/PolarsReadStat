@@ -174,25 +174,13 @@ impl Default for ScanOptions {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CompressOptionsLite {
     pub enabled: bool,
     pub cols: Option<Vec<String>>,
     pub compress_numeric: bool,
     pub datetime_to_date: bool,
     pub string_to_numeric: bool,
-}
-
-impl Default for CompressOptionsLite {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            cols: None,
-            compress_numeric: false,
-            datetime_to_date: false,
-            string_to_numeric: false,
-        }
-    }
 }
 
 /// Check that adding informative null indicator columns won't collide with existing column names.
@@ -467,15 +455,16 @@ pub fn compress_df_if_enabled(
     if !opts.enabled {
         return Ok(df.clone());
     }
-    let mut compress_opts = CompressOptions::default();
-    compress_opts.compress_numeric = opts.compress_numeric;
-    compress_opts.check_date_time = opts.datetime_to_date;
-    compress_opts.check_string = opts.string_to_numeric;
-    compress_opts.check_string_only = false;
-    compress_opts.cast_all_null_to_boolean = true;
-    compress_opts.no_boolean = false;
-    compress_opts.cols = opts.cols.clone();
-    compress_opts.use_stata_bounds = false;
+    let compress_opts = CompressOptions {
+        compress_numeric: opts.compress_numeric,
+        check_date_time: opts.datetime_to_date,
+        check_string: opts.string_to_numeric,
+        check_string_only: false,
+        cast_all_null_to_boolean: true,
+        no_boolean: false,
+        cols: opts.cols.clone(),
+        use_stata_bounds: false,
+    };
     compress_df(df, compress_opts).map_err(|e| e.to_string())
 }
 

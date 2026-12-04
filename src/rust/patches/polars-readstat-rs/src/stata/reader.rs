@@ -109,7 +109,7 @@ impl StataReader {
         } else {
             Some(1)
         };
-        let mut iter = crate::stata::polars_output::stata_batch_iter_with_reader(
+        let iter = crate::stata::polars_output::stata_batch_iter_with_reader(
             self,
             self.source(),
             threads,
@@ -126,7 +126,7 @@ impl StataReader {
         .map_err(|e| crate::stata::error::Error::ParseError(e.to_string()))?;
 
         let mut df: Option<DataFrame> = None;
-        while let Some(batch) = iter.next() {
+        for batch in iter {
             let batch = batch.map_err(|e| crate::stata::error::Error::ParseError(e.to_string()))?;
             if let Some(acc) = df.as_mut() {
                 acc.vstack_mut(&batch)?;

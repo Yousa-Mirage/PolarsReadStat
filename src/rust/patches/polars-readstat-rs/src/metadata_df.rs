@@ -143,6 +143,10 @@ impl MetadataAccumulator {
         self.names.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.names.is_empty()
+    }
+
     /// Re-encode string fields that were originally decoded with `from` encoding.
     /// Called when an SPSS file's encoding extension record overrides the initial assumption.
     pub fn redecode_strings(
@@ -150,15 +154,11 @@ impl MetadataAccumulator {
         from: &'static encoding_rs::Encoding,
         to: &'static encoding_rs::Encoding,
     ) {
-        for label in &mut self.labels {
-            if let Some(s) = label {
-                *s = redecode(s, from, to);
-            }
+        for s in self.labels.iter_mut().flatten() {
+            *s = redecode(s, from, to);
         }
-        for vl_name in &mut self.var_value_label_names {
-            if let Some(s) = vl_name {
-                *s = redecode(s, from, to);
-            }
+        for s in self.var_value_label_names.iter_mut().flatten() {
+            *s = redecode(s, from, to);
         }
         let old_groups: HashMap<String, (Vec<String>, Vec<String>)> =
             std::mem::take(&mut self.value_label_groups);

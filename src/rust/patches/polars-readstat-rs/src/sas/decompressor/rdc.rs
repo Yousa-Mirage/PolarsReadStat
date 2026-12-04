@@ -132,7 +132,7 @@ impl RdcDecompressor {
                             expected_output_size,
                         )?;
                     }
-                    _ if cmd >= 3 && cmd <= 15 => {
+                    _ if (3..=15).contains(&cmd) => {
                         // Short pattern: copy cmd bytes from history
                         if src_pos >= input.len() {
                             break;

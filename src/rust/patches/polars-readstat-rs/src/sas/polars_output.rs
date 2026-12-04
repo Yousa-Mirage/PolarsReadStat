@@ -20,7 +20,7 @@ pub struct DataFrameBuilder {
     /// Reused across `add_row_raw` calls to decode each string cell without a
     /// fresh heap allocation per cell (most SAS files are dominated by narrow
     /// flag/code character columns, so per-cell allocation is the hot cost).
-    str_scratch: Vec<u8>,
+    str_scratch: String,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -96,7 +96,7 @@ impl DataFrameBuilder {
         Self {
             columns_meta,
             buffers,
-            str_scratch: Vec::new(),
+            str_scratch: String::new(),
         }
     }
 
@@ -116,7 +116,7 @@ impl DataFrameBuilder {
         Self {
             columns_meta,
             buffers,
-            str_scratch: Vec::new(),
+            str_scratch: String::new(),
         }
     }
 
@@ -221,12 +221,8 @@ impl DataFrameBuilder {
                             plan.encoding,
                             &mut self.str_scratch,
                         );
-                        // decode_string_into always emits valid UTF-8 (encoding_rs's
-                        // guarantee, plus the hand-rolled Latin-1 branch does too).
-                        let s = std::str::from_utf8(&self.str_scratch)
-                            .expect("decode_string_into always produces valid UTF-8");
                         if let ColumnBuffer::Character(b) = &mut self.buffers[pos] {
-                            b.append_value(s);
+                            b.append_value(&self.str_scratch);
                         }
                     }
                 }
@@ -236,7 +232,7 @@ impl DataFrameBuilder {
 
     pub fn build(self) -> Result<DataFrame> {
         let mut columns = Vec::with_capacity(self.columns_meta.len());
-        for (_column, buffer) in self.columns_meta.iter().zip(self.buffers.into_iter()) {
+        for (_column, buffer) in self.columns_meta.iter().zip(self.buffers) {
             let series = match buffer {
                 ColumnBuffer::Numeric(builder) => builder.finish().into_series(),
                 ColumnBuffer::Date(builder) => {
@@ -813,24 +809,25 @@ impl Iterator for SerialSasBatchIter {
             Err(e) => return Some(Err(PolarsError::ComputeError(e.to_string().into()))),
         };
 
-        let df = if !has_inds {
-            Ok(base_df)
-        } else {
-            // Append indicator columns and apply informative null mode.
-            let ind_series: Vec<Column> = ind_builders
-                .into_iter()
-                .map(|b| b.finish().into_series().into())
-                .collect();
-            let ind_df = match DataFrame::new_infer_height(ind_series) {
-                Ok(df) => df,
-                Err(e) => return Some(Err(e)),
-            };
-            let df_with_inds = match base_df.hstack(ind_df.columns()) {
-                Ok(df) => df,
-                Err(e) => return Some(Err(e)),
-            };
-            let null_opts = self.null_opts.as_ref().unwrap();
-            crate::apply_informative_null_mode(df_with_inds, &null_opts.mode, &self.null_pairs)
+        // Indicator columns exist only in informative-null mode.
+        let df = match self.null_opts.as_ref() {
+            Some(null_opts) if has_inds => {
+                // Append indicator columns and apply informative null mode.
+                let ind_series: Vec<Column> = ind_builders
+                    .into_iter()
+                    .map(|b| b.finish().into_series().into())
+                    .collect();
+                let ind_df = match DataFrame::new_infer_height(ind_series) {
+                    Ok(df) => df,
+                    Err(e) => return Some(Err(e)),
+                };
+                let df_with_inds = match base_df.hstack(ind_df.columns()) {
+                    Ok(df) => df,
+                    Err(e) => return Some(Err(e)),
+                };
+                crate::apply_informative_null_mode(df_with_inds, &null_opts.mode, &self.null_pairs)
+            }
+            _ => Ok(base_df),
         };
 
         let df = match df {
@@ -1041,17 +1038,9 @@ fn sas_batch_iter_unchecked(
         let eligible_names: Vec<&str> = match col_indices.as_deref() {
             Some(idx) => idx
                 .iter()
-                .map(|&i| reader.metadata().columns[i].name.as_str())
-                .filter(|_| true)
-                .zip(
-                    col_indices
-                        .as_deref()
-                        .unwrap()
-                        .iter()
-                        .map(|&i| &reader.metadata().columns[i]),
-                )
-                .filter(|(_, c)| c.col_type == crate::types::ColumnType::Numeric)
-                .map(|(name, _)| name)
+                .map(|&i| &reader.metadata().columns[i])
+                .filter(|c| c.col_type == crate::types::ColumnType::Numeric)
+                .map(|c| c.name.as_str())
                 .collect(),
             None => reader
                 .metadata()
@@ -1147,7 +1136,7 @@ fn sas_batch_iter_unchecked(
     // still just a stat(2) (see `LocalFileSource::len`); other sources provide their own
     // cheap-or-not implementation of `ReadSource::len`.
     let total_pages = {
-        let file_len = source.len().unwrap_or(0);
+        let file_len = source.byte_len().unwrap_or(0);
         let data_bytes = file_len.saturating_sub(header.header_length as u64);
         (data_bytes / header.page_length as u64) as usize
     };
@@ -1373,15 +1362,12 @@ pub fn schema_from_sas_metadata(
                     .iter()
                     .map(|(m, i)| (m.as_str(), i.as_str()))
                     .collect();
-                let existing_names: Vec<String> =
-                    schema.iter_names().map(|n| n.to_string()).collect();
-                let mut new_schema = Schema::with_capacity(existing_names.len() + pairs.len());
-                for name in &existing_names {
+                let mut new_schema = Schema::with_capacity(schema.len() + pairs.len());
+                for (name, dt) in schema.iter() {
                     if indicator_set.contains(name.as_str()) {
                         continue;
                     }
-                    let dt = schema.get(name.as_str()).unwrap().clone();
-                    new_schema.with_column(name.as_str().into(), dt);
+                    new_schema.with_column(name.clone(), dt.clone());
                     if let Some(&ind) = main_to_ind.get(name.as_str()) {
                         new_schema.with_column(ind.into(), DataType::String);
                     }
@@ -1467,7 +1453,7 @@ mod tests {
         if !path.exists() {
             return;
         }
-        let mut iter = sas_batch_iter(
+        let iter = sas_batch_iter(
             path,
             None,
             true,
@@ -1482,7 +1468,7 @@ mod tests {
         .expect("batch iter");
         let mut batches = 0usize;
         let mut rows = 0usize;
-        while let Some(batch) = iter.next() {
+        for batch in iter {
             let df = batch.expect("batch");
             rows += df.height();
             batches += 1;

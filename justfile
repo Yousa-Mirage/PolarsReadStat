@@ -13,7 +13,7 @@ format:
 check:
     @jarl check .
     @Rscript -e "devtools::spell_check()"
-    @cargo clippy --manifest-path src/rust/Cargo.toml -- -D warnings
+    @cargo clippy --manifest-path src/rust/Cargo.toml --workspace --all-targets -- -D warnings
     @echo "✅ All checks passed!"
 
 clean:

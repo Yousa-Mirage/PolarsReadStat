@@ -840,7 +840,7 @@ pub(crate) fn mix_page_data_start(
     if offset % 8 == 4 {
         if let Some(pad) = page_buffer.get(offset..offset + 4) {
             let vendor_is_stat_transfer = is_stat_transfer_release(sas_release);
-            let pad_is_zero_or_space = pad == [0, 0, 0, 0] || pad == [b' ', b' ', b' ', b' '];
+            let pad_is_zero_or_space = pad == [0, 0, 0, 0] || pad == *b"    ";
             if !vendor_is_stat_transfer || pad_is_zero_or_space {
                 offset += 4;
             }
@@ -988,7 +988,7 @@ mod tests {
             let be_bytes = bits.to_be_bytes();
             let sign = (bits >> 63) & 1;
             let type_byte = (bits >> 40) & 0xff;
-            let as_char = if type_byte >= 0x41 && type_byte <= 0x7a {
+            let as_char = if (0x41..=0x7a).contains(&type_byte) {
                 (type_byte as u8) as char
             } else {
                 '?'
