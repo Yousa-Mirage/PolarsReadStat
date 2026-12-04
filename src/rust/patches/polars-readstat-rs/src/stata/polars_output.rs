@@ -206,7 +206,12 @@ pub(crate) fn stata_batch_iter_with_reader(
     let max_rows = reader.metadata().row_count.saturating_sub(offset as u64) as usize;
     let total = n_rows.unwrap_or(max_rows).min(max_rows);
     let batch_size = chunk_size.map(|n| n.max(1)).unwrap_or_else(|| {
-        let row_bytes = reader.metadata().storage_widths.iter().map(|w| *w as usize).sum();
+        let row_bytes = reader
+            .metadata()
+            .storage_widths
+            .iter()
+            .map(|w| *w as usize)
+            .sum();
         crate::default_batch_rows(row_bytes)
     });
 
@@ -644,15 +649,13 @@ pub(crate) fn apply_stata_time_formats(
             continue;
         }
         let out: Series = match kind {
-            StataTimeFormatKind::Date(StataDateUnit::Day) => {
-                map_i64(df, name, |v| {
-                    v.checked_sub(OFFSET_DAYS)
-                        .filter(|d| i32::try_from(*d).is_ok())
-                })?
-                .into_series()
-                .cast(&DataType::Int32)?
-                .cast(&DataType::Date)?
-            }
+            StataTimeFormatKind::Date(StataDateUnit::Day) => map_i64(df, name, |v| {
+                v.checked_sub(OFFSET_DAYS)
+                    .filter(|d| i32::try_from(*d).is_ok())
+            })?
+            .into_series()
+            .cast(&DataType::Int32)?
+            .cast(&DataType::Date)?,
             StataTimeFormatKind::Date(unit) => {
                 // Calendar arithmetic (variable-length months/years).
                 let unit = *unit;
@@ -717,7 +720,10 @@ mod period_tests {
         assert_eq!(stata_period_to_days(201.0, Quarter), days(2010, 4, 1));
         assert_eq!(stata_period_to_days(101.0, Half), days(2010, 7, 1));
         assert_eq!(stata_period_to_days(2010.0, Year), days(2010, 1, 1));
-        assert_eq!(stata_period_to_days(52.0 * 50.0 + 1.0, Week), days(2010, 1, 8));
+        assert_eq!(
+            stata_period_to_days(52.0 * 50.0 + 1.0, Week),
+            days(2010, 1, 8)
+        );
         assert_eq!(stata_period_to_days(f64::NAN, Month), None);
     }
 }

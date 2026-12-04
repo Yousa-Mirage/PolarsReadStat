@@ -48,15 +48,14 @@ pub use readstat_stream::{
     ReadstatBatchIter, ReadstatBatchStream,
 };
 
-
 pub use spss::metadata_json_from_meta as spss_metadata_json_from_meta;
 pub use spss::{
     metadata_json_por, metadata_json_por_from_source, metadata_por, metadata_por_from_source,
     read_por, read_por_from_source, schema_from_por_metadata, PorMetadata, PorVariable,
 };
 pub use spss::{
-    Alignment as SpssAlignment, Error as SpssError, Header as SpssHeader,
-    Measure as SpssMeasure, Metadata as SpssMetadata, Result as SpssResult, SpssReader,
+    Alignment as SpssAlignment, Error as SpssError, Header as SpssHeader, Measure as SpssMeasure,
+    Metadata as SpssMetadata, Result as SpssResult, SpssReader,
 };
 pub use stata::metadata_json_from_meta as stata_metadata_json_from_meta;
 pub use stata::{
@@ -366,7 +365,11 @@ pub fn apply_informative_null_mode(
                     .as_materialized_series()
                     .clone()
                     .with_name("null_indicator".into());
-                let st = StructChunked::from_series(main.as_str().into(), height, [main_s, ind_s].iter())?;
+                let st = StructChunked::from_series(
+                    main.as_str().into(),
+                    height,
+                    [main_s, ind_s].iter(),
+                )?;
                 df.with_column(st.into_series().into_column())?;
             }
             Ok(df.drop_many(pairs.iter().map(|(_, ind)| ind.as_str())))
@@ -413,9 +416,10 @@ pub(crate) fn resolve_column_indices<'a>(
         all_names.enumerate().map(|(i, n)| (n, i)).collect();
     cols.iter()
         .map(|name| {
-            lookup.get(name.as_str()).copied().ok_or_else(|| {
-                polars::prelude::PolarsError::ColumnNotFound(name.clone().into())
-            })
+            lookup
+                .get(name.as_str())
+                .copied()
+                .ok_or_else(|| polars::prelude::PolarsError::ColumnNotFound(name.clone().into()))
         })
         .collect::<polars::prelude::PolarsResult<Vec<_>>>()
         .map(Some)

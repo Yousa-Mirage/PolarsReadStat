@@ -8,10 +8,8 @@ use crate::sas::error::{Error, Result};
 use crate::source::{LocalFileSource, ReadSource};
 
 pub const CATALOG_MAGIC_NUMBER: &[u8; 32] = &[
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0xc2, 0xea, 0x81, 0x63,
-    0xb3, 0x14, 0x11, 0xcf, 0xbd, 0x92, 0x08, 0x00,
-    0x09, 0xc7, 0x31, 0x8c, 0x18, 0x1f, 0x10, 0x11,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc2, 0xea, 0x81, 0x63,
+    0xb3, 0x14, 0x11, 0xcf, 0xbd, 0x92, 0x08, 0x00, 0x09, 0xc7, 0x31, 0x8c, 0x18, 0x1f, 0x10, 0x11,
 ];
 
 const CATALOG_FIRST_INDEX_PAGE: i64 = 1;
@@ -78,7 +76,11 @@ fn r2(data: &[u8], offset: usize, bswap: bool) -> u16 {
         .and_then(|s| s.try_into().ok())
         .map(u16::from_ne_bytes)
         .unwrap_or(0);
-    if bswap { v.swap_bytes() } else { v }
+    if bswap {
+        v.swap_bytes()
+    } else {
+        v
+    }
 }
 
 #[inline]
@@ -88,7 +90,11 @@ fn r4(data: &[u8], offset: usize, bswap: bool) -> u32 {
         .and_then(|s| s.try_into().ok())
         .map(u32::from_ne_bytes)
         .unwrap_or(0);
-    if bswap { v.swap_bytes() } else { v }
+    if bswap {
+        v.swap_bytes()
+    } else {
+        v
+    }
 }
 
 #[inline]
@@ -98,7 +104,11 @@ fn r8(data: &[u8], offset: usize, bswap: bool) -> u64 {
         .and_then(|s| s.try_into().ok())
         .map(u64::from_ne_bytes)
         .unwrap_or(0);
-    if bswap { v.swap_bytes() } else { v }
+    if bswap {
+        v.swap_bytes()
+    } else {
+        v
+    }
 }
 
 /// Doubles in SAS catalogs are always stored big-endian.
@@ -140,11 +150,21 @@ fn augment_index(page: &[u8], start: usize, ctx: &mut Ctx) {
 
         if page[off + ctx.xlsr_o_offset] == b'O' {
             let (page_num, pos) = if ctx.u64_mode {
-                if off + 18 > end { break; }
-                (r8(page, off + 8, ctx.bswap), r2(page, off + 16, ctx.bswap) as u64)
+                if off + 18 > end {
+                    break;
+                }
+                (
+                    r8(page, off + 8, ctx.bswap),
+                    r2(page, off + 16, ctx.bswap) as u64,
+                )
             } else {
-                if off + 10 > end { break; }
-                (r4(page, off + 4, ctx.bswap) as u64, r2(page, off + 8, ctx.bswap) as u64)
+                if off + 10 > end {
+                    break;
+                }
+                (
+                    r4(page, off + 4, ctx.bswap) as u64,
+                    r2(page, off + 8, ctx.bswap) as u64,
+                )
             };
             if page_num > 0 && pos > 0 {
                 ctx.block_pointers.push((page_num << 32) | pos);
@@ -160,7 +180,12 @@ fn augment_index(page: &[u8], start: usize, ctx: &mut Ctx) {
 // ---------------------------------------------------------------------------
 
 /// Follow the chain of linked segments and assemble a block's full data.
-fn read_block<R: Read + Seek>(reader: &mut R, start_page: i64, start_pos: u16, ctx: &Ctx) -> Result<Vec<u8>> {
+fn read_block<R: Read + Seek>(
+    reader: &mut R,
+    start_page: i64,
+    start_pos: u16,
+    ctx: &Ctx,
+) -> Result<Vec<u8>> {
     let chain_hdr_len: usize = if ctx.u64_mode { 32 } else { 16 };
     let mut next_page = start_page;
     let mut next_pos = start_pos as i64;
@@ -168,19 +193,27 @@ fn read_block<R: Read + Seek>(reader: &mut R, start_page: i64, start_pos: u16, c
     let mut link_count = 0i64;
     let mut chain_hdr = vec![0u8; chain_hdr_len];
 
-    while next_page > 0 && next_pos > 0 && next_page <= ctx.page_count && link_count < ctx.page_count {
+    while next_page > 0
+        && next_pos > 0
+        && next_page <= ctx.page_count
+        && link_count < ctx.page_count
+    {
         let seek = ctx.header_size + (next_page - 1) * ctx.page_size + next_pos;
         reader.seek(SeekFrom::Start(seek as u64))?;
         reader.read_exact(&mut chain_hdr)?;
 
         let (np, npp, ll) = if ctx.u64_mode {
-            (r4(&chain_hdr, 0, ctx.bswap) as i64,
-             r2(&chain_hdr, 8, ctx.bswap) as i64,
-             r2(&chain_hdr, 10, ctx.bswap) as usize)
+            (
+                r4(&chain_hdr, 0, ctx.bswap) as i64,
+                r2(&chain_hdr, 8, ctx.bswap) as i64,
+                r2(&chain_hdr, 10, ctx.bswap) as usize,
+            )
         } else {
-            (r4(&chain_hdr, 0, ctx.bswap) as i64,
-             r2(&chain_hdr, 4, ctx.bswap) as i64,
-             r2(&chain_hdr, 6, ctx.bswap) as usize)
+            (
+                r4(&chain_hdr, 0, ctx.bswap) as i64,
+                r2(&chain_hdr, 4, ctx.bswap) as i64,
+                r2(&chain_hdr, 6, ctx.bswap) as usize,
+            )
         };
 
         if ll > 0 {
@@ -223,7 +256,9 @@ fn parse_value_labels(
     let mut vpos = 0usize;
 
     for i in 0..label_count_capacity {
-        if vpos + 4 > payload.len() { break; }
+        if vpos + 4 > payload.len() {
+            break;
+        }
         let entry_extra = r2(payload, vpos + 2, bswap) as usize;
         let entry_len = 6 + entry_extra;
 
@@ -238,7 +273,9 @@ fn parse_value_labels(
         }
 
         vpos += entry_len;
-        if vpos > payload.len() { break; }
+        if vpos > payload.len() {
+            break;
+        }
     }
 
     // lbp2 starts just after the value entries (at vpos)
@@ -247,19 +284,27 @@ fn parse_value_labels(
 
     // Pass 2: read (value, label) pairs
     for i in 0..label_count_used {
-        if lpos + 10 > payload.len() { break; }
+        if lpos + 10 > payload.len() {
+            break;
+        }
 
         let voff = value_offsets[i];
 
         let key = if is_string {
-            if voff + 4 > payload.len() { break; }
+            if voff + 4 > payload.len() {
+                break;
+            }
             let entry_extra = r2(payload, voff + 2, bswap) as usize;
             let entry_len = 6 + entry_extra;
-            if entry_len < 16 || voff + entry_len > payload.len() { break; }
+            if entry_len < 16 || voff + entry_len > payload.len() {
+                break;
+            }
             let str_bytes = &payload[voff + entry_len - 16..voff + entry_len];
             CatalogKey::Text(decode(str_bytes, encoding_byte))
         } else {
-            if voff + 30 > payload.len() { break; }
+            if voff + 30 > payload.len() {
+                break;
+            }
             let raw_val = r_double_be(payload, voff + 22);
             let bits = raw_val.to_bits();
             // SAS missing/tag values: lower 40 bits are all 1, upper 24 bits 0
@@ -271,7 +316,9 @@ fn parse_value_labels(
         };
 
         let lbl_len = r2(payload, lpos + 8, bswap) as usize;
-        if lpos + 10 + lbl_len > payload.len() { break; }
+        if lpos + 10 + lbl_len > payload.len() {
+            break;
+        }
         let lbl = decode(&payload[lpos + 10..lpos + 10 + lbl_len], encoding_byte);
 
         result.push((key, lbl));
@@ -283,20 +330,30 @@ fn parse_value_labels(
 
 /// Parse one catalog block and return `(format_name, labels)` if non-empty.
 fn parse_block(data: &[u8], ctx: &Ctx) -> Option<(String, Vec<(CatalogKey, String)>)> {
-    if data.len() < 106 { return None; }
+    if data.len() < 106 {
+        return None;
+    }
 
     let flags = r2(data, 2, ctx.bswap);
     // Local pad: flag 0x08 adds 4; if set, total block-local pad becomes 4+16=20
     let local_pad_base: usize = if flags & 0x08 != 0 { 4 } else { 0 };
 
     let (label_count_cap, label_count_used) = if ctx.u64_mode {
-        if data.len() < 58 + local_pad_base { return None; }
-        (r8(data, 42 + local_pad_base, ctx.bswap) as usize,
-         r8(data, 50 + local_pad_base, ctx.bswap) as usize)
+        if data.len() < 58 + local_pad_base {
+            return None;
+        }
+        (
+            r8(data, 42 + local_pad_base, ctx.bswap) as usize,
+            r8(data, 50 + local_pad_base, ctx.bswap) as usize,
+        )
     } else {
-        if data.len() < 46 + local_pad_base { return None; }
-        (r4(data, 38 + local_pad_base, ctx.bswap) as usize,
-         r4(data, 42 + local_pad_base, ctx.bswap) as usize)
+        if data.len() < 46 + local_pad_base {
+            return None;
+        }
+        (
+            r4(data, 38 + local_pad_base, ctx.bswap) as usize,
+            r4(data, 42 + local_pad_base, ctx.bswap) as usize,
+        )
     };
 
     // Short format name at offset 8 (8 bytes)
@@ -304,21 +361,35 @@ fn parse_block(data: &[u8], ctx: &Ctx) -> Option<(String, Vec<(CatalogKey, Strin
 
     let payload_off = 106usize + if ctx.u64_mode { 32 } else { 0 };
     // Effective block-local pad (adds 16 when the base pad is non-zero)
-    let mut eff_pad = if local_pad_base > 0 { local_pad_base + 16 } else { 0 };
+    let mut eff_pad = if local_pad_base > 0 {
+        local_pad_base + 16
+    } else {
+        0
+    };
 
     // Long name flag
-    let has_long = if ctx.u64_mode { flags & 0x20 != 0 } else { flags & 0x80 != 0 };
+    let has_long = if ctx.u64_mode {
+        flags & 0x20 != 0
+    } else {
+        flags & 0x80 != 0
+    };
     if has_long {
         let long_start = payload_off + eff_pad;
-        if long_start + 32 > data.len() { return None; }
+        if long_start + 32 > data.len() {
+            return None;
+        }
         name = decode(&data[long_start..long_start + 32], ctx.encoding_byte);
         eff_pad += 32;
     }
 
-    if label_count_used == 0 { return None; }
+    if label_count_used == 0 {
+        return None;
+    }
 
     let vl_start = payload_off + eff_pad;
-    if vl_start >= data.len() { return None; }
+    if vl_start >= data.len() {
+        return None;
+    }
 
     let is_string = name.starts_with('$');
     let labels = parse_value_labels(
@@ -331,7 +402,9 @@ fn parse_block(data: &[u8], ctx: &Ctx) -> Option<(String, Vec<(CatalogKey, Strin
         ctx.pad1,
     );
 
-    if labels.is_empty() { return None; }
+    if labels.is_empty() {
+        return None;
+    }
 
     // Normalise: strip trailing dot(s), uppercase
     let norm_name = name.trim_end_matches('.').to_uppercase();

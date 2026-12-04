@@ -1,4 +1,4 @@
-use crate::sas::constants::{DATE_FORMATS, DATETIME_FORMATS, TIME_FORMATS};
+use crate::sas::constants::{DATETIME_FORMATS, DATE_FORMATS, TIME_FORMATS};
 use crate::source::{LocalFileSource, ReadSeek, ReadSource};
 use polars::prelude::*;
 use std::io::{BufReader, Read, Seek, SeekFrom};
@@ -364,8 +364,16 @@ pub fn read_xpt_metadata_from_source(source: &dyn ReadSource) -> PolarsResult<Xp
 
     let mut acc = crate::metadata_df::MetadataAccumulator::with_capacity(columns.len());
     for (i, col) in columns.iter().enumerate() {
-        let label = if col.label.is_empty() { None } else { Some(col.label.clone()) };
-        let format = if col.format.is_empty() { None } else { Some(col.format.clone()) };
+        let label = if col.label.is_empty() {
+            None
+        } else {
+            Some(col.label.clone())
+        };
+        let format = if col.format.is_empty() {
+            None
+        } else {
+            Some(col.format.clone())
+        };
         acc.push(col.name.clone(), label, format, None, None, None);
         let str_width = if col.col_type == XptColumnType::Character {
             Some(col.storage_width as i32)
@@ -535,9 +543,10 @@ enum ColBuf {
 impl ColBuf {
     fn new(name: &str, kind: ColKind, cap: usize) -> Self {
         match kind {
-            ColKind::Numeric => {
-                ColBuf::Numeric(PrimitiveChunkedBuilder::<Float64Type>::new(name.into(), cap))
-            }
+            ColKind::Numeric => ColBuf::Numeric(PrimitiveChunkedBuilder::<Float64Type>::new(
+                name.into(),
+                cap,
+            )),
             ColKind::Date => {
                 ColBuf::Date(PrimitiveChunkedBuilder::<Int32Type>::new(name.into(), cap))
             }
@@ -600,11 +609,7 @@ struct XptBatchBuilder {
 }
 
 impl XptBatchBuilder {
-    fn new(
-        cols: &[(XptColumn, ColKind)],
-        cap: usize,
-        missing_string_as_null: bool,
-    ) -> Self {
+    fn new(cols: &[(XptColumn, ColKind)], cap: usize, missing_string_as_null: bool) -> Self {
         let columns: Vec<(XptColumn, ColKind)> = cols.to_vec();
         let buffers = columns
             .iter()
@@ -823,10 +828,7 @@ impl Iterator for XptBatchIter {
 // Column plan helpers
 // ────────────────────────────────────────────────────────────────
 
-fn build_col_plan(
-    meta: &XptMetadata,
-    col_names: Option<&[String]>,
-) -> Vec<(XptColumn, ColKind)> {
+fn build_col_plan(meta: &XptMetadata, col_names: Option<&[String]>) -> Vec<(XptColumn, ColKind)> {
     let cols = match col_names {
         Some(names) => {
             let name_set: std::collections::HashSet<&str> =
@@ -839,10 +841,12 @@ fn build_col_plan(
         }
         None => meta.columns.clone(),
     };
-    cols.into_iter().map(|c| {
-        let kind = col_kind(&c);
-        (c, kind)
-    }).collect()
+    cols.into_iter()
+        .map(|c| {
+            let kind = col_kind(&c);
+            (c, kind)
+        })
+        .collect()
 }
 
 fn build_schema(col_plan: &[(XptColumn, ColKind)]) -> Schema {
@@ -1008,7 +1012,11 @@ mod projection_tests {
         let full = read(path, None);
         for name in full.get_column_names() {
             let one = read(path, Some(vec![name.to_string()]));
-            assert_eq!(one.column(name).unwrap(), full.column(name).unwrap(), "{name}");
+            assert_eq!(
+                one.column(name).unwrap(),
+                full.column(name).unwrap(),
+                "{name}"
+            );
         }
     }
 }

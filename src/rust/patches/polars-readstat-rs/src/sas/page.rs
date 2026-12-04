@@ -132,7 +132,10 @@ impl<R: Read + Seek> PageReader<R> {
             let n = self.integer_size;
             let b = page
                 .get(o..o + n)
-                .ok_or(crate::error::Error::BufferOutOfBounds { offset: o, length: n })?;
+                .ok_or(crate::error::Error::BufferOutOfBounds {
+                    offset: o,
+                    length: n,
+                })?;
             let mut v = 0u64;
             for k in 0..n {
                 let byte = match self.endian {
@@ -146,7 +149,10 @@ impl<R: Read + Seek> PageReader<R> {
         let flags = at + 2 * self.integer_size;
         let bytes = page
             .get(flags..flags + 2)
-            .ok_or(crate::error::Error::BufferOutOfBounds { offset: flags, length: 2 })?;
+            .ok_or(crate::error::Error::BufferOutOfBounds {
+                offset: flags,
+                length: 2,
+            })?;
         Ok(PageSubheader {
             offset: int(at)? as usize,
             length: int(at + self.integer_size)? as usize,

@@ -200,18 +200,23 @@ impl<R: Read + Seek> DataReader<R> {
     fn load_subheader_row(&mut self, loc: RowLocation) -> Result<()> {
         let row_length = self.metadata.row_length;
         let (page, offset, length): (&[u8], usize, usize) = match loc {
-            RowLocation::Here { offset, length } => (self.page_reader.page_buffer(), offset, length),
+            RowLocation::Here { offset, length } => {
+                (self.page_reader.page_buffer(), offset, length)
+            }
             RowLocation::Moved(moved) => {
                 if self.moved_page_index != Some(moved.page) {
                     self.moved_page_index = None;
-                    self.page_reader.read_page_at(moved.page, &mut self.moved_page)?;
+                    self.page_reader
+                        .read_page_at(moved.page, &mut self.moved_page)?;
                     self.moved_page_index = Some(moved.page);
                 }
                 let target = self
                     .page_reader
                     .subheader_pointer(&self.moved_page, moved.subheader)?;
-                if !matches!(target.compression, SH_NONE | SH_NONE_MOVED | SH_ROW | SH_ROW_MOVED)
-                    || target.length == 0
+                if !matches!(
+                    target.compression,
+                    SH_NONE | SH_NONE_MOVED | SH_ROW | SH_ROW_MOVED
+                ) || target.length == 0
                     || target.length > row_length
                 {
                     return Err(Error::ParseError(format!(
@@ -252,13 +257,17 @@ impl<R: Read + Seek> DataReader<R> {
             return Ok(Some(&self.decompress_buf));
         }
         let RowLocation::Here { offset, length } = loc else {
-            return Err(Error::ParseError("moved row in an uncompressed file".into()));
+            return Err(Error::ParseError(
+                "moved row in an uncompressed file".into(),
+            ));
         };
         if offset + length > self.page_reader.page_buffer().len() {
             return Err(Error::BufferOutOfBounds { offset, length });
         }
         self.advance_row();
-        Ok(Some(&self.page_reader.page_buffer()[offset..offset + length]))
+        Ok(Some(
+            &self.page_reader.page_buffer()[offset..offset + length],
+        ))
     }
 
     /// Read up to `n` rows into `buf` as flat bytes (`row_length` bytes per row, consecutive).
@@ -299,7 +308,9 @@ impl<R: Read + Seek> DataReader<R> {
                 buf.extend_from_slice(&self.decompress_buf[..row_length]);
             } else {
                 let RowLocation::Here { offset, length } = loc else {
-                    return Err(Error::ParseError("moved row in an uncompressed file".into()));
+                    return Err(Error::ParseError(
+                        "moved row in an uncompressed file".into(),
+                    ));
                 };
                 if offset + length > self.page_reader.page_buffer().len() {
                     return Err(Error::BufferOutOfBounds { offset, length });
@@ -751,9 +762,10 @@ pub(crate) fn live_rows_on_flagged_page(
         Format::Bit64 => (24usize, 8usize),
         Format::Bit32 => (12usize, 4usize),
     };
-    let field = page
-        .get(at..at + n)
-        .ok_or(Error::BufferOutOfBounds { offset: at, length: n })?;
+    let field = page.get(at..at + n).ok_or(Error::BufferOutOfBounds {
+        offset: at,
+        length: n,
+    })?;
     let mut unused = 0u64;
     for k in 0..n {
         let byte = match endian {

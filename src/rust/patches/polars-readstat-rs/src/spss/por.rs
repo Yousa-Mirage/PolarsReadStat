@@ -19,31 +19,105 @@ const POR_LINE_LEN: usize = 80;
 static POR_ASCII_LOOKUP: [u8; 256] = {
     let mut t = [0u8; 256];
     // digits
-    t[64] = b'0'; t[65] = b'1'; t[66] = b'2'; t[67] = b'3'; t[68] = b'4';
-    t[69] = b'5'; t[70] = b'6'; t[71] = b'7'; t[72] = b'8'; t[73] = b'9';
+    t[64] = b'0';
+    t[65] = b'1';
+    t[66] = b'2';
+    t[67] = b'3';
+    t[68] = b'4';
+    t[69] = b'5';
+    t[70] = b'6';
+    t[71] = b'7';
+    t[72] = b'8';
+    t[73] = b'9';
     // uppercase
-    t[74]  = b'A'; t[75]  = b'B'; t[76]  = b'C'; t[77]  = b'D'; t[78]  = b'E';
-    t[79]  = b'F'; t[80]  = b'G'; t[81]  = b'H'; t[82]  = b'I'; t[83]  = b'J';
-    t[84]  = b'K'; t[85]  = b'L'; t[86]  = b'M'; t[87]  = b'N'; t[88]  = b'O';
-    t[89]  = b'P'; t[90]  = b'Q'; t[91]  = b'R'; t[92]  = b'S'; t[93]  = b'T';
-    t[94]  = b'U'; t[95]  = b'V'; t[96]  = b'W'; t[97]  = b'X'; t[98]  = b'Y';
-    t[99]  = b'Z';
+    t[74] = b'A';
+    t[75] = b'B';
+    t[76] = b'C';
+    t[77] = b'D';
+    t[78] = b'E';
+    t[79] = b'F';
+    t[80] = b'G';
+    t[81] = b'H';
+    t[82] = b'I';
+    t[83] = b'J';
+    t[84] = b'K';
+    t[85] = b'L';
+    t[86] = b'M';
+    t[87] = b'N';
+    t[88] = b'O';
+    t[89] = b'P';
+    t[90] = b'Q';
+    t[91] = b'R';
+    t[92] = b'S';
+    t[93] = b'T';
+    t[94] = b'U';
+    t[95] = b'V';
+    t[96] = b'W';
+    t[97] = b'X';
+    t[98] = b'Y';
+    t[99] = b'Z';
     // lowercase
-    t[100] = b'a'; t[101] = b'b'; t[102] = b'c'; t[103] = b'd'; t[104] = b'e';
-    t[105] = b'f'; t[106] = b'g'; t[107] = b'h'; t[108] = b'i'; t[109] = b'j';
-    t[110] = b'k'; t[111] = b'l'; t[112] = b'm'; t[113] = b'n'; t[114] = b'o';
-    t[115] = b'p'; t[116] = b'q'; t[117] = b'r'; t[118] = b's'; t[119] = b't';
-    t[120] = b'u'; t[121] = b'v'; t[122] = b'w'; t[123] = b'x'; t[124] = b'y';
+    t[100] = b'a';
+    t[101] = b'b';
+    t[102] = b'c';
+    t[103] = b'd';
+    t[104] = b'e';
+    t[105] = b'f';
+    t[106] = b'g';
+    t[107] = b'h';
+    t[108] = b'i';
+    t[109] = b'j';
+    t[110] = b'k';
+    t[111] = b'l';
+    t[112] = b'm';
+    t[113] = b'n';
+    t[114] = b'o';
+    t[115] = b'p';
+    t[116] = b'q';
+    t[117] = b'r';
+    t[118] = b's';
+    t[119] = b't';
+    t[120] = b'u';
+    t[121] = b'v';
+    t[122] = b'w';
+    t[123] = b'x';
+    t[124] = b'y';
     t[125] = b'z';
     // punctuation / special
-    t[126] = b' '; t[127] = b'.'; t[128] = b'<'; t[129] = b'(';
-    t[130] = b'+'; t[131] = b'|'; t[132] = b'&'; t[133] = b'['; t[134] = b']';
-    t[135] = b'!'; t[136] = b'$'; t[137] = b'*'; t[138] = b')'; t[139] = b';';
-    t[140] = b'^'; t[141] = b'-'; t[142] = b'/'; t[143] = b'|'; t[144] = b',';
-    t[145] = b'%'; t[146] = b'_'; t[147] = b'>'; t[148] = b'?'; t[149] = b'`';
-    t[150] = b':'; t[151] = b'#'; t[152] = b'@'; t[153] = b'\'';t[154] = b'=';
-    t[155] = b'"'; t[162] = b'~';
-    t[184] = b'{'; t[185] = b'}'; t[186] = b'\\';
+    t[126] = b' ';
+    t[127] = b'.';
+    t[128] = b'<';
+    t[129] = b'(';
+    t[130] = b'+';
+    t[131] = b'|';
+    t[132] = b'&';
+    t[133] = b'[';
+    t[134] = b']';
+    t[135] = b'!';
+    t[136] = b'$';
+    t[137] = b'*';
+    t[138] = b')';
+    t[139] = b';';
+    t[140] = b'^';
+    t[141] = b'-';
+    t[142] = b'/';
+    t[143] = b'|';
+    t[144] = b',';
+    t[145] = b'%';
+    t[146] = b'_';
+    t[147] = b'>';
+    t[148] = b'?';
+    t[149] = b'`';
+    t[150] = b':';
+    t[151] = b'#';
+    t[152] = b'@';
+    t[153] = b'\'';
+    t[154] = b'=';
+    t[155] = b'"';
+    t[162] = b'~';
+    t[184] = b'{';
+    t[185] = b'}';
+    t[186] = b'\\';
     t
 };
 
@@ -64,7 +138,9 @@ pub struct PorVariable {
 }
 
 impl PorVariable {
-    fn is_string(&self) -> bool { self.width > 0 }
+    fn is_string(&self) -> bool {
+        self.width > 0
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -89,8 +165,16 @@ struct PorStream<R: Read> {
 impl<R: Read> PorStream<R> {
     fn new(inner: R) -> Self {
         let mut byte2char = [0u8; 256];
-        for i in 0..=255u8 { byte2char[i as usize] = i; }
-        Self { inner, pos: 0, pending_spaces: 0, space: b' ', byte2char }
+        for i in 0..=255u8 {
+            byte2char[i as usize] = i;
+        }
+        Self {
+            inner,
+            pos: 0,
+            pending_spaces: 0,
+            space: b' ',
+            byte2char,
+        }
     }
 
     fn read_raw_byte(&mut self) -> std::io::Result<Option<u8>> {
@@ -136,7 +220,9 @@ impl<R: Read> PorStream<R> {
 
     fn read_n_raw(&mut self, n: usize) -> Result<Vec<u8>> {
         let mut out = Vec::with_capacity(n);
-        for _ in 0..n { out.push(self.read_byte()?); }
+        for _ in 0..n {
+            out.push(self.read_byte()?);
+        }
         Ok(out)
     }
 
@@ -149,7 +235,9 @@ impl<R: Read> PorStream<R> {
     // Read n mapped chars.
     fn read_chars(&mut self, n: usize) -> Result<Vec<u8>> {
         let mut out = Vec::with_capacity(n);
-        for _ in 0..n { out.push(self.read_char()?); }
+        for _ in 0..n {
+            out.push(self.read_char()?);
+        }
         Ok(out)
     }
 
@@ -180,13 +268,20 @@ impl<R: Read> PorStream<R> {
     fn read_double_peek(&mut self, first: u8) -> Result<f64> {
         if first == b'*' {
             let c2 = self.read_char()?;
-            if c2 == b'.' { return Ok(f64::NAN); }
-            return Err(Error::ParseError(format!("POR: expected '.' after '*', got '{}'", c2 as char)));
+            if c2 == b'.' {
+                return Ok(f64::NAN);
+            }
+            return Err(Error::ParseError(format!(
+                "POR: expected '.' after '*', got '{}'",
+                c2 as char
+            )));
         }
         let mut chars = vec![first];
         loop {
             let c = self.read_char()?;
-            if c == b'/' { break; }
+            if c == b'/' {
+                break;
+            }
             chars.push(c);
         }
         parse_base30_double(&chars)
@@ -210,14 +305,18 @@ impl<R: Read> PorStream<R> {
     // Like read_double but returns None if first char is 'Z' (end-of-data).
     fn maybe_read_double(&mut self) -> Result<Option<f64>> {
         let c = self.read_char()?;
-        if c == b'Z' { return Ok(None); }
+        if c == b'Z' {
+            return Ok(None);
+        }
         Ok(Some(self.read_double_peek(c)?))
     }
 
     // Like read_string_field but returns None if first char is 'Z'.
     fn maybe_read_string_field(&mut self) -> Result<Option<String>> {
         let c = self.read_char()?;
-        if c == b'Z' { return Ok(None); }
+        if c == b'Z' {
+            return Ok(None);
+        }
         let len = self.read_double_peek(c)? as usize;
         let raw = self.read_chars(len)?;
         Ok(Some(String::from_utf8_lossy(&raw).into_owned()))
@@ -319,7 +418,11 @@ pub fn read_por_from_source(source: &dyn ReadSource) -> Result<(PorMetadata, Dat
                 let wft = stream.read_integer()? as u32;
                 let wfw = stream.read_integer()? as u32;
                 let wfd = stream.read_integer()? as u32;
-                let format_class = if width == 0 { format_class_from_por_type(pft) } else { None };
+                let format_class = if width == 0 {
+                    format_class_from_por_type(pft)
+                } else {
+                    None
+                };
                 variables.push(PorVariable {
                     name,
                     width,
@@ -336,8 +439,11 @@ pub fn read_por_from_source(source: &dyn ReadSource) -> Result<(PorMetadata, Dat
             b'8' => {
                 // single missing value — read and discard
                 if let Some(var) = variables.last() {
-                    if var.is_string() { let _ = stream.read_string_field()?; }
-                    else { let _ = stream.read_double()?; }
+                    if var.is_string() {
+                        let _ = stream.read_string_field()?;
+                    } else {
+                        let _ = stream.read_double()?;
+                    }
                 } else {
                     let _ = stream.read_double()?;
                 }
@@ -388,20 +494,26 @@ pub fn read_por_from_source(source: &dyn ReadSource) -> Result<(PorMetadata, Dat
                 };
                 let n_labels = stream.read_integer()?;
                 for _ in 0..n_labels {
-                    if is_string { let _ = stream.read_string_field()?; }
-                    else { let _ = stream.read_double()?; }
+                    if is_string {
+                        let _ = stream.read_string_field()?;
+                    } else {
+                        let _ = stream.read_double()?;
+                    }
                     let _ = stream.read_string_field()?; // label text
                 }
             }
             b'E' => {
                 // document record: n_lines, [strings]
                 let n = stream.read_integer()?;
-                for _ in 0..n { let _ = stream.read_string_field()?; }
+                for _ in 0..n {
+                    let _ = stream.read_string_field()?;
+                }
             }
             b'F' => break, // start of data
             _ => {
                 return Err(Error::ParseError(format!(
-                    "POR: unexpected tag '{}' (0x{:02x})", tag as char, tag
+                    "POR: unexpected tag '{}' (0x{:02x})",
+                    tag as char, tag
                 )));
             }
         }
@@ -442,40 +554,46 @@ fn read_por_data<R: Read>(
     }
 
     let initial_cap = 4096usize;
-    let mut builders: Vec<ColBuilder> = variables
-        .iter()
-        .map(|v| {
-            if v.is_string() {
-                ColBuilder::Str(StringChunkedBuilder::new(v.name.as_str().into(), initial_cap))
-            } else {
-                match v.format_class {
-                    Some(FormatClass::Date) => ColBuilder::DateI32(
-                        PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
-                    ),
-                    Some(FormatClass::DateTime) => ColBuilder::DatetimeI64(
-                        PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
-                    ),
-                    Some(FormatClass::Time) => ColBuilder::TimeI64(
-                        PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
-                    ),
-                    Some(FormatClass::Duration) => ColBuilder::DurationI64(
-                        PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
-                    ),
-                    None => ColBuilder::Float(PrimitiveChunkedBuilder::new(
+    let mut builders: Vec<ColBuilder> =
+        variables
+            .iter()
+            .map(|v| {
+                if v.is_string() {
+                    ColBuilder::Str(StringChunkedBuilder::new(
                         v.name.as_str().into(),
                         initial_cap,
-                    )),
+                    ))
+                } else {
+                    match v.format_class {
+                        Some(FormatClass::Date) => ColBuilder::DateI32(
+                            PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
+                        ),
+                        Some(FormatClass::DateTime) => ColBuilder::DatetimeI64(
+                            PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
+                        ),
+                        Some(FormatClass::Time) => ColBuilder::TimeI64(
+                            PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
+                        ),
+                        Some(FormatClass::Duration) => ColBuilder::DurationI64(
+                            PrimitiveChunkedBuilder::new(v.name.as_str().into(), initial_cap),
+                        ),
+                        None => ColBuilder::Float(PrimitiveChunkedBuilder::new(
+                            v.name.as_str().into(),
+                            initial_cap,
+                        )),
+                    }
                 }
-            }
-        })
-        .collect();
+            })
+            .collect();
 
     'rows: loop {
         for (i, var) in variables.iter().enumerate() {
             if var.is_string() {
                 match stream.maybe_read_string_field()? {
                     None => {
-                        if i == 0 { break 'rows; }
+                        if i == 0 {
+                            break 'rows;
+                        }
                         return Err(Error::ParseError("POR: Z in middle of row".into()));
                     }
                     Some(s) => {
@@ -487,14 +605,20 @@ fn read_por_data<R: Read>(
             } else {
                 match stream.maybe_read_double()? {
                     None => {
-                        if i == 0 { break 'rows; }
+                        if i == 0 {
+                            break 'rows;
+                        }
                         return Err(Error::ParseError("POR: Z in middle of row".into()));
                     }
                     Some(v) => {
                         let is_null = v.is_nan();
                         match &mut builders[i] {
                             ColBuilder::Float(b) => {
-                                if is_null { b.append_null(); } else { b.append_value(v); }
+                                if is_null {
+                                    b.append_null();
+                                } else {
+                                    b.append_value(v);
+                                }
                             }
                             ColBuilder::DateI32(b) => {
                                 if is_null {
@@ -617,10 +741,18 @@ fn read_por_metadata_only<R: Read>(stream: &mut PorStream<R>) -> Result<PorMetad
     loop {
         let tag = stream.read_char()?;
         match tag {
-            b'1' | b'2' | b'3' => { let _ = stream.read_string_field()?; }
-            b'4' => { let _ = stream.read_integer()?; }
-            b'5' => { precision = stream.read_integer()? as u32; }
-            b'6' => { let _ = stream.read_string_field()?; }
+            b'1' | b'2' | b'3' => {
+                let _ = stream.read_string_field()?;
+            }
+            b'4' => {
+                let _ = stream.read_integer()?;
+            }
+            b'5' => {
+                precision = stream.read_integer()? as u32;
+            }
+            b'6' => {
+                let _ = stream.read_string_field()?;
+            }
             b'7' => {
                 let width = stream.read_integer()? as u32;
                 let name = stream.read_string_field()?;
@@ -630,21 +762,38 @@ fn read_por_metadata_only<R: Read>(stream: &mut PorStream<R>) -> Result<PorMetad
                 let wft = stream.read_integer()? as u32;
                 let wfw = stream.read_integer()? as u32;
                 let wfd = stream.read_integer()? as u32;
-                let format_class = if width == 0 { format_class_from_por_type(pft) } else { None };
+                let format_class = if width == 0 {
+                    format_class_from_por_type(pft)
+                } else {
+                    None
+                };
                 variables.push(PorVariable {
-                    name, width,
-                    print_format_type: pft, print_format_width: pfw, print_format_decimals: pfd,
-                    write_format_type: wft, write_format_width: wfw, write_format_decimals: wfd,
-                    label: None, format_class,
+                    name,
+                    width,
+                    print_format_type: pft,
+                    print_format_width: pfw,
+                    print_format_decimals: pfd,
+                    write_format_type: wft,
+                    write_format_width: wfw,
+                    write_format_decimals: wfd,
+                    label: None,
+                    format_class,
                 });
             }
             b'8' => {
                 if let Some(v) = variables.last() {
-                    if v.is_string() { let _ = stream.read_string_field()?; }
-                    else { let _ = stream.read_double()?; }
-                } else { let _ = stream.read_double()?; }
+                    if v.is_string() {
+                        let _ = stream.read_string_field()?;
+                    } else {
+                        let _ = stream.read_double()?;
+                    }
+                } else {
+                    let _ = stream.read_double()?;
+                }
             }
-            b'9' | b'A' => { let _ = stream.read_double()?; }
+            b'9' | b'A' => {
+                let _ = stream.read_double()?;
+            }
             b'B' => {
                 if let Some(v) = variables.last() {
                     if v.is_string() {
@@ -661,7 +810,9 @@ fn read_por_metadata_only<R: Read>(stream: &mut PorStream<R>) -> Result<PorMetad
             }
             b'C' => {
                 let label = stream.read_string_field()?;
-                if let Some(v) = variables.last_mut() { v.label = Some(label); }
+                if let Some(v) = variables.last_mut() {
+                    v.label = Some(label);
+                }
             }
             b'D' => {
                 let n_vars = stream.read_integer()?;
@@ -674,22 +825,38 @@ fn read_por_metadata_only<R: Read>(stream: &mut PorStream<R>) -> Result<PorMetad
                 }
                 let n_labels = stream.read_integer()?;
                 for _ in 0..n_labels {
-                    if is_string { let _ = stream.read_string_field()?; }
-                    else { let _ = stream.read_double()?; }
+                    if is_string {
+                        let _ = stream.read_string_field()?;
+                    } else {
+                        let _ = stream.read_double()?;
+                    }
                     let _ = stream.read_string_field()?;
                 }
             }
             b'E' => {
                 let n = stream.read_integer()?;
-                for _ in 0..n { let _ = stream.read_string_field()?; }
+                for _ in 0..n {
+                    let _ = stream.read_string_field()?;
+                }
             }
             b'F' | b'Z' => break,
-            _ => return Err(Error::ParseError(format!("POR schema: unexpected tag '{}'", tag as char))),
+            _ => {
+                return Err(Error::ParseError(format!(
+                    "POR schema: unexpected tag '{}'",
+                    tag as char
+                )))
+            }
         }
     }
 
     let metadata_df = build_por_metadata_df(&variables)?;
-    Ok(PorMetadata { file_label, variables, metadata_df, precision, row_count: None })
+    Ok(PorMetadata {
+        file_label,
+        variables,
+        metadata_df,
+        precision,
+        row_count: None,
+    })
 }
 
 // ─── Metadata helpers ─────────────────────────────────────────────────────────
@@ -698,11 +865,25 @@ fn build_por_metadata_df(variables: &[PorVariable]) -> Result<polars::prelude::D
     let mut acc = crate::metadata_df::MetadataAccumulator::with_capacity(variables.len());
     for (i, v) in variables.iter().enumerate() {
         let label = v.label.clone().filter(|s| !s.is_empty());
-        acc.push(v.name.clone(), label, None, Some(v.print_format_type as i32),
-            Some(v.print_format_width as i32), Some(v.print_format_decimals as i32));
-        acc.set_string_width_bytes(i, if v.width > 0 { Some(v.width as i32) } else { None });
+        acc.push(
+            v.name.clone(),
+            label,
+            None,
+            Some(v.print_format_type as i32),
+            Some(v.print_format_width as i32),
+            Some(v.print_format_decimals as i32),
+        );
+        acc.set_string_width_bytes(
+            i,
+            if v.width > 0 {
+                Some(v.width as i32)
+            } else {
+                None
+            },
+        );
     }
-    acc.into_dataframe().map_err(|e| Error::ParseError(e.to_string()))
+    acc.into_dataframe()
+        .map_err(|e| Error::ParseError(e.to_string()))
 }
 
 fn df_col_str<'a>(df: &'a polars::prelude::DataFrame, col: &str, row: usize) -> Option<&'a str> {
@@ -724,23 +905,32 @@ pub fn metadata_json_por_from_source(source: &dyn ReadSource) -> Result<String> 
     let meta = read_por_metadata_only(&mut stream)?;
     let df = &meta.metadata_df;
 
-    let variables: Vec<Value> = meta.variables.iter().enumerate().map(|(i, v)| {
-        let mut obj = Map::new();
-        obj.insert("name".into(), json!(v.name));
-        obj.insert("type".into(), json!(if v.is_string() { "Str" } else { "Numeric" }));
-        obj.insert("width".into(), json!(v.width));
-        obj.insert("format_type".into(), json!(v.print_format_type));
-        obj.insert("format_width".into(), json!(v.print_format_width));
-        obj.insert("format_decimals".into(), json!(v.print_format_decimals));
-        obj.insert("label".into(), json!(df_col_str(df, "label", i)));
-        Value::Object(obj)
-    }).collect();
+    let variables: Vec<Value> = meta
+        .variables
+        .iter()
+        .enumerate()
+        .map(|(i, v)| {
+            let mut obj = Map::new();
+            obj.insert("name".into(), json!(v.name));
+            obj.insert(
+                "type".into(),
+                json!(if v.is_string() { "Str" } else { "Numeric" }),
+            );
+            obj.insert("width".into(), json!(v.width));
+            obj.insert("format_type".into(), json!(v.print_format_type));
+            obj.insert("format_width".into(), json!(v.print_format_width));
+            obj.insert("format_decimals".into(), json!(v.print_format_decimals));
+            obj.insert("label".into(), json!(df_col_str(df, "label", i)));
+            Value::Object(obj)
+        })
+        .collect();
 
     Ok(json!({
         "file_label": meta.file_label,
         "precision": meta.precision,
         "variables": variables,
-    }).to_string())
+    })
+    .to_string())
 }
 
 pub fn metadata_por<P: AsRef<Path>>(path: P) -> Result<PorMetadata> {

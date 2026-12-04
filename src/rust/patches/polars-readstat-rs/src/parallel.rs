@@ -55,7 +55,12 @@ pub(crate) struct ParallelBatches {
 impl ParallelBatches {
     /// Run `n_jobs` jobs with at most `max_running` executing at once.
     /// `ordered` yields batches in job order; otherwise in completion order.
-    pub(crate) fn new(n_jobs: usize, max_running: usize, ordered: bool, job: Arc<BatchJob>) -> Self {
+    pub(crate) fn new(
+        n_jobs: usize,
+        max_running: usize,
+        ordered: bool,
+        job: Arc<BatchJob>,
+    ) -> Self {
         let max_running = max_running.max(1);
         let (tx, rx) = channel();
         Self {
@@ -206,16 +211,24 @@ impl Drop for ParallelBatches {
 mod tests {
     use super::*;
     use polars::prelude::*;
-    use std::time::Duration;
     use std::sync::atomic::AtomicUsize;
+    use std::time::Duration;
 
     fn job_df(i: usize) -> DataFrame {
         df!("i" => [i as u32]).unwrap()
     }
 
     fn values(iter: ParallelBatches) -> Vec<u32> {
-        iter.map(|df| df.unwrap().column("i").unwrap().u32().unwrap().get(0).unwrap())
-            .collect()
+        iter.map(|df| {
+            df.unwrap()
+                .column("i")
+                .unwrap()
+                .u32()
+                .unwrap()
+                .get(0)
+                .unwrap()
+        })
+        .collect()
     }
 
     #[test]

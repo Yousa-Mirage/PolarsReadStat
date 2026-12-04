@@ -203,7 +203,10 @@ mod tests {
 
         // Test normal string
         let trimmed = crate::text_utils::trim_padded_c_string(b"hello   ");
-        assert_eq!(crate::encoding::decode_string(trimmed, 20, encoding), "hello");
+        assert_eq!(
+            crate::encoding::decode_string(trimmed, 20, encoding),
+            "hello"
+        );
 
         // Test empty string (all spaces) → trims to empty
         let trimmed = crate::text_utils::trim_padded_c_string(b"        ");
@@ -211,6 +214,9 @@ mod tests {
 
         // Leading NUL should truncate to empty (ReadStat C-string behavior)
         let trimmed = crate::text_utils::trim_padded_c_string(b"\0@f");
-        assert!(trimmed.is_empty(), "Expected leading NUL to truncate to empty");
+        assert!(
+            trimmed.is_empty(),
+            "Expected leading NUL to truncate to empty"
+        );
     }
 }

@@ -1,9 +1,9 @@
+mod base30;
 pub(crate) mod data;
 pub(crate) mod error;
 pub(crate) mod header;
 pub(crate) mod metadata;
 pub mod polars_output;
-mod base30;
 pub mod por;
 pub(crate) mod reader;
 pub(crate) mod types;
@@ -92,15 +92,33 @@ pub fn metadata_json_from_meta(meta: &Metadata, hdr: &Header) -> Result<String> 
                 json!(display_width.or(format_width).unwrap_or(0)),
             );
             obj.insert("display_width".to_string(), json!(display_width));
-            obj.insert("alignment".to_string(), json!(df_col_str(df, "alignment", i)));
+            obj.insert(
+                "alignment".to_string(),
+                json!(df_col_str(df, "alignment", i)),
+            );
             obj.insert("measure".to_string(), json!(df_col_str(df, "measure", i)));
-            obj.insert("format_type".to_string(), json!(df_col_i32(df, "format_type", i)));
+            obj.insert(
+                "format_type".to_string(),
+                json!(df_col_i32(df, "format_type", i)),
+            );
             obj.insert("format_width".to_string(), json!(format_width));
-            obj.insert("decimal_places".to_string(), json!(df_col_i32(df, "format_decimals", i)));
-            obj.insert("format_decimals".to_string(), json!(df_col_i32(df, "format_decimals", i)));
+            obj.insert(
+                "decimal_places".to_string(),
+                json!(df_col_i32(df, "format_decimals", i)),
+            );
+            obj.insert(
+                "format_decimals".to_string(),
+                json!(df_col_i32(df, "format_decimals", i)),
+            );
             obj.insert("write_format_type".to_string(), json!(v.write_format_type));
-            obj.insert("write_format_width".to_string(), json!(v.write_format_width));
-            obj.insert("write_format_decimals".to_string(), json!(v.write_format_decimals));
+            obj.insert(
+                "write_format_width".to_string(),
+                json!(v.write_format_width),
+            );
+            obj.insert(
+                "write_format_decimals".to_string(),
+                json!(v.write_format_decimals),
+            );
             obj.insert(
                 "format_class".to_string(),
                 json!(v.format_class.map(|c| format!("{:?}", c))),
@@ -137,11 +155,7 @@ pub fn metadata_json(path: impl AsRef<Path>) -> Result<String> {
 }
 
 fn df_col_str<'a>(df: &'a polars::prelude::DataFrame, col: &str, row: usize) -> Option<&'a str> {
-    df.column(col)
-        .ok()?
-        .str()
-        .ok()?
-        .get(row)
+    df.column(col).ok()?.str().ok()?.get(row)
 }
 
 fn df_col_i32(df: &polars::prelude::DataFrame, col: &str, row: usize) -> Option<i32> {

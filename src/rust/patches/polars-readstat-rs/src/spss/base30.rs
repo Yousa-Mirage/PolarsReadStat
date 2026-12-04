@@ -27,7 +27,11 @@ pub(crate) fn digit_value(c: u8) -> Option<u32> {
 
 #[cfg(test)]
 pub(crate) fn digit_char(d: u32) -> u8 {
-    if d < 10 { b'0' + d as u8 } else { b'A' + (d - 10) as u8 }
+    if d < 10 {
+        b'0' + d as u8
+    } else {
+        b'A' + (d - 10) as u8
+    }
 }
 
 // ─── Reading ──────────────────────────────────────────────────────────────────
@@ -250,9 +254,8 @@ pub(crate) fn shortest(abs: f64) -> (u64, i64) {
     // Binary search on the digit count: n digits always read back exactly. Candidates are
     // checked with the exact reader, so the result is always right; at worst it is a digit
     // longer than it could be.
-    let reads_back = |(m, q): (u64, i64)| {
-        Mantissa::Small(m as u128).scale_to_f64(q).to_bits() == abs.to_bits()
-    };
+    let reads_back =
+        |(m, q): (u64, i64)| Mantissa::Small(m as u128).scale_to_f64(q).to_bits() == abs.to_bits();
     // Most computed values need every digit: settle those with a single check.
     if n <= 1 || !reads_back(round_to_digits(m, q, n, n - 1)) {
         return (m, q);
@@ -364,7 +367,11 @@ impl Big {
 
     /// `self *= base^n` for base 15 or 30, in the largest powers that fit a limb.
     fn mul_pow(&mut self, base: u32, mut n: u64) {
-        let (chunk, chunk_pow) = if base == 15 { (8, 15u32.pow(8)) } else { (6, 30u32.pow(6)) };
+        let (chunk, chunk_pow) = if base == 15 {
+            (8, 15u32.pow(8))
+        } else {
+            (6, 30u32.pow(6))
+        };
         while n >= chunk {
             self.mul_small(chunk_pow);
             n -= chunk;

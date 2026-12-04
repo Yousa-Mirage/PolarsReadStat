@@ -119,7 +119,13 @@ impl RleDecompressor {
                     let byte_to_insert = input[src_pos];
                     src_pos += 1;
                     let count = ((end_of_first_byte as usize) << 8) + next_byte + 18; // was << 4
-                    Self::safe_fill(output, &mut pos, count, byte_to_insert, expected_output_size);
+                    Self::safe_fill(
+                        output,
+                        &mut pos,
+                        count,
+                        byte_to_insert,
+                        expected_output_size,
+                    );
                 }
                 INSERT_AT17 => {
                     // Insert (end_of_first_byte << 8) + next_byte + 17 '@' characters
@@ -211,7 +217,13 @@ impl RleDecompressor {
                     src_pos += 1;
 
                     let count = end_of_first_byte as usize + 3;
-                    Self::safe_fill(output, &mut pos, count, byte_to_insert, expected_output_size);
+                    Self::safe_fill(
+                        output,
+                        &mut pos,
+                        count,
+                        byte_to_insert,
+                        expected_output_size,
+                    );
                 }
                 INSERT_AT2 => {
                     // Insert end_of_first_byte + 2 '@' characters
@@ -262,7 +274,13 @@ impl RleDecompressor {
     }
 
     /// Fill `count` bytes at the write cursor with `value`, clamped to max_output_size.
-    fn safe_fill(output: &mut [u8], pos: &mut usize, count: usize, value: u8, max_output_size: usize) {
+    fn safe_fill(
+        output: &mut [u8],
+        pos: &mut usize,
+        count: usize,
+        value: u8,
+        max_output_size: usize,
+    ) {
         let actual_count = count.min(max_output_size.saturating_sub(*pos));
         output[*pos..*pos + actual_count].fill(value);
         *pos += actual_count;

@@ -5,9 +5,10 @@
 Vendored from crates.io (`src/`, `LICENSE`, `README.md`, `Cargo.toml`) and wired in via `[patch.crates-io]` in `../Cargo.toml`. Licensed MIT (see `polars-readstat-rs/LICENSE`).
 
 This vendored copy is the permanent source of the parser, not a temporary
-patch: fix bugs here directly. When upstream releases a new version, update
-by hand — copy the new release over this directory, re-apply every change
-listed below that upstream has not fixed, and bump the version above.
+patch: fix bugs here directly. It has diverged too far (trimmed, reformatted,
+restructured) to take new upstream releases wholesale; port individual
+upstream fixes by hand instead. The list below records how it differs from
+0.27.1.
 
 Changes:
 
@@ -99,10 +100,11 @@ Changes:
    Verified: every `stataNN_119.dta` reads the same as its `_118` twin (haven
    misreads the 119 strLs); everything else unchanged vs haven.
 
-8. `rustfmt.toml` (`disable_all_formatting = true`): upstream's source isn't
-   rustfmt-clean, and `cargo fmt` on the `src/rust` workspace formats every
-   member, which rewrote ~20 files of untouched upstream code. Keeping
-   upstream's formatting keeps manual merges of new releases readable.
+8. Formatted with rustfmt like the rest of `src/rust` (`cargo fmt` formats
+   every workspace member). Upstream's source wasn't rustfmt-clean; an
+   earlier `rustfmt.toml` with `disable_all_formatting = true` kept upstream's
+   formatting for easier merges, and was dropped once wholesale merges were
+   given up.
 
 9. Depend on `polars-core` instead of the `polars` umbrella crate
    (`[dependencies.polars] package = "polars-core"`, `default-features =

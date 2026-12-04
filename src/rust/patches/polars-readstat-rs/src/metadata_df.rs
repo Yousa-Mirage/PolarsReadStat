@@ -183,7 +183,10 @@ impl MetadataAccumulator {
         let mut vl_codes: Vec<Option<Vec<String>>> = Vec::with_capacity(n);
         let mut vl_lbls: Vec<Option<Vec<String>>> = Vec::with_capacity(n);
         for vl_name in &self.var_value_label_names {
-            match vl_name.as_ref().and_then(|n| self.value_label_groups.get(n)) {
+            match vl_name
+                .as_ref()
+                .and_then(|n| self.value_label_groups.get(n))
+            {
                 Some((codes, labels)) => {
                     vl_codes.push(Some(codes.clone()));
                     vl_lbls.push(Some(labels.clone()));
@@ -196,9 +199,7 @@ impl MetadataAccumulator {
         }
 
         let list_str_dtype = DataType::List(Box::new(DataType::String));
-        let make_list = |col_name: &str,
-                         vecs: Vec<Option<Vec<String>>>|
-         -> PolarsResult<Series> {
+        let make_list = |col_name: &str, vecs: Vec<Option<Vec<String>>>| -> PolarsResult<Series> {
             let any_vals: Vec<AnyValue> = vecs
                 .into_iter()
                 .map(|opt| match opt {

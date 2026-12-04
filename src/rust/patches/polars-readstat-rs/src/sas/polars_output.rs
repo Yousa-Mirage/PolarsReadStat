@@ -13,7 +13,6 @@ use std::cmp::min;
 use std::io::{BufReader, Seek, SeekFrom};
 use std::sync::Arc;
 
-
 /// Build a Polars DataFrame from rows of parsed values
 pub struct DataFrameBuilder {
     columns_meta: Vec<SasColumn>,
@@ -504,7 +503,8 @@ fn decode_page_range(
     loop {
         buf.clear();
         let n_read = {
-            let _t = crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.io_decompress_ns);
+            let _t =
+                crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.io_decompress_ns);
             data_reader
                 .read_rows_bulk(batch_size, &mut buf)
                 .map_err(to_polars)?
@@ -528,14 +528,16 @@ fn decode_page_range(
                 .cloned()
                 .collect();
             {
-                let _t = crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.numeric_parse_ns);
+                let _t =
+                    crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.numeric_parse_ns);
                 for i in 0..n_read {
                     let rs = i * row_length;
                     builder.add_row_raw(&buf[rs..rs + row_length], &numeric_plans);
                 }
             }
             {
-                let _t = crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.string_parse_ns);
+                let _t =
+                    crate::sas::profile::stage(&crate::sas::profile::STAGE_TIMERS.string_parse_ns);
                 for i in 0..n_read {
                     let rs = i * row_length;
                     builder.add_row_raw(&buf[rs..rs + row_length], &string_plans);
@@ -575,7 +577,9 @@ fn page_jobs(
     ordered: bool,
 ) -> crate::parallel::ParallelBatches {
     let pages_per_job = pages_per_job.max(1);
-    let n_jobs = total_pages.saturating_sub(first_page).div_ceil(pages_per_job);
+    let n_jobs = total_pages
+        .saturating_sub(first_page)
+        .div_ceil(pages_per_job);
     let job = move |j: usize| {
         let page_start = first_page + j * pages_per_job;
         decode_page_range(
@@ -1264,8 +1268,7 @@ fn sas_batch_iter_unchecked(
     // Compressed files need ordering so that the row-count cap (applied below) always
     // trims the same trailing phantom rows rather than random job tails.
     let is_compressed = reader.metadata().compression != crate::Compression::None;
-    let use_ordered =
-        preserve_order || row_index_name.is_some() || partial_read || is_compressed;
+    let use_ordered = preserve_order || row_index_name.is_some() || partial_read || is_compressed;
     let jobs = page_jobs(
         source.clone(),
         header.clone(),
@@ -1488,4 +1491,3 @@ mod tests {
         assert!(rows <= 25);
     }
 }
-

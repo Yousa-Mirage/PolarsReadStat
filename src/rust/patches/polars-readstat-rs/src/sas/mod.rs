@@ -18,14 +18,13 @@ pub mod xpt;
 
 pub use error::{Error, Result};
 pub use reader::Sas7bdatReader;
-pub use xpt::{
-    read_xpt_metadata, read_xpt_metadata_from_source, schema_from_xpt_metadata,
-    xpt_batch_iter, xpt_metadata_json, xpt_metadata_json_from_source, XptColumn, XptMetadata,
-};
 use std::fs::File;
 use std::io::{BufReader, Seek, SeekFrom};
-pub use types::{Compression, Endian, Format, Platform, Header, Metadata};
-
+pub use types::{Compression, Endian, Format, Header, Metadata, Platform};
+pub use xpt::{
+    read_xpt_metadata, read_xpt_metadata_from_source, schema_from_xpt_metadata, xpt_batch_iter,
+    xpt_metadata_json, xpt_metadata_json_from_source, XptColumn, XptMetadata,
+};
 
 use serde_json::json;
 use std::path::Path;

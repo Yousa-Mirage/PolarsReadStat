@@ -242,7 +242,13 @@ pub fn read_data_frame_streaming(
                             if let Some(np) = np.as_deref() {
                                 append_numeric_row(&mut builders, &plans, np, &row_buf, endian)?;
                             } else {
-                                append_row(&mut builders, &plans, &row_buf, endian, metadata.encoding)?;
+                                append_row(
+                                    &mut builders,
+                                    &plans,
+                                    &row_buf,
+                                    endian,
+                                    metadata.encoding,
+                                )?;
                             }
                             added += 1;
                             if added >= batch_size {
@@ -390,23 +396,25 @@ impl<'a> BatchDecoder<'a> {
                         scratch: Vec::new(),
                         decode_buf: Vec::new(),
                     },
-                    (VarType::Numeric, false) => match var.format_class {
-                        Some(FormatClass::Date) => ColumnBuilder::Date(
-                            PrimitiveChunkedBuilder::<Int32Type>::new(name.into(), cap),
-                        ),
-                        Some(FormatClass::DateTime) => ColumnBuilder::DateTime(
-                            PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
-                        ),
-                        Some(FormatClass::Time) => ColumnBuilder::Time(
-                            PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
-                        ),
-                        Some(FormatClass::Duration) => ColumnBuilder::Duration(
-                            PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
-                        ),
-                        None => ColumnBuilder::Float64(
-                            PrimitiveChunkedBuilder::<Float64Type>::new(name.into(), cap),
-                        ),
-                    },
+                    (VarType::Numeric, false) => {
+                        match var.format_class {
+                            Some(FormatClass::Date) => ColumnBuilder::Date(
+                                PrimitiveChunkedBuilder::<Int32Type>::new(name.into(), cap),
+                            ),
+                            Some(FormatClass::DateTime) => ColumnBuilder::DateTime(
+                                PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
+                            ),
+                            Some(FormatClass::Time) => ColumnBuilder::Time(
+                                PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
+                            ),
+                            Some(FormatClass::Duration) => ColumnBuilder::Duration(
+                                PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), cap),
+                            ),
+                            None => ColumnBuilder::Float64(
+                                PrimitiveChunkedBuilder::<Float64Type>::new(name.into(), cap),
+                            ),
+                        }
+                    }
                     (VarType::Str, _) => ColumnBuilder::Utf8 {
                         builder: StringChunkedBuilder::new(name.into(), cap),
                         num_cache: None,
@@ -451,7 +459,9 @@ const SAV_READ_BLOCK: usize = 8 << 20;
 /// Where [`CompressedRows`] gets its next block of bytecode from.
 enum BytecodeBlocks {
     /// .sav: the data section, read straight from the file.
-    Sav { reader: BufReader<Box<dyn ReadSeek>> },
+    Sav {
+        reader: BufReader<Box<dyn ReadSeek>>,
+    },
     /// .zsav: zlib blocks listed in the trailer. `ahead` blocks are inflated
     /// at a time, in parallel; the inflated ones wait in `pending`.
     Zsav {
@@ -788,9 +798,11 @@ pub fn read_data_frame_with_reader(
                 Some(FormatClass::Time) => ColumnBuilder::Time(
                     PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), limit),
                 ),
-                Some(FormatClass::Duration) => ColumnBuilder::Duration(
-                    PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), limit),
-                ),
+                Some(FormatClass::Duration) => ColumnBuilder::Duration(PrimitiveChunkedBuilder::<
+                    Int64Type,
+                >::new(
+                    name.into(), limit
+                )),
                 None => ColumnBuilder::Float64(PrimitiveChunkedBuilder::<Float64Type>::new(
                     name.into(),
                     limit,
@@ -968,9 +980,11 @@ pub fn read_data_columns_uncompressed(
                 Some(FormatClass::Time) => ColumnBuilder::Time(
                     PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), limit),
                 ),
-                Some(FormatClass::Duration) => ColumnBuilder::Duration(
-                    PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), limit),
-                ),
+                Some(FormatClass::Duration) => ColumnBuilder::Duration(PrimitiveChunkedBuilder::<
+                    Int64Type,
+                >::new(
+                    name.into(), limit
+                )),
                 None => ColumnBuilder::Float64(PrimitiveChunkedBuilder::<Float64Type>::new(
                     name.into(),
                     limit,
@@ -1183,7 +1197,12 @@ fn append_value(
                 b.append_value(apply_format_class_duration(v)?);
             }
         }
-        (ColumnBuilder::Utf8 { builder, num_cache, .. }, VarType::Numeric) => {
+        (
+            ColumnBuilder::Utf8 {
+                builder, num_cache, ..
+            },
+            VarType::Numeric,
+        ) => {
             let t0 = if profile_enabled() {
                 Some(Instant::now())
             } else {
@@ -1238,7 +1257,15 @@ fn append_value(
                 PROFILE_NUM_CT.fetch_add(1, Ordering::Relaxed);
             }
         }
-        (ColumnBuilder::Utf8 { builder, scratch, decode_buf, .. }, VarType::Str) => {
+        (
+            ColumnBuilder::Utf8 {
+                builder,
+                scratch,
+                decode_buf,
+                ..
+            },
+            VarType::Str,
+        ) => {
             let t0 = if profile_enabled() {
                 Some(Instant::now())
             } else {
@@ -1714,9 +1741,11 @@ pub fn read_data_frame_with_indicators(
                 Some(FormatClass::Time) => ColumnBuilder::Time(
                     PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), limit),
                 ),
-                Some(FormatClass::Duration) => ColumnBuilder::Duration(
-                    PrimitiveChunkedBuilder::<Int64Type>::new(name.into(), limit),
-                ),
+                Some(FormatClass::Duration) => ColumnBuilder::Duration(PrimitiveChunkedBuilder::<
+                    Int64Type,
+                >::new(
+                    name.into(), limit
+                )),
                 None => ColumnBuilder::Float64(PrimitiveChunkedBuilder::<Float64Type>::new(
                     name.into(),
                     limit,

@@ -138,7 +138,12 @@ pub(crate) fn spss_batch_iter_with_reader(
     let max_rows = reader.metadata().row_count.saturating_sub(offset as u64) as usize;
     let total = n_rows.unwrap_or(max_rows).min(max_rows);
     let batch_size = chunk_size.map(|n| n.max(1)).unwrap_or_else(|| {
-        let row_bytes = reader.metadata().variables.iter().map(|v| v.width * 8).sum();
+        let row_bytes = reader
+            .metadata()
+            .variables
+            .iter()
+            .map(|v| v.width * 8)
+            .sum();
         crate::default_batch_rows(row_bytes)
     });
     let n_threads = threads.unwrap_or(crate::default_thread_count()).max(1);
