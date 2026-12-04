@@ -40,7 +40,11 @@ test_that("SAS MONNAME columns are dates (haven returns the SAS day count)", {
 test_that("a SAS file with no variables reads as an empty data frame (haven errors)", {
   path <- fixture("sas", "data_pandas", "zero_variables.sas7bdat")
 
-  expect_error(haven::read_sas(path))
+  # haven's ReadStat also prints the parse error to R's standard output.
+  expect_output(
+    expect_error(haven::read_sas(path)),
+    "Error parsing page 0"
+  )
   expect_equal(
     read_ours(path),
     data.frame()
