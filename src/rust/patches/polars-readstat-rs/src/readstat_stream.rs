@@ -4,7 +4,7 @@ use crate::source::LocalFileSource;
 use crate::source::ReadSource;
 use crate::spss::polars_output::spss_batch_iter_with_reader;
 use crate::spss::por::{read_por_from_source, PorReadOptions};
-use crate::stata::polars_output::{stata_batch_iter, stata_batch_iter_with_reader};
+use crate::stata::polars_output::stata_batch_iter_with_reader;
 use crate::{ReadStatFormat, ScanOptions};
 use polars::prelude::{DataFrame, PolarsError, PolarsResult};
 
@@ -132,8 +132,12 @@ pub fn readstat_batch_iter_with_offset(
             n_rows,
         )?,
         ReadStatFormat::Stata => {
-            let iter = stata_batch_iter(
-                path.to_path_buf(),
+            let reader =
+                crate::stata::reader::StataReader::open_with_encoding(path, opts.stata_encoding)
+                    .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            let iter = stata_batch_iter_with_reader(
+                &reader,
+                reader.source(),
                 opts.threads,
                 missing_string_as_null,
                 value_labels_as_strings,
@@ -271,8 +275,11 @@ pub fn readstat_batch_iter_from_source_with_offset(
             n_rows,
         )?,
         ReadStatFormat::Stata => {
-            let reader = crate::stata::reader::StataReader::open_source(source)
-                .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            let reader = crate::stata::reader::StataReader::open_source_with_encoding(
+                source,
+                opts.stata_encoding,
+            )
+            .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
             let iter = stata_batch_iter_with_reader(
                 &reader,
                 reader.source(),

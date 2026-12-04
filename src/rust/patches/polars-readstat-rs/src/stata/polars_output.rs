@@ -7,7 +7,6 @@ use crate::stata::reader::StataReader;
 use crate::stata::types::{Endian, Metadata, NumericType, VarType};
 use polars::prelude::*;
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -157,8 +156,9 @@ impl Iterator for SerialStataBatchIter {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn stata_batch_iter(
-    path: PathBuf,
+    path: std::path::PathBuf,
     threads: Option<usize>,
     missing_string_as_null: bool,
     value_labels_as_strings: bool,

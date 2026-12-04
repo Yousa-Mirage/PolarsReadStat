@@ -228,3 +228,26 @@ test_that("labels of SAS special missing values are keyed by SAS's notation", {
     )
   )
 })
+
+test_that("encoding decodes the labels of a Stata 13 file and is reported", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  write_gbk_dta(path)
+  meta <- read_metadata(path, encoding = "gbk")
+
+  expect_identical(meta$encoding, "GBK")
+  expect_equal(
+    meta$variables$label,
+    c("\u5317\u4eac", NA)
+  )
+  expect_equal(
+    meta$value_labels,
+    data.frame(variable = "num", value = "1", label = "\u5317\u4eac")
+  )
+})
+
+test_that("a Stata 13 file's encoding is Windows-1252 by default", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  write_gbk_dta(path)
+
+  expect_identical(read_metadata(path)$encoding, "windows-1252")
+})

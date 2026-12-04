@@ -285,3 +285,15 @@ Changes:
     end. The worst-case UTF-8 length is now reserved first, as the SPSS
     decoder already did. Unit tests `read_str_tests`; R test with a patched
     Windows-1252 Stata 13 file, equal to haven.
+
+19. Stata text encoding override (`ScanOptions.stata_encoding`): formats
+    before 118 don't record their encoding and are read as Windows-1252,
+    which is wrong for files written on non-Western systems (GBK, Big5,
+    Shift-JIS ...) or holding UTF-8. `read_metadata` takes an optional
+    encoding, used by the new `StataReader::open_with_encoding` /
+    `open_source_with_encoding`; the Stata arms of
+    `readstat_batch_iter*_with_offset`, `readstat_schema` and
+    `readstat_metadata` open their reader with it (`stata_batch_iter` is
+    test-only). `readstat_metadata` takes `&ScanOptions` (its `sas_catalog`
+    and `stata_encoding`) instead of the catalog alone. Verified against
+    `haven::read_dta(encoding =)` on GBK and UTF-8 Stata 13 files.

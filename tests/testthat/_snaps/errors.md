@@ -163,3 +163,35 @@
       Caused by error:
       ! can't read the SAS format catalog: Invalid magic number in file header
 
+# encoding must be a known encoding and go with a Stata file
+
+    Code
+      read_readstat("stata/sample.dta", encoding = 1)
+    Condition
+      Error in `read_readstat()`:
+      ! `encoding` must be a single string or `NULL`, not a number.
+    Code
+      read_readstat("stata/sample.dta", encoding = "klingon")
+    Condition
+      Error in `read_readstat()`:
+      ! `encoding` must name a text encoding, not "klingon".
+      i Use a label such as "latin1", "GBK", "Shift_JIS" or "UTF-8".
+    Code
+      read_readstat("stata/sample.dta", encoding = "UTF-16LE")
+    Condition
+      Error in `read_readstat()`:
+      ! `encoding` must name a text encoding, not "UTF-16LE".
+      i Use a label such as "latin1", "GBK", "Shift_JIS" or "UTF-8".
+    Code
+      read_readstat("spss/sample.sav", encoding = "latin1")
+    Condition
+      Error in `read_readstat()`:
+      ! `encoding` only applies to Stata files, not format "spss".
+      i SAS and SPSS files record their encoding.
+    Code
+      read_readstat_metadata("spss/sample.sav", encoding = "latin1")
+    Condition
+      Error in `read_readstat_metadata()`:
+      ! `encoding` only applies to Stata files, not format "spss".
+      i SAS and SPSS files record their encoding.
+

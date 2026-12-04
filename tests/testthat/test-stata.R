@@ -192,7 +192,7 @@ test_that("Stata 13 Windows-1252 text that fills its width is read whole, like h
     path,
     version = 13
   )
-  # One byte each in Windows-1252, two in UTF-8: "Düsseldorf" outgrows str10.
+  # One byte each in Windows-1252, two in UTF-8: "D\u00fcsseldorf" outgrows str10.
   patch_file(
     path,
     "Dusseldorf",
@@ -207,5 +207,72 @@ test_that("Stata 13 Windows-1252 text that fills its width is read whole, like h
   expect_equal(
     read_ours(path),
     read_haven(path)
+  )
+})
+
+test_that("encoding reads Stata 13 text in another code page, like haven", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  write_gbk_dta(path)
+
+  expect_equal(
+    read_ours(path, value_labels = TRUE, encoding = "GBK"),
+    data.frame(city = "\u5317\u4eac", num = c("\u5317\u4eac", "2"))
+  )
+  expect_equal(
+    read_ours(path, value_labels = TRUE, encoding = "GBK"),
+    read_haven(path, value_labels = TRUE, encoding = "GBK")
+  )
+})
+
+test_that("encoding = 'UTF-8' reads UTF-8 text haven wrote into a Stata 13 file", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  expected <- data.frame(city = c("D\u00fcsseldorf", "K\u00f6ln"))
+  haven::write_dta(expected, path, version = 13)
+
+  expect_equal(
+    read_ours(path, encoding = "UTF-8"),
+    expected
+  )
+  expect_equal(
+    read_ours(path, encoding = "UTF-8"),
+    read_haven(path, encoding = "UTF-8")
+  )
+})
+
+test_that("without encoding, UTF-8 text in a Stata 13 file is read as Windows-1252, like haven", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  utf8 <- c("D\u00fcsseldorf", "K\u00f6ln")
+  haven::write_dta(data.frame(city = utf8), path, version = 13)
+
+  expect_equal(
+    read_ours(path),
+    data.frame(city = iconv(utf8, "windows-1252", "UTF-8"))
+  )
+  expect_equal(
+    read_ours(path),
+    read_haven(path)
+  )
+})
+
+test_that("bytes Windows-1252 doesn't define are read as C1 controls (haven errors)", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  haven::write_dta(data.frame(text = "abc"), path, version = 13)
+  patch_file(path, "abc", as.raw(c(0x61, 0x8d, 0x63)))
+
+  expect_error(haven::read_dta(path), "invalid byte sequence")
+  expect_equal(
+    read_ours(path),
+    data.frame(text = "a\u008dc")
+  )
+})
+
+test_that("encoding with a Stata 118 file overrides its UTF-8 too", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  utf8 <- c("D\u00fcsseldorf", "K\u00f6ln")
+  haven::write_dta(data.frame(city = utf8), path, version = 14)
+
+  expect_equal(
+    read_ours(path, encoding = "windows-1252"),
+    data.frame(city = iconv(utf8, "windows-1252", "UTF-8"))
   )
 })

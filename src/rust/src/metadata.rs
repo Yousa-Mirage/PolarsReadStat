@@ -2,10 +2,13 @@
 //! exported like the data.
 
 use polars::prelude::{Column, DataFrame, PolarsResult};
-use polars_readstat_rs::{ReadStatFormat, ReadStatMetadata, readstat_metadata};
+use std::sync::Arc;
+
+use polars_readstat_rs::{ReadStatFormat, ReadStatMetadata, ScanOptions, readstat_metadata};
 use savvy::{NotAvailableValue, OwnedListSexp, OwnedRealSexp, OwnedStringSexp};
 
 use crate::error::ResultExt;
+use crate::options;
 
 pub struct Metadata {
     pub file: ReadStatMetadata,
@@ -15,13 +18,19 @@ pub struct Metadata {
     pub value_labels: DataFrame,
 }
 
+/// `catalog_file` and `encoding` as the read options of the same names.
 pub fn read_metadata(
     path: &str,
     format: ReadStatFormat,
     catalog_file: Option<&str>,
+    encoding: Option<&str>,
 ) -> savvy::Result<Metadata> {
-    let catalog = crate::options::read_catalog(catalog_file)?;
-    let file = readstat_metadata(path, Some(format), catalog.as_ref()).r_err()?;
+    let opts = ScanOptions {
+        sas_catalog: options::read_catalog(catalog_file)?.map(Arc::new),
+        stata_encoding: options::encoding(encoding)?,
+        ..ScanOptions::default()
+    };
+    let file = readstat_metadata(path, Some(format), &opts).r_err()?;
     let variables = variables_table(&file.variables).r_err()?;
     let value_labels = value_labels_table(&file.variables).r_err()?;
     Ok(Metadata {

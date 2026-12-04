@@ -66,6 +66,19 @@
 #' catalog has a format of the same name as the column's display format, as in
 #' [haven::read_sas()]. Without a catalog, SAS columns keep their codes.
 #'
+#' ## Text encoding
+#'
+#' Text is returned as UTF-8. SAS and SPSS files, and Stata files from Stata 14
+#' on (format 118 and later), record their encoding. Older Stata files don't:
+#' they hold text in the code page of the system that wrote them, read as
+#' Windows-1252 (Latin-1, the code page of Western Windows systems) as in
+#' \pkg{haven}, ReadStat and pandas. For a file written elsewhere, e.g. on a
+#' Chinese or Japanese system, set `encoding` to its code page (`"GBK"`,
+#' `"Big5"`, `"Shift_JIS"`, ...). Some programs write UTF-8 into old formats
+#' (e.g. `haven::write_dta(version = 13)`): if accented letters come out as
+#' pairs of odd characters, use `encoding = "UTF-8"`. Bytes that aren't valid
+#' in the encoding become the replacement character (U+FFFD).
+#'
 #' ## Deleted SAS rows
 #'
 #' Rows that SAS marked as deleted are dropped, as SAS itself does. \pkg{haven}
@@ -86,6 +99,11 @@
 #'   no user-defined missing values. See Details.
 #' @param catalog_file Path to a SAS format catalog (`.sas7bcat`) holding the
 #'   value labels of a SAS data file, or `NULL` (default). See Details.
+#' @param encoding The text encoding of a Stata file, as a label such as
+#'   `"latin1"`, `"GBK"` or `"UTF-8"` (the WHATWG Encoding Standard's labels,
+#'   case-insensitive), or `NULL` (default) to use the format's: UTF-8 from
+#'   Stata 14 on, Windows-1252 before. SAS and SPSS files record their own.
+#'   See Details.
 #' @param threads Number of decoding threads. `NULL` (default) picks one per
 #'   physical core.
 #' @param format One of `"sas"`, `"xpt"`, `"stata"`, `"spss"` (`.sav`, `.zsav`)
@@ -102,6 +120,7 @@ read_readstat <- function(
   empty_string_as_null = TRUE,
   user_na = FALSE,
   catalog_file = NULL,
+  encoding = NULL,
   threads = NULL,
   format = NULL
 ) {
@@ -114,6 +133,7 @@ read_readstat <- function(
     empty_string_as_null = empty_string_as_null,
     user_na = user_na,
     catalog_file = catalog_file,
+    encoding = encoding,
     threads = threads,
     format = format
   )
@@ -155,6 +175,7 @@ read_impl <- function(
   empty_string_as_null = TRUE,
   user_na = FALSE,
   catalog_file = NULL,
+  encoding = NULL,
   threads = NULL,
   format = NULL,
   call = rlang::caller_env()
@@ -174,6 +195,7 @@ read_impl <- function(
   }
   format <- resolve_format(format, path, call = call)
   catalog_file <- check_catalog_file(catalog_file, format, call = call)
+  encoding <- check_encoding(encoding, format, call = call)
 
   stream <- nanoarrow::nanoarrow_allocate_array_stream()
   rlang::try_fetch(
@@ -190,7 +212,8 @@ read_impl <- function(
           value_labels = value_labels,
           empty_string_as_null = empty_string_as_null,
           user_na = user_na,
-          catalog_file = catalog_file
+          catalog_file = catalog_file,
+          encoding = encoding
         )
       )
       polars::as_polars_series(stream)$struct$unnest()

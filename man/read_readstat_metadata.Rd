@@ -4,7 +4,12 @@
 \alias{read_readstat_metadata}
 \title{Read the metadata of a SAS, Stata or SPSS file}
 \usage{
-read_readstat_metadata(path, format = NULL, catalog_file = NULL)
+read_readstat_metadata(
+  path,
+  format = NULL,
+  catalog_file = NULL,
+  encoding = NULL
+)
 }
 \arguments{
 \item{path}{Path to the file.}
@@ -17,6 +22,9 @@ extension.}
 value labels of a SAS data file, or \code{NULL} (default). With it,
 \code{value_labels} lists the labels of the columns whose display format the
 catalog defines (SAS missing values as \code{"."}, \code{".A"}, ...).}
+
+\item{encoding}{The text encoding of a Stata file, or \code{NULL} (default), as
+for \code{\link[=read_readstat]{read_readstat()}}.}
 }
 \value{
 A list with:
@@ -26,8 +34,9 @@ A list with:
 marked deleted aren't counted), or \code{NA} if the file doesn't record it
 (SAS transport and SPSS portable files, and some SPSS files).
 \item \code{label}: the label of the whole dataset, or \code{NA}.
-\item \code{encoding}: the character encoding of the file's text, or \code{NA} if the
-file doesn't record one.
+\item \code{encoding}: the character encoding the file's text is read in (for
+Stata, \code{encoding} or the format's default), or \code{NA} if unknown (SAS
+transport and SPSS portable files).
 \item \code{variables}: a Polars DataFrame with one row per variable: \code{name},
 \code{label}, display \code{format}, and for SPSS the user-defined missing values
 (\code{missing_values}, \code{missing_range_low}, \code{missing_range_high}), \code{measure},

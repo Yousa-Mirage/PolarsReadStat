@@ -64,21 +64,22 @@ haven_reader <- function(path) {
 # variable labels, formats and widths. Labelled values become their codes, or
 # with `value_labels = TRUE` their labels as by haven::as_factor(). With
 # `user_na = TRUE`, SPSS user-defined missing values are kept; `catalog_file`
-# gives a SAS file's value labels.
+# gives a SAS file's value labels and `encoding` a Stata file's encoding.
 read_haven <- function(
   path,
   value_labels = FALSE,
   empty_string_as_null = TRUE,
   user_na = FALSE,
-  catalog_file = NULL
+  catalog_file = NULL,
+  encoding = NULL
 ) {
-  df <- if (user_na) {
-    haven_reader(path)(path, user_na = TRUE)
-  } else if (!is.null(catalog_file)) {
-    haven::read_sas(path, catalog_file)
-  } else {
-    haven_reader(path)(path)
+  args <- list(path)
+  if (user_na) {
+    args$user_na <- TRUE
   }
+  args$catalog_file <- catalog_file
+  args$encoding <- encoding
+  df <- do.call(haven_reader(path), args)
   if (value_labels) {
     # Only columns with labels: haven also makes a column with SPSS missing
     # values but no labels "labelled".
@@ -322,4 +323,17 @@ patch_file <- function(path, from, to) {
     bytes[i + at] <- to
   }
   writeBin(bytes, path)
+}
+
+# Write a Stata 13 (format 117) file whose text is in GBK, as Stata 13 wrote
+# it on a Chinese system: the city, its variable label and a value label are
+# "北京" (Beijing).
+write_gbk_dta <- function(path) {
+  df <- data.frame(
+    city = "QQQQ",
+    num = haven::labelled(c(1L, 2L), c(QQQQ = 1L))
+  )
+  attr(df$city, "label") <- "QQQQ"
+  haven::write_dta(df, path, version = 13)
+  patch_file(path, "QQQQ", as.raw(c(0xb1, 0xb1, 0xbe, 0xa9)))
 }

@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use encoding_rs::Encoding;
 use polars_readstat_rs::{CatalogMap, ReadStatFormat, ScanOptions, read_sas7bcat};
 use savvy::{ListSexp, NumericScalar, Sexp, StringSexp};
 
@@ -30,9 +31,11 @@ pub struct ReadOptions {
     pub user_na: bool,
     /// A SAS format catalog (`.sas7bcat`) with the value labels.
     pub catalog_file: Option<String>,
+    /// The text encoding of a Stata file, as an encoding label.
+    pub encoding: Option<String>,
 }
 
-const NAMES: [&str; 8] = [
+const NAMES: [&str; 9] = [
     "columns",
     "skip",
     "n_max",
@@ -41,6 +44,7 @@ const NAMES: [&str; 8] = [
     "empty_string_as_null",
     "user_na",
     "catalog_file",
+    "encoding",
 ];
 
 impl TryFrom<ListSexp> for ReadOptions {
@@ -61,9 +65,8 @@ impl TryFrom<ListSexp> for ReadOptions {
             value_labels: flag(&list, "value_labels")?,
             empty_string_as_null: flag(&list, "empty_string_as_null")?,
             user_na: flag(&list, "user_na")?,
-            catalog_file: get(&list, "catalog_file")?
-                .map(|x| <&str>::try_from(x).map(String::from))
-                .transpose()?,
+            catalog_file: string(&list, "catalog_file")?,
+            encoding: string(&list, "encoding")?,
         };
         Ok(options)
     }
@@ -79,9 +82,26 @@ impl ReadOptions {
             preserve_order: Some(true),
             keep_user_missing: self.user_na,
             sas_catalog: read_catalog(self.catalog_file.as_deref())?.map(Arc::new),
+            stata_encoding: encoding(self.encoding.as_deref())?,
             ..ScanOptions::default()
         })
     }
+}
+
+/// The encoding an encoding label (e.g. `"latin1"`, `"GBK"`) names, if it's
+/// one text can be read in: a WHATWG label of an ASCII-compatible encoding.
+pub fn encoding_for_label(label: &str) -> Option<&'static Encoding> {
+    Encoding::for_label_no_replacement(label.as_bytes()).filter(|e| e.is_ascii_compatible())
+}
+
+/// The encoding `label` names, if one is given. The R side has checked it.
+pub fn encoding(label: Option<&str>) -> savvy::Result<Option<&'static Encoding>> {
+    label
+        .map(|label| {
+            encoding_for_label(label)
+                .ok_or_else(|| savvy::Error::new(format!("unknown encoding {label:?}")))
+        })
+        .transpose()
 }
 
 /// The SAS format catalog at `path`, if one is given.
@@ -101,6 +121,12 @@ fn get(list: &ListSexp, name: &str) -> savvy::Result<Option<Sexp>> {
     Ok((!value.is_null()).then_some(value))
 }
 
+fn string(list: &ListSexp, name: &str) -> savvy::Result<Option<String>> {
+    get(list, name)?
+        .map(|x| <&str>::try_from(x).map(String::from))
+        .transpose()
+}
+
 fn count(list: &ListSexp, name: &str) -> savvy::Result<Option<usize>> {
     get(list, name)?
         .map(|x| NumericScalar::try_from(x)?.as_usize())
@@ -111,4 +137,24 @@ fn flag(list: &ListSexp, name: &str) -> savvy::Result<bool> {
     let value = get(list, name)?
         .ok_or_else(|| savvy::Error::new(format!("read option `{name}` can't be NULL")))?;
     bool::try_from(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encoding_for_label;
+
+    #[test]
+    fn encoding_labels_follow_whatwg() {
+        let name = |label| encoding_for_label(label).map(|e| e.name());
+        assert_eq!(name("latin1"), Some("windows-1252"));
+        assert_eq!(name("GBK"), Some("GBK"));
+        assert_eq!(name(" utf8 "), Some("UTF-8"));
+        assert_eq!(name("klingon"), None);
+    }
+
+    #[test]
+    fn only_ascii_compatible_encodings_are_accepted() {
+        assert!(encoding_for_label("utf-16le").is_none());
+        assert!(encoding_for_label("iso-2022-kr").is_none());
+    }
 }

@@ -875,6 +875,7 @@ dependencies = [
 name = "polarsreadstat"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "polars-arrow",
  "polars-core",
  "polars-readstat-rs",

@@ -83,3 +83,18 @@ test_that("catalog_file must exist, be a catalog and go with a SAS file", {
     error = TRUE
   )
 })
+
+test_that("encoding must be a known encoding and go with a Stata file", {
+  local_fixtures_dir()
+
+  expect_snapshot(
+    {
+      read_readstat("stata/sample.dta", encoding = 1)
+      read_readstat("stata/sample.dta", encoding = "klingon")
+      read_readstat("stata/sample.dta", encoding = "UTF-16LE")
+      read_readstat("spss/sample.sav", encoding = "latin1")
+      read_readstat_metadata("spss/sample.sav", encoding = "latin1")
+    },
+    error = TRUE
+  )
+})

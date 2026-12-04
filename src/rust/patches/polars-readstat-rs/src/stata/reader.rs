@@ -45,10 +45,29 @@ impl StataReader {
     /// Open a Stata .dta file from any [`ReadSource`], e.g. a caller-supplied
     /// remote-object backend.
     pub fn open_source(source: Arc<dyn ReadSource>) -> Result<Self> {
+        Self::open_source_with_encoding(source, None)
+    }
+
+    /// Open a Stata .dta file from a local path, decoding its text with
+    /// `encoding` instead of the format's default (UTF-8 from format 118,
+    /// else Windows-1252) if given.
+    pub fn open_with_encoding(
+        path: impl AsRef<Path>,
+        encoding: Option<&'static encoding_rs::Encoding>,
+    ) -> Result<Self> {
+        Self::open_source_with_encoding(Arc::new(LocalFileSource::new(path)), encoding)
+    }
+
+    /// [`Self::open_source`] with an explicit text encoding, as for
+    /// [`Self::open_with_encoding`].
+    pub fn open_source_with_encoding(
+        source: Arc<dyn ReadSource>,
+        encoding: Option<&'static encoding_rs::Encoding>,
+    ) -> Result<Self> {
         let mut file = source.open_reader()?;
 
         let header = read_header(&mut file)?;
-        let metadata = read_metadata(&mut file, &header)?;
+        let metadata = read_metadata(&mut file, &header, encoding)?;
 
         Ok(Self {
             source,
@@ -66,7 +85,7 @@ impl StataReader {
         let header_ms = header_start.elapsed().as_secs_f64() * 1000.0;
 
         let metadata_start = Instant::now();
-        let metadata = read_metadata(&mut file, &header)?;
+        let metadata = read_metadata(&mut file, &header, None)?;
         let metadata_ms = metadata_start.elapsed().as_secs_f64() * 1000.0;
 
         Ok((

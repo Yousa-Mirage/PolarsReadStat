@@ -7,13 +7,19 @@ use crate::stata::types::{
 use byteorder::{BigEndian, LittleEndian, ReadBytesExt};
 use std::io::{Read, Seek, SeekFrom};
 
-pub fn read_metadata<R: Read + Seek>(reader: &mut R, header: &Header) -> Result<Metadata> {
+/// `encoding` overrides the text encoding, which formats before 118 don't
+/// record (see [`encoding::default_encoding`]).
+pub fn read_metadata<R: Read + Seek>(
+    reader: &mut R,
+    header: &Header,
+    encoding: Option<&'static encoding_rs::Encoding>,
+) -> Result<Metadata> {
     let layout = layout_for_version(header.version)?;
 
     let mut metadata = Metadata {
         row_count: header.nobs,
         byte_order: header.endian,
-        encoding: encoding::default_encoding(header.version),
+        encoding: encoding.unwrap_or_else(|| encoding::default_encoding(header.version)),
         ..Metadata::default()
     };
 

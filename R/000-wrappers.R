@@ -37,14 +37,21 @@ NULL
   stop(class, " cannot be modified", call. = FALSE)
 }
 
+#' The canonical name of the encoding `label` names (e.g. `"windows-1252"`
+#' for `"latin1"`), or `NA` if it names none text can be read in.
+#' @noRd
+`readstat_encoding_name` <- function(`label`) {
+  .Call(savvy_readstat_encoding_name__impl, `label`)
+}
+
 #' Read a file's metadata without decoding its data.
 #'
-#' `catalog_file` is a SAS format catalog with the value labels, or `NULL`.
-#' Returns the file-level fields as a named list and fills the two empty
+#' `catalog_file` is a SAS format catalog with the value labels, or `NULL`;
+#' `encoding` the text encoding of a Stata file, or `NULL`. Returns the file-level fields as a named list and fills the two empty
 #' `ArrowArrayStream`s with the variables table and the value labels table.
 #' @noRd
-`readstat_metadata` <- function(`path`, `format`, `variables_addr`, `value_labels_addr`, `catalog_file` = NULL) {
-  .Call(savvy_readstat_metadata__impl, `path`, `format`, `variables_addr`, `value_labels_addr`, `catalog_file`)
+`readstat_metadata` <- function(`path`, `format`, `variables_addr`, `value_labels_addr`, `catalog_file` = NULL, `encoding` = NULL) {
+  .Call(savvy_readstat_metadata__impl, `path`, `format`, `variables_addr`, `value_labels_addr`, `catalog_file`, `encoding`)
 }
 
 #' Read a SAS/Stata/SPSS file into an Arrow C stream allocated on the R side.

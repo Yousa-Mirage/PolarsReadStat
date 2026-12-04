@@ -163,6 +163,10 @@ pub struct ScanOptions {
     /// A SAS format catalog (`.sas7bcat`) holding the value labels of SAS
     /// columns, applied when `value_labels_as_strings`.
     pub sas_catalog: Option<std::sync::Arc<CatalogMap>>,
+    /// The text encoding of Stata files, instead of the format's default
+    /// (UTF-8 from format 118, else Windows-1252, as formats before 118
+    /// don't record theirs).
+    pub stata_encoding: Option<&'static encoding_rs::Encoding>,
 }
 
 impl Default for ScanOptions {
@@ -178,6 +182,7 @@ impl Default for ScanOptions {
             compress_opts: CompressOptionsLite::default(),
             keep_user_missing: false,
             sas_catalog: None,
+            stata_encoding: None,
         }
     }
 }
@@ -537,7 +542,8 @@ pub fn readstat_schema(
             sas::schema_from_xpt_metadata(&meta, None, row_index_name)?
         }
         ReadStatFormat::Stata => {
-            let reader = stata::StataReader::open(path).map_err(|e| err(&e))?;
+            let reader = stata::StataReader::open_with_encoding(path, opts.stata_encoding)
+                .map_err(|e| err(&e))?;
             stata::polars_output::schema_from_stata_metadata(
                 reader.metadata(),
                 reader.header().version,
@@ -587,12 +593,12 @@ pub struct ReadStatMetadata {
 
 /// Format-agnostic metadata, read without decoding any data.
 ///
-/// For SAS, `sas_catalog` supplies the value labels, which the data file
-/// doesn't hold.
+/// Of `opts`, only `sas_catalog` (the value labels of a SAS file, which the
+/// data file doesn't hold) and `stata_encoding` apply.
 pub fn readstat_metadata(
     path: impl AsRef<Path>,
     format: Option<ReadStatFormat>,
-    sas_catalog: Option<&CatalogMap>,
+    opts: &ScanOptions,
 ) -> polars::prelude::PolarsResult<ReadStatMetadata> {
     use polars::prelude::PolarsError;
     let path = path.as_ref();
@@ -606,7 +612,7 @@ pub fn readstat_metadata(
             let reader = sas::Sas7bdatReader::open(path).map_err(|e| err(&e))?;
             let meta = reader.metadata();
             let mut variables = meta.metadata_df.clone();
-            if let Some(catalog) = sas_catalog {
+            if let Some(catalog) = opts.sas_catalog.as_deref() {
                 let (codes, labels) = meta
                     .columns
                     .iter()
@@ -647,7 +653,8 @@ pub fn readstat_metadata(
             }
         }
         ReadStatFormat::Stata => {
-            let reader = stata::StataReader::open(path).map_err(|e| err(&e))?;
+            let reader = stata::StataReader::open_with_encoding(path, opts.stata_encoding)
+                .map_err(|e| err(&e))?;
             let meta = reader.metadata();
             ReadStatMetadata {
                 row_count: Some(meta.row_count),

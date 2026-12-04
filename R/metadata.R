@@ -9,6 +9,8 @@
 #'   value labels of a SAS data file, or `NULL` (default). With it,
 #'   `value_labels` lists the labels of the columns whose display format the
 #'   catalog defines (SAS missing values as `"."`, `".A"`, ...).
+#' @param encoding The text encoding of a Stata file, or `NULL` (default), as
+#'   for [read_readstat()].
 #' @returns A list with:
 #'
 #'   * `format`: the file format, as for the `format` argument.
@@ -16,8 +18,9 @@
 #'     marked deleted aren't counted), or `NA` if the file doesn't record it
 #'     (SAS transport and SPSS portable files, and some SPSS files).
 #'   * `label`: the label of the whole dataset, or `NA`.
-#'   * `encoding`: the character encoding of the file's text, or `NA` if the
-#'     file doesn't record one.
+#'   * `encoding`: the character encoding the file's text is read in (for
+#'     Stata, `encoding` or the format's default), or `NA` if unknown (SAS
+#'     transport and SPSS portable files).
 #'   * `variables`: a Polars DataFrame with one row per variable: `name`,
 #'     `label`, display `format`, and for SPSS the user-defined missing values
 #'     (`missing_values`, `missing_range_low`, `missing_range_high`), `measure`,
@@ -26,10 +29,16 @@
 #'     `variable`, `value` (as text; Stata's missing values as `"."`, `".a"`,
 #'     ...) and `label`.
 #' @export
-read_readstat_metadata <- function(path, format = NULL, catalog_file = NULL) {
+read_readstat_metadata <- function(
+  path,
+  format = NULL,
+  catalog_file = NULL,
+  encoding = NULL
+) {
   file <- check_path(path)
   format <- resolve_format(format, path)
   catalog_file <- check_catalog_file(catalog_file, format)
+  encoding <- check_encoding(encoding, format)
 
   variables <- nanoarrow::nanoarrow_allocate_array_stream()
   value_labels <- nanoarrow::nanoarrow_allocate_array_stream()
@@ -40,7 +49,8 @@ read_readstat_metadata <- function(path, format = NULL, catalog_file = NULL) {
         format,
         nanoarrow::nanoarrow_pointer_addr_chr(variables),
         nanoarrow::nanoarrow_pointer_addr_chr(value_labels),
-        catalog_file
+        catalog_file,
+        encoding
       )
       c(
         list(format = format),

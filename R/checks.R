@@ -159,3 +159,44 @@ check_catalog_file <- function(
   }
   catalog_file
 }
+
+# The canonical name of the encoding `encoding` names, or NULL. Only Stata
+# files take one: the others record theirs.
+check_encoding <- function(
+  encoding,
+  format,
+  arg = rlang::caller_arg(encoding),
+  call = rlang::caller_env()
+) {
+  # Capture the name before `encoding` is reassigned below.
+  force(arg)
+  if (is.null(encoding)) {
+    return(NULL)
+  }
+  if (!rlang::is_string(encoding)) {
+    cli::cli_abort(
+      "{.arg {arg}} must be a single string or {.code NULL}, not {.obj_type_friendly {encoding}}.",
+      call = call
+    )
+  }
+  if (format != "stata") {
+    cli::cli_abort(
+      c(
+        "{.arg {arg}} only applies to Stata files, not format {.val {format}}.",
+        "i" = "SAS and SPSS files record their encoding."
+      ),
+      call = call
+    )
+  }
+  name <- readstat_encoding_name(encoding)
+  if (is.na(name)) {
+    cli::cli_abort(
+      c(
+        "{.arg {arg}} must name a text encoding, not {.val {encoding}}.",
+        "i" = "Use a label such as {.val latin1}, {.val GBK}, {.val Shift_JIS} or {.val UTF-8}."
+      ),
+      call = call
+    )
+  }
+  name
+}

@@ -18,6 +18,7 @@ read_readstat(
   empty_string_as_null = TRUE,
   user_na = FALSE,
   catalog_file = NULL,
+  encoding = NULL,
   threads = NULL,
   format = NULL
 )
@@ -55,6 +56,12 @@ no user-defined missing values. See Details.}
 
 \item{catalog_file}{Path to a SAS format catalog (\code{.sas7bcat}) holding the
 value labels of a SAS data file, or \code{NULL} (default). See Details.}
+
+\item{encoding}{The text encoding of a Stata file, as a label such as
+\code{"latin1"}, \code{"GBK"} or \code{"UTF-8"} (the WHATWG Encoding Standard's labels,
+case-insensitive), or \code{NULL} (default) to use the format's: UTF-8 from
+Stata 14 on, Windows-1252 before. SAS and SPSS files record their own.
+See Details.}
 
 \item{threads}{Number of decoding threads. \code{NULL} (default) picks one per
 physical core.}
@@ -134,6 +141,20 @@ SAS keeps value labels in a separate format catalog (\code{.sas7bcat}). Pass it
 as \code{catalog_file} to label SAS columns: a column is labelled when the
 catalog has a format of the same name as the column's display format, as in
 \code{\link[haven:read_sas]{haven::read_sas()}}. Without a catalog, SAS columns keep their codes.
+}
+
+\subsection{Text encoding}{
+
+Text is returned as UTF-8. SAS and SPSS files, and Stata files from Stata 14
+on (format 118 and later), record their encoding. Older Stata files don't:
+they hold text in the code page of the system that wrote them, read as
+Windows-1252 (Latin-1, the code page of Western Windows systems) as in
+\pkg{haven}, ReadStat and pandas. For a file written elsewhere, e.g. on a
+Chinese or Japanese system, set \code{encoding} to its code page (\code{"GBK"},
+\code{"Big5"}, \code{"Shift_JIS"}, ...). Some programs write UTF-8 into old formats
+(e.g. \code{haven::write_dta(version = 13)}): if accented letters come out as
+pairs of odd characters, use \code{encoding = "UTF-8"}. Bytes that aren't valid
+in the encoding become the replacement character (U+FFFD).
 }
 
 \subsection{Deleted SAS rows}{

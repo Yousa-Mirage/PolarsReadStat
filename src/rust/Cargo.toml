@@ -10,6 +10,7 @@ crate-type = ["lib", "staticlib"]
 [dependencies]
 # polars-core under the name `polars`, like the vendored crate: the `polars`
 # umbrella crate always builds polars-io and polars-ops, which we never use.
+encoding_rs = "0.8"
 polars = { package = "polars-core", version = "0.55", default-features = false }
 polars-arrow = "0.55"
 polars-readstat-rs = "0.27"
