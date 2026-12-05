@@ -1,8 +1,7 @@
-# The fixture files: the test data of polars_readstat_rs
-# (https://github.com/jrothbaum/polars_readstat), unchanged, at a pinned
+# The fixture files: the unchanged test data of polars_readstat_rs
+# (https://github.com/jrothbaum/polars_readstat), at a pinned
 # commit. They aren't committed here; `download_fixtures()` fetches them, and
-# `setup-fixtures.R` does so before the tests when they're missing. Base R
-# only, so `tools/download-fixtures.R` can source this file too.
+# `setup-fixtures.R` does so before the tests when they're missing.
 
 fixtures_repo <- "jrothbaum/polars_readstat"
 fixtures_commit <- "31edb47cc43ee85dff10dc991ac93c958a4b5560"
