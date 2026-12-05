@@ -227,6 +227,48 @@ haven_missing_labels <- function(path, ...) {
   haven_labels(path, ...)$missing
 }
 
+# The code of each missing value haven keeps when it reads `path`, as
+# read_readstat(missing_codes = TRUE) reports them: a list of character vectors
+# named by column, one for each column that can have them. In Stata and SAS
+# files, that is every numeric column, and the codes are the tags of its tagged
+# NAs (".a", in upper case for SAS, as SAS writes them). In SPSS files, it is
+# every column with user-defined missing values, and the codes are those
+# values as text.
+haven_missing_codes <- function(path) {
+  ext <- tolower(tools::file_ext(path))
+  if (ext %in% c("sav", "zsav")) {
+    df <- haven::read_sav(path, user_na = TRUE)
+    declared <- function(col) {
+      !is.null(attr(col, "na_values")) || !is.null(attr(col, "na_range"))
+    }
+    return(lapply(Filter(declared, df), function(col) {
+      value <- as.vector(haven::zap_labels(col, user_na = TRUE))
+      ifelse(is.na(col) & !is.na(value), as.character(value), NA_character_)
+    }))
+  }
+  df <- haven_reader(path)(path)
+  lapply(Filter(Negate(is.character), df), function(col) {
+    tags <- if (is.double(col)) haven::na_tag(col) else NA_character_
+    if (ext == "sas7bdat") {
+      tags <- toupper(tags)
+    }
+    rep_len(ifelse(is.na(tags), NA_character_, paste0(".", tags)), length(col))
+  })
+}
+
+# `df` with each element of `codes` (as from haven_missing_codes()) added as a
+# column `<name>_missing` right after column `name`.
+add_missing_codes <- function(df, codes) {
+  columns <- lapply(names(df), function(name) {
+    column <- df[name]
+    if (name %in% names(codes)) {
+      column[[paste0(name, "_missing")]] <- codes[[name]]
+    }
+    column
+  })
+  do.call(cbind, columns)
+}
+
 # A list with no elements but names, as read_readstat_metadata() returns for
 # a file without value labels or missing values.
 named_list <- function() {
@@ -254,6 +296,21 @@ stata_twins <- c(
 haven_cannot_read <- c(
   file.path("stata", paste0(names(stata_twins), ".dta")),
   "sas/data_pandas/zero_variables.sas7bdat"
+)
+
+# Files that differ from haven on purpose. Each difference is pinned by its own
+# test in test-sas.R or test-stata.R, which also checks the file's other
+# columns against haven.
+differs_from_haven <- c(
+  "sas/data_pandas/productsales.sas7bdat",
+  "stata/stata13_dates.dta",
+  "stata/stata2_113.dta",
+  "stata/stata2_114.dta",
+  "stata/stata2_115.dta",
+  "stata/stata2_117.dta",
+  "stata/stata9_115.dta",
+  "stata/stata9_117.dta",
+  "stata/stata1_encoding_118.dta"
 )
 
 # Named vector of the Stata period unit ("w", "m", "q", "h" or "y") of each

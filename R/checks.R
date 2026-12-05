@@ -224,3 +224,61 @@ check_encoding <- function(
   }
   name
 }
+
+# `missing_codes` as Rust takes it: NULL for FALSE, else TRUE or column names.
+check_missing_codes <- function(
+  missing_codes,
+  format,
+  user_na,
+  col_select,
+  arg = rlang::caller_arg(missing_codes),
+  call = rlang::caller_env()
+) {
+  # Capture the name before `missing_codes` is reassigned below.
+  force(arg)
+  if (isFALSE(missing_codes)) {
+    return(NULL)
+  }
+  if (!isTRUE(missing_codes)) {
+    if (!is.character(missing_codes) || length(missing_codes) == 0L) {
+      cli::cli_abort(
+        "{.arg {arg}} must be {.code TRUE}, {.code FALSE} or a character vector of column names, not {.obj_type_friendly {missing_codes}}.",
+        call = call
+      )
+    }
+    if (anyNA(missing_codes)) {
+      cli::cli_abort("{.arg {arg}} can't contain missing values.", call = call)
+    }
+    if (anyDuplicated(missing_codes) > 0L) {
+      cli::cli_abort(
+        "{.arg {arg}} can't name a column more than once.",
+        call = call
+      )
+    }
+  }
+  if (format %in% c("xpt", "por")) {
+    cli::cli_abort(
+      "{.arg {arg}} isn't available for SAS transport and SPSS portable files.",
+      call = call
+    )
+  }
+  if (user_na) {
+    cli::cli_abort(
+      c(
+        "{.arg {arg}} can't be used with {.code user_na = TRUE}.",
+        "i" = "With {.code user_na = TRUE}, user-defined missing values are kept as values, not null."
+      ),
+      call = call
+    )
+  }
+  unselected <- setdiff(missing_codes, col_select)
+  if (
+    is.character(missing_codes) && !is.null(col_select) && length(unselected)
+  ) {
+    cli::cli_abort(
+      "{.arg {arg}} names {cli::qty(unselected)}column{?s} not in {.arg col_select}: {.val {unselected}}.",
+      call = call
+    )
+  }
+  missing_codes
+}

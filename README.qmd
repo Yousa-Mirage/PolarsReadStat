@@ -57,7 +57,8 @@ read_readstat(path)
   their codes. SAS value labels are read from a format catalog
   (`catalog_file`).
 - **Missing values**: system and extended missing values (`.a`–`.z`) are null;
-  SPSS user-defined missing values are null or kept (`user_na`).
+  SPSS user-defined missing values are null or kept (`user_na`). A column of
+  codes tells which missing value each null was (`missing_codes`).
 - **Text encodings**: SAS and SPSS files declare theirs; old Stata files
   (before Stata 14) can be read in any code page (`encoding`).
 - **Metadata** without reading the data: variable labels, display formats,
@@ -175,6 +176,14 @@ values with `user_na = TRUE`.
 
 ```r
 read_sav("survey.sav", user_na = TRUE)
+```
+
+Or keep them null and add a column `<name>_missing` with the code of each
+missing value: the value itself in SPSS, `".a"` to `".z"` for Stata's special
+missing values and `".A"` to `".Z"` or `"._"` for SAS's.
+
+```r
+read_dta("survey.dta", missing_codes = TRUE)
 ```
 
 For Stata, files from before Stata 14 don't record their text encoding and are

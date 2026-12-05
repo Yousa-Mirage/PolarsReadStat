@@ -40,14 +40,23 @@
 #' ## Missing values
 #'
 #' Numeric missing values become null: system missing values, and the
-#' extended missing values `.a` to `.z` in Stata and `.A` to `.Z` and `._` in
-#' SAS, whose codes are not returned.
+#' special missing values `.a` to `.z` in Stata and `.A` to `.Z` and `._` in
+#' SAS.
 #'
 #' SPSS user-defined missing values (discrete values and ranges, for numbers
 #' and strings) also become null by default. Set `user_na = TRUE` to keep them
 #' as values, like `haven::read_sav(user_na = TRUE)`; with `value_labels =
 #' TRUE`, a kept missing value that has a label becomes its label.
-#' [read_readstat_metadata()] lists each variable's missing values.
+#'
+#' Set `missing_codes` to also learn which missing value each null was. Each
+#' column it names gets a `String` column `<name>_missing` right after it,
+#' holding the code of each special or user-defined missing value: `".a"` in
+#' Stata, `".A"` in SAS, and the value itself in SPSS (e.g. `"-99"`). It is
+#' null where the value isn't missing or is a system missing value. This is
+#' what \pkg{haven} keeps in tagged `NA`s (Stata, SAS) and with `user_na =
+#' TRUE` (SPSS). [read_readstat_metadata()] lists each variable's missing
+#' values and the labels of their codes (`missing_labels` for Stata and SAS,
+#' `value_labels` for SPSS).
 #'
 #' These formats have no missing value for strings and store an empty string
 #' instead, so empty strings are read as null by default. Set
@@ -97,6 +106,12 @@
 #' @param user_na ***Only for SPSS files.*** If `TRUE`, SPSS user-defined
 #'   missing values are kept as values; if `FALSE` (default), they are read as
 #'   null. See Details.
+#' @param missing_codes ***Not for SAS transport and SPSS portable files.***
+#'   `TRUE` to add a column of missing value codes after each column that can
+#'   have special or user-defined missing values (numeric Stata and SAS
+#'   columns, SPSS columns with user-defined missing values), a character
+#'   vector of column names to add one after those columns only, or `FALSE`
+#'   (default) for none. Can't be used with `user_na = TRUE`. See Details.
 #' @param catalog_file ***Only for SAS files.*** Path to a SAS format catalog
 #'   (`.sas7bcat`) holding the value labels of a SAS data file, or `NULL`
 #'   (default). See Details.
@@ -119,6 +134,7 @@ read_readstat <- function(
   value_labels = TRUE,
   empty_string_as_null = TRUE,
   user_na = FALSE,
+  missing_codes = FALSE,
   catalog_file = NULL,
   encoding = NULL,
   threads = NULL,
@@ -132,6 +148,7 @@ read_readstat <- function(
     value_labels = value_labels,
     empty_string_as_null = empty_string_as_null,
     user_na = user_na,
+    missing_codes = missing_codes,
     catalog_file = catalog_file,
     encoding = encoding,
     threads = threads,
@@ -187,6 +204,7 @@ read_impl <- function(
   value_labels = TRUE,
   empty_string_as_null = TRUE,
   user_na = FALSE,
+  missing_codes = FALSE,
   catalog_file = NULL,
   encoding = NULL,
   threads = NULL,
@@ -209,6 +227,13 @@ read_impl <- function(
   format <- resolve_format(format, path, call = call)
   catalog_file <- check_catalog_file(catalog_file, format, call = call)
   encoding <- check_encoding(encoding, format, call = call)
+  missing_codes <- check_missing_codes(
+    missing_codes,
+    format,
+    user_na,
+    col_select,
+    call = call
+  )
 
   stream <- nanoarrow::nanoarrow_allocate_array_stream()
 
@@ -227,7 +252,8 @@ read_impl <- function(
           empty_string_as_null = empty_string_as_null,
           user_na = user_na,
           catalog_file = catalog_file,
-          encoding = encoding
+          encoding = encoding,
+          missing_codes = missing_codes
         )
       )
       polars::as_polars_series(stream)$struct$unnest()

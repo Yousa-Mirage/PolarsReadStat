@@ -244,3 +244,85 @@
       ! `encoding` only applies to Stata files, not format "spss".
       i SAS and SPSS files record their encoding.
 
+# missing_codes must be TRUE, FALSE or selected column names
+
+    Code
+      read_readstat("data.dta", missing_codes = NA)
+    Condition
+      Error in `read_readstat()`:
+      ! `missing_codes` must be `TRUE`, `FALSE` or a character vector of column names, not `NA`.
+    Code
+      read_readstat("data.dta", missing_codes = 1)
+    Condition
+      Error in `read_readstat()`:
+      ! `missing_codes` must be `TRUE`, `FALSE` or a character vector of column names, not a number.
+    Code
+      read_readstat("data.dta", missing_codes = character())
+    Condition
+      Error in `read_readstat()`:
+      ! `missing_codes` must be `TRUE`, `FALSE` or a character vector of column names, not an empty character vector.
+    Code
+      read_readstat("data.dta", missing_codes = c("a", NA))
+    Condition
+      Error in `read_readstat()`:
+      ! `missing_codes` can't contain missing values.
+    Code
+      read_readstat("data.dta", missing_codes = c("a", "a"))
+    Condition
+      Error in `read_readstat()`:
+      ! `missing_codes` can't name a column more than once.
+    Code
+      read_readstat("data.dta", col_select = "a", missing_codes = c("b", "c"))
+    Condition
+      Error in `read_readstat()`:
+      ! `missing_codes` names columns not in `col_select`: "b" and "c".
+
+# missing_codes doesn't go with transport and portable files or user_na
+
+    Code
+      read_xpt("data.xpt", missing_codes = TRUE)
+    Condition
+      Error in `read_xpt()`:
+      ! `missing_codes` isn't available for SAS transport and SPSS portable files.
+    Code
+      read_por("data.por", missing_codes = TRUE)
+    Condition
+      Error in `read_por()`:
+      ! `missing_codes` isn't available for SAS transport and SPSS portable files.
+    Code
+      read_sav("data.sav", missing_codes = TRUE, user_na = TRUE)
+    Condition
+      Error in `read_sav()`:
+      ! `missing_codes` can't be used with `user_na = TRUE`.
+      i With `user_na = TRUE`, user-defined missing values are kept as values, not null.
+
+# missing_codes naming a column that isn't in the file is an R error naming it
+
+    Code
+      read_readstat("stata/missing_test.dta", missing_codes = "no_such_column")
+    Condition
+      Error in `read_readstat()`:
+      ! Can't read 'stata/missing_test.dta'.
+      Caused by error:
+      ! `missing_codes` names column "no_such_column", which doesn't exist
+
+# missing_codes naming a column that can't have missing values is an R error
+
+    Code
+      read_readstat("stata/sample.dta", missing_codes = "col_21")
+    Condition
+      Error in `read_readstat()`:
+      ! Can't read 'stata/sample.dta'.
+      Caused by error:
+      ! `missing_codes` names column "col_21", which can't have special or user-defined missing values: only numeric Stata and SAS columns and SPSS columns with user-defined missing values can
+
+# missing_codes is an R error when the file has a column named like a codes column
+
+    Code
+      read_readstat("data.dta", missing_codes = TRUE)
+    Condition
+      Error in `read_readstat()`:
+      ! Can't read 'data.dta'.
+      Caused by error:
+      ! informative null indicator column 'x_missing' conflicts with an existing column; choose a different suffix
+

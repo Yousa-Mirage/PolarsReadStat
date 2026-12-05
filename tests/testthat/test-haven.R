@@ -1,18 +1,3 @@
-# Files that differ from haven on purpose. Each difference is pinned by its own
-# test in test-sas.R or test-stata.R, which also checks the file's other
-# columns against haven.
-differs_from_haven <- c(
-  "sas/data_pandas/productsales.sas7bdat",
-  "stata/stata13_dates.dta",
-  "stata/stata2_113.dta",
-  "stata/stata2_114.dta",
-  "stata/stata2_115.dta",
-  "stata/stata2_117.dta",
-  "stata/stata9_115.dta",
-  "stata/stata9_117.dta",
-  "stata/stata1_encoding_118.dta"
-)
-
 test_that("every fixture is read like haven reads it", {
   for (file in setdiff(haven_fixtures(), differs_from_haven)) {
     path <- fixture(file)

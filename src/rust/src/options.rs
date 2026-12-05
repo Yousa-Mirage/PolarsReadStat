@@ -4,8 +4,14 @@ use std::path::Path;
 use std::sync::Arc;
 
 use encoding_rs::Encoding;
-use polars_readstat_rs::{CatalogMap, ReadStatFormat, ScanOptions, read_sas7bcat};
+use polars_readstat_rs::{
+    CatalogMap, InformativeNullColumns, InformativeNullMode, InformativeNullOpts, ReadStatFormat,
+    ScanOptions, read_sas7bcat,
+};
 use savvy::{ListSexp, NumericScalar, Sexp, StringSexp};
+
+/// The suffix of the column that holds a column's missing codes.
+pub const MISSING_CODES_SUFFIX: &str = "_missing";
 
 pub fn parse_format(format: &str) -> savvy::Result<ReadStatFormat> {
     match format {
@@ -33,9 +39,19 @@ pub struct ReadOptions {
     pub catalog_file: Option<String>,
     /// The text encoding of a Stata file, as an encoding label.
     pub encoding: Option<String>,
+    /// The columns to report the missing codes of, in a column after each.
+    pub missing_codes: Option<MissingCodes>,
 }
 
-const NAMES: [&str; 9] = [
+/// Which columns `missing_codes` asks for.
+pub enum MissingCodes {
+    /// Every column that can have special or user-defined missing values.
+    All,
+    /// These columns.
+    Columns(Vec<String>),
+}
+
+const NAMES: [&str; 10] = [
     "columns",
     "skip",
     "n_max",
@@ -45,6 +61,7 @@ const NAMES: [&str; 9] = [
     "user_na",
     "catalog_file",
     "encoding",
+    "missing_codes",
 ];
 
 impl TryFrom<ListSexp> for ReadOptions {
@@ -67,6 +84,7 @@ impl TryFrom<ListSexp> for ReadOptions {
             user_na: flag(&list, "user_na")?,
             catalog_file: string(&list, "catalog_file")?,
             encoding: string(&list, "encoding")?,
+            missing_codes: missing_codes(&list)?,
         };
         Ok(options)
     }
@@ -83,6 +101,22 @@ impl ReadOptions {
             keep_user_missing: self.user_na,
             sas_catalog: read_catalog(self.catalog_file.as_deref())?.map(Arc::new),
             stata_encoding: encoding(self.encoding.as_deref())?,
+            informative_nulls: self
+                .missing_codes
+                .as_ref()
+                .map(|codes| InformativeNullOpts {
+                    columns: match codes {
+                        MissingCodes::All => InformativeNullColumns::All,
+                        MissingCodes::Columns(names) => {
+                            InformativeNullColumns::Selected(names.clone())
+                        }
+                    },
+                    mode: InformativeNullMode::SeparateColumn {
+                        suffix: MISSING_CODES_SUFFIX.to_string(),
+                    },
+                    // The codes only: their labels are in the metadata.
+                    use_value_labels: false,
+                }),
             ..ScanOptions::default()
         })
     }
@@ -131,6 +165,21 @@ fn count(list: &ListSexp, name: &str) -> savvy::Result<Option<usize>> {
     get(list, name)?
         .map(|x| NumericScalar::try_from(x)?.as_usize())
         .transpose()
+}
+
+/// `missing_codes`: NULL (none), TRUE (all) or a character vector of columns.
+fn missing_codes(list: &ListSexp) -> savvy::Result<Option<MissingCodes>> {
+    let Some(value) = get(list, "missing_codes")? else {
+        return Ok(None);
+    };
+    if value.is_string() {
+        let names = StringSexp::try_from(value)?
+            .iter()
+            .map(String::from)
+            .collect();
+        return Ok(Some(MissingCodes::Columns(names)));
+    }
+    Ok(bool::try_from(value)?.then_some(MissingCodes::All))
 }
 
 fn flag(list: &ListSexp, name: &str) -> savvy::Result<bool> {

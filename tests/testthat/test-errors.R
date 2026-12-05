@@ -127,3 +127,62 @@ test_that("encoding must be a known encoding and go with a Stata file", {
     error = TRUE
   )
 })
+
+test_that("missing_codes must be TRUE, FALSE or selected column names", {
+  withr::local_dir(withr::local_tempdir())
+  file.create("data.dta")
+
+  expect_snapshot(
+    {
+      read_readstat("data.dta", missing_codes = NA)
+      read_readstat("data.dta", missing_codes = 1)
+      read_readstat("data.dta", missing_codes = character())
+      read_readstat("data.dta", missing_codes = c("a", NA))
+      read_readstat("data.dta", missing_codes = c("a", "a"))
+      read_readstat("data.dta", col_select = "a", missing_codes = c("b", "c"))
+    },
+    error = TRUE
+  )
+})
+
+test_that("missing_codes doesn't go with transport and portable files or user_na", {
+  withr::local_dir(withr::local_tempdir())
+  file.create("data.xpt", "data.por", "data.sav")
+
+  expect_snapshot(
+    {
+      read_xpt("data.xpt", missing_codes = TRUE)
+      read_por("data.por", missing_codes = TRUE)
+      read_sav("data.sav", missing_codes = TRUE, user_na = TRUE)
+    },
+    error = TRUE
+  )
+})
+
+test_that("missing_codes naming a column that isn't in the file is an R error naming it", {
+  local_fixtures_dir()
+
+  expect_snapshot(
+    read_readstat("stata/missing_test.dta", missing_codes = "no_such_column"),
+    error = TRUE
+  )
+})
+
+test_that("missing_codes naming a column that can't have missing values is an R error", {
+  local_fixtures_dir()
+
+  expect_snapshot(
+    read_readstat("stata/sample.dta", missing_codes = "col_21"),
+    error = TRUE
+  )
+})
+
+test_that("missing_codes is an R error when the file has a column named like a codes column", {
+  withr::local_dir(withr::local_tempdir())
+  haven::write_dta(data.frame(x = 1, x_missing = 2), "data.dta")
+
+  expect_snapshot(
+    read_readstat("data.dta", missing_codes = TRUE),
+    error = TRUE
+  )
+})

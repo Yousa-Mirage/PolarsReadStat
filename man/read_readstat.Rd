@@ -19,6 +19,7 @@ read_readstat(
   value_labels = TRUE,
   empty_string_as_null = TRUE,
   user_na = FALSE,
+  missing_codes = FALSE,
   catalog_file = NULL,
   encoding = NULL,
   threads = NULL,
@@ -59,6 +60,13 @@ null; if \code{FALSE}, they are kept as \code{""}. See Details.}
 \item{user_na}{\emph{\strong{Only for SPSS files.}} If \code{TRUE}, SPSS user-defined
 missing values are kept as values; if \code{FALSE} (default), they are read as
 null. See Details.}
+
+\item{missing_codes}{\emph{\strong{Not for SAS transport and SPSS portable files.}}
+\code{TRUE} to add a column of missing value codes after each column that can
+have special or user-defined missing values (numeric Stata and SAS
+columns, SPSS columns with user-defined missing values), a character
+vector of column names to add one after those columns only, or \code{FALSE}
+(default) for none. Can't be used with \code{user_na = TRUE}. See Details.}
 
 \item{catalog_file}{\emph{\strong{Only for SAS files.}} Path to a SAS format catalog
 (\code{.sas7bcat}) holding the value labels of a SAS data file, or \code{NULL}
@@ -122,13 +130,21 @@ are \code{Int64}, which keeps the value when converted to R.
 \subsection{Missing values}{
 
 Numeric missing values become null: system missing values, and the
-extended missing values \code{.a} to \code{.z} in Stata and \code{.A} to \code{.Z} and \code{._} in
-SAS, whose codes are not returned.
+special missing values \code{.a} to \code{.z} in Stata and \code{.A} to \code{.Z} and \code{._} in
+SAS.
 
 SPSS user-defined missing values (discrete values and ranges, for numbers
 and strings) also become null by default. Set \code{user_na = TRUE} to keep them
 as values, like \code{haven::read_sav(user_na = TRUE)}; with \code{value_labels = TRUE}, a kept missing value that has a label becomes its label.
-\code{\link[=read_readstat_metadata]{read_readstat_metadata()}} lists each variable's missing values.
+
+Set \code{missing_codes} to also learn which missing value each null was. Each
+column it names gets a \code{String} column \verb{<name>_missing} right after it,
+holding the code of each special or user-defined missing value: \code{".a"} in
+Stata, \code{".A"} in SAS, and the value itself in SPSS (e.g. \code{"-99"}). It is
+null where the value isn't missing or is a system missing value. This is
+what \pkg{haven} keeps in tagged \code{NA}s (Stata, SAS) and with \code{user_na = TRUE} (SPSS). \code{\link[=read_readstat_metadata]{read_readstat_metadata()}} lists each variable's missing
+values and the labels of their codes (\code{missing_labels} for Stata and SAS,
+\code{value_labels} for SPSS).
 
 These formats have no missing value for strings and store an empty string
 instead, so empty strings are read as null by default. Set
