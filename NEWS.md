@@ -2,25 +2,34 @@
 
 First development version.
 
-* `read_readstat()`, with `read_dta()`, `read_sas()`, `read_xpt()`,
-  `read_sav()`, `read_por()` and haven's aliases `read_stata()` and
-  `read_spss()`, reads SAS (`.sas7bdat`, `.xpt`), Stata
-  (`.dta`, formats 102 to 119) and SPSS (`.sav`, `.zsav`, `.por`) files into
-  Polars DataFrames, decoding on several threads. Columns (`col_select`) and
-  rows (`skip`, `n_max`) can be read selectively.
+- **Multi-threaded data readers** : read SAS (`.sas7bdat`, `.xpt`), Stata
+  (`.dta`, formats 102–119), and SPSS (`.sav`, `.zsav`, `.por`) files into
+  Polars DataFrames. Supports selective column loading (`col_select`) and row
+  slicing (`skip`, `n_max`).
+  - The general function `read_readstat()`
+  - Format-specific wrappers:
+    - `read_dta()`
+    - `read_sas()`
+    - `read_xpt()`
+    - `read_sav()`
+    - `read_por()`
+  - Haven-compatible aliases:
+    - `read_stata()` (alias for `read_dta()`)
+    - `read_spss()` (alias for `read_sav()`, `read_por()`, and `read_zsav()`)
 
-* Value labels are returned as text (`value_labels = TRUE`) or as the stored
-  codes. SAS value labels are read from a format catalog (`catalog_file`).
-
-* SPSS user-defined missing values are read as null, or kept with
-  `user_na = TRUE`.
-
-* Stata files from before Stata 14, which don't record their text encoding,
-  can be read in any code page with `encoding`.
-
-* `read_readstat_metadata()`, with a counterpart for each reader
-  (`read_dta_metadata()`, `read_sav_metadata()`, ...), reads a file's
-  metadata without its data: a data frame of the variables (labels, display
-  formats, types, SPSS display settings), and each variable's value labels and
-  SPSS user-defined missing values, as `haven` holds them in its `labels`,
-  `na_values` and `na_range` attributes.
+- **Metadata readers** : extract metadata without reading row data, returning
+  a variable summary data frame (labels, display formats, types, and SPSS
+  display settings) along with value labels and SPSS user-defined missing
+  values formatted to match `haven`'s `labels`, `na_values`, and `na_range`
+  attributes.
+  - The general function `read_readstat_metadata()`
+  - Format-specific wrappers:
+    - `read_dta_metadata()`
+    - `read_sas_metadata()`
+    - `read_xpt_metadata()`
+    - `read_sav_metadata()`
+    - `read_por_metadata()`
+  - Haven-compatible aliases:
+    - `read_stata_metadata()` (alias for `read_dta_metadata()`)
+    - `read_spss_metadata()` (alias for `read_sav_metadata()`,
+      `read_por_metadata()`, and `read_zsav_metadata()`)
