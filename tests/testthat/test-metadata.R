@@ -258,22 +258,27 @@ test_that("read_dta_metadata() passes on encoding", {
 })
 
 test_that("metadata has the same shape for every format", {
-  local_fixtures_dir()
-
-  expect_snapshot({
-    read_readstat_metadata("spss/sample.sav") |> unclass() |> str()
-    read_readstat_metadata("stata/sample.dta") |> unclass() |> str()
-    read_readstat_metadata("sas/xpt/sample.xpt") |> unclass() |> str()
-  })
+  expect_snapshot(
+    {
+      read_readstat_metadata(fixture("spss", "sample.sav")) |>
+        unclass() |>
+        str()
+      read_readstat_metadata(fixture("stata", "sample.dta")) |>
+        unclass() |>
+        str()
+      read_readstat_metadata(fixture("sas", "xpt", "sample.xpt")) |>
+        unclass() |>
+        str()
+    }
+  )
 })
 
 test_that("metadata prints its file, counts and first variables", {
-  local_fixtures_dir()
-  meta <- read_readstat_metadata("spss/sample.sav")
+  meta <- read_readstat_metadata(fixture("spss", "sample.sav"))
 
   expect_snapshot({
     meta
     print(meta, n = 3)
-    read_readstat_metadata("sas/xpt/sample.xpt")
+    read_readstat_metadata(fixture("sas", "xpt", "sample.xpt"))
   })
 })

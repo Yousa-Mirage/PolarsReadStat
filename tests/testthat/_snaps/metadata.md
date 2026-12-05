@@ -1,7 +1,7 @@
 # metadata has the same shape for every format
 
     Code
-      str(unclass(read_readstat_metadata("spss/sample.sav")))
+      str(unclass(read_readstat_metadata(fixture("spss", "sample.sav"))))
     Output
       List of 8
        $ format      : chr "spss"
@@ -24,28 +24,26 @@
        $ na_values   : Named list()
        $ na_range    : Named list()
     Code
-      str(unclass(read_readstat_metadata("stata/missing_test.dta")))
+      str(unclass(read_readstat_metadata(fixture("stata", "sample.dta"))))
     Output
       List of 8
        $ format      : chr "stata"
-       $ n_rows      : num 1
+       $ n_rows      : num 20
        $ label       : chr NA
-       $ encoding    : chr "windows-1252"
-       $ variables   :'data.frame':	9 obs. of  7 variables:
-        ..$ name         : chr [1:9] "var1" "var2" "var3" "var4" ...
-        ..$ label        : chr [1:9] NA NA NA NA ...
-        ..$ format       : chr [1:9] "%9.0g" "%9.0g" "%9.0g" "%9.0g" ...
-        ..$ type         : chr [1:9] "numeric" "numeric" "numeric" "numeric" ...
-        ..$ measure      : chr [1:9] NA NA NA NA ...
-        ..$ display_width: int [1:9] NA NA NA NA NA NA NA NA NA
-        ..$ alignment    : chr [1:9] NA NA NA NA ...
-       $ value_labels:List of 1
-        ..$ var1: Named num NA
-        .. ..- attr(*, "names")= chr "missing"
+       $ encoding    : chr "UTF-8"
+       $ variables   :'data.frame':	173 obs. of  7 variables:
+        ..$ name         : chr [1:173] "col_1" "col_2" "ser_year" "col_3" ...
+        ..$ label        : chr [1:173] NA "Juridisk form" "År" "Primär SNI92/SNI02" ...
+        ..$ format       : chr [1:173] "%12.0g" "%8.0g" "%8.0g" "%12.0g" ...
+        ..$ type         : chr [1:173] "numeric" "numeric" "numeric" "numeric" ...
+        ..$ measure      : chr [1:173] NA NA NA NA ...
+        ..$ display_width: int [1:173] NA NA NA NA NA NA NA NA NA NA ...
+        ..$ alignment    : chr [1:173] NA NA NA NA ...
+       $ value_labels: Named list()
        $ na_values   : Named list()
        $ na_range    : Named list()
     Code
-      str(unclass(read_readstat_metadata("sas/xpt/sample.xpt")))
+      str(unclass(read_readstat_metadata(fixture("sas", "xpt", "sample.xpt"))))
     Output
       List of 8
        $ format      : chr "xpt"
@@ -96,7 +94,7 @@
        mydate numeric   EDATE10 date     
       # 4 more variables
     Code
-      read_readstat_metadata("sas/xpt/sample.xpt")
+      read_readstat_metadata(fixture("sas", "xpt", "sample.xpt"))
     Output
       <readstat_metadata> SAS transport file
       Rows: unknown
