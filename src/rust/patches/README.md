@@ -332,3 +332,14 @@ Changes:
     decimals now ends in a period (`BEST12.`, `12.`), as haven 2.6.0
     reports them. Unit tests in `sas::metadata::tests`; the metadata of
     every fixture equals haven's.
+
+24. An `is_string` column in `metadata_df` (`src/metadata_df.rs`,
+    `src/stata/metadata.rs`): whether each variable holds strings, so the
+    value labels and missing values can be typed like the variable. It
+    follows `string_width_bytes`, except for Stata strLs, which have no width
+    and are marked with the new `MetadataAccumulator::set_string_without_width`.
+    R test: every fixture's variable types equal haven's column types.
+
+25. `.por` display widths (`src/spss/por.rs`): portable files record none,
+    so the print format's width is used, as ReadStat (and haven) does; was
+    null. R test: every SPSS fixture's display settings equal haven's.

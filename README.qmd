@@ -138,9 +138,15 @@ on.
 
 ```{r}
 meta <- read_readstat_metadata(path)
-meta[c("format", "n_rows", "label", "encoding")] |> str()
-meta$variables$select("name", "format", "measure")
-meta$value_labels
+meta
+```
+
+`meta$variables` is a data frame with a row per variable, named after it.
+Value labels and SPSS user-defined missing values are in named lists:
+
+```{r}
+meta$variables["Species", c("format", "measure")]
+meta$value_labels$Species
 ```
 
 ### Format-specific options
@@ -204,7 +210,6 @@ Where `polarsreadstat` and `haven` differ, it is on purpose:
 |---|---|---|
 | Result | tibble | Polars DataFrame |
 | Labelled values | `labelled` vectors (codes + labels) | labels as text, or codes |
-| Variable labels, formats | attributes | `read_readstat_metadata()` |
 | Stata `%tw`, `%tm`, `%tq`, `%th`, `%ty` | period counts | dates (start of the period) |
 | SAS `MONNAME` formats | day counts | dates |
 | Stata formats 102 and 103 | error | read |

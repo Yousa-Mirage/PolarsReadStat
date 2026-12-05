@@ -71,6 +71,6 @@ test_that("SPSS row counts the header doesn't record are counted for the metadat
     haven::write_sav(data.frame(x = 1:5), path, compress = compress)
     set_sav_row_count(path, -1L)
 
-    expect_identical(read_metadata(path)$n_rows, 5)
+    expect_identical(read_readstat_metadata(path)$n_rows, 5)
   }
 })

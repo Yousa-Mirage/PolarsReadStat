@@ -50,7 +50,7 @@ or \code{NULL} (default), as for \code{\link[=read_readstat]{read_readstat()}}.}
 \item{...}{Passed on to \code{read_readstat_metadata()}.}
 }
 \value{
-A list with:
+A \code{readstat_metadata} object: a list with
 \itemize{
 \item \code{format}: the file format, as for the \code{format} argument.
 \item \code{n_rows}: the number of rows \code{\link[=read_readstat]{read_readstat()}} returns (for SAS, rows
@@ -61,13 +61,20 @@ doesn't record it, the rows are counted, which reads the whole file.
 \item \code{encoding}: the character encoding the file's text is read in (for
 Stata, \code{encoding} or the format's default), or \code{NA} if unknown (SAS
 transport and SPSS portable files).
-\item \code{variables}: a Polars DataFrame with one row per variable: \code{name},
-\code{label}, display \code{format}, and for SPSS the user-defined missing values
-(\code{missing_values}, \code{missing_range_low}, \code{missing_range_high}), \code{measure},
-\code{display_width} and \code{alignment}. Values a file doesn't have are null.
-\item \code{value_labels}: a Polars DataFrame with one row per labelled value:
-\code{variable}, \code{value} (as text; Stata's missing values as \code{"."}, \code{".a"},
-...) and \code{label}.
+\item \code{variables}: a data frame with one row per variable, named after it:
+\code{name}, \code{label}, display \code{format}, \code{type} (\code{"numeric"} or
+\code{"character"}), and for SPSS \code{measure}, \code{display_width} and
+\code{alignment}. Values a file doesn't have are \code{NA}.
+\item \code{value_labels}: a named list with an element per variable that has value
+labels: its labelled values, named by their labels, like the \code{"labels"}
+attribute of \pkg{haven}. Values are numbers for numeric variables and
+strings for character ones. The labels of the missing values of Stata
+and SAS (\code{.a} to \code{.z}, \code{.A} to \code{.Z}, \code{._}) are on tagged \code{NA}s, whose
+letter \code{\link[haven:na_tag]{haven::na_tag()}} returns (in lower case).
+\item \code{na_values}, \code{na_range}: named lists with an element per SPSS variable
+that has user-defined missing values: its discrete missing values, and
+its missing range as \code{c(low, high)} (\code{-Inf} and \code{Inf} for \code{LO} and
+\code{HI}), like the attributes of the same names in \pkg{haven}.
 }
 }
 \description{
@@ -79,4 +86,13 @@ reading the data itself.
 \code{read_readstat_metadata()} will detect the format from the file extension,
 while \code{read_dta_metadata()}, \code{read_sas_metadata()}, \code{read_xpt_metadata()},
 \code{read_sav_metadata()} and \code{read_por_metadata()} read the specified format.
+}
+\examples{
+path <- system.file("examples", "iris.sav", package = "haven")
+if (nzchar(path)) {
+  meta <- read_readstat_metadata(path)
+  meta
+  meta$variables["Species", "label"]
+  meta$value_labels$Species
+}
 }

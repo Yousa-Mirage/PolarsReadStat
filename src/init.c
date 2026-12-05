@@ -44,8 +44,8 @@ SEXP savvy_readstat_encoding_name__impl(SEXP c_arg__label) {
     return handle_result(res);
 }
 
-SEXP savvy_readstat_metadata__impl(SEXP c_arg__path, SEXP c_arg__format, SEXP c_arg__variables_addr, SEXP c_arg__value_labels_addr, SEXP c_arg__catalog_file, SEXP c_arg__encoding) {
-    SEXP res = savvy_readstat_metadata__ffi(c_arg__path, c_arg__format, c_arg__variables_addr, c_arg__value_labels_addr, c_arg__catalog_file, c_arg__encoding);
+SEXP savvy_readstat_metadata__impl(SEXP c_arg__path, SEXP c_arg__format, SEXP c_arg__catalog_file, SEXP c_arg__encoding) {
+    SEXP res = savvy_readstat_metadata__ffi(c_arg__path, c_arg__format, c_arg__catalog_file, c_arg__encoding);
     return handle_result(res);
 }
 
@@ -57,7 +57,7 @@ SEXP savvy_readstat_to_arrow_stream__impl(SEXP c_arg__stream_addr, SEXP c_arg__p
 
 static const R_CallMethodDef CallEntries[] = {
     {"savvy_readstat_encoding_name__impl", (DL_FUNC) &savvy_readstat_encoding_name__impl, 1},
-    {"savvy_readstat_metadata__impl", (DL_FUNC) &savvy_readstat_metadata__impl, 6},
+    {"savvy_readstat_metadata__impl", (DL_FUNC) &savvy_readstat_metadata__impl, 4},
     {"savvy_readstat_to_arrow_stream__impl", (DL_FUNC) &savvy_readstat_to_arrow_stream__impl, 4},
     {NULL, NULL, 0}
 };

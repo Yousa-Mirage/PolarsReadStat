@@ -2,6 +2,7 @@
 
 S3method("$<-",savvy_polarsreadstat__sealed)
 S3method("[[<-",savvy_polarsreadstat__sealed)
+S3method(print,readstat_metadata)
 export(read_dta)
 export(read_dta_metadata)
 export(read_por)

@@ -15,7 +15,7 @@
 #'   display format the catalog defines.
 #' @param encoding ***Only for Stata files.*** The text encoding of a Stata file,
 #'   or `NULL` (default), as for [read_readstat()].
-#' @returns A list with:
+#' @returns A `readstat_metadata` object: a list with
 #'
 #'   * `format`: the file format, as for the `format` argument.
 #'   * `n_rows`: the number of rows [read_readstat()] returns (for SAS, rows
@@ -26,13 +26,28 @@
 #'   * `encoding`: the character encoding the file's text is read in (for
 #'     Stata, `encoding` or the format's default), or `NA` if unknown (SAS
 #'     transport and SPSS portable files).
-#'   * `variables`: a Polars DataFrame with one row per variable: `name`,
-#'     `label`, display `format`, and for SPSS the user-defined missing values
-#'     (`missing_values`, `missing_range_low`, `missing_range_high`), `measure`,
-#'     `display_width` and `alignment`. Values a file doesn't have are null.
-#'   * `value_labels`: a Polars DataFrame with one row per labelled value:
-#'     `variable`, `value` (as text; Stata's missing values as `"."`, `".a"`,
-#'     ...) and `label`.
+#'   * `variables`: a data frame with one row per variable, named after it:
+#'     `name`, `label`, display `format`, `type` (`"numeric"` or
+#'     `"character"`), and for SPSS `measure`, `display_width` and
+#'     `alignment`. Values a file doesn't have are `NA`.
+#'   * `value_labels`: a named list with an element per variable that has value
+#'     labels: its labelled values, named by their labels, like the `"labels"`
+#'     attribute of \pkg{haven}. Values are numbers for numeric variables and
+#'     strings for character ones. The labels of the missing values of Stata
+#'     and SAS (`.a` to `.z`, `.A` to `.Z`, `._`) are on tagged `NA`s, whose
+#'     letter [haven::na_tag()] returns (in lower case).
+#'   * `na_values`, `na_range`: named lists with an element per SPSS variable
+#'     that has user-defined missing values: its discrete missing values, and
+#'     its missing range as `c(low, high)` (`-Inf` and `Inf` for `LO` and
+#'     `HI`), like the attributes of the same names in \pkg{haven}.
+#' @examples
+#' path <- system.file("examples", "iris.sav", package = "haven")
+#' if (nzchar(path)) {
+#'   meta <- read_readstat_metadata(path)
+#'   meta
+#'   meta$variables["Species", "label"]
+#'   meta$value_labels$Species
+#' }
 #' @export
 read_readstat_metadata <- function(
   path,
@@ -112,30 +127,78 @@ metadata_impl <- function(
   catalog_file <- check_catalog_file(catalog_file, format, call = call)
   encoding <- check_encoding(encoding, format, call = call)
 
-  variables <- nanoarrow::nanoarrow_allocate_array_stream()
-  value_labels <- nanoarrow::nanoarrow_allocate_array_stream()
-
-  rlang::try_fetch(
-    {
-      fields <- readstat_metadata(
-        file,
-        format,
-        nanoarrow::nanoarrow_pointer_addr_chr(variables),
-        nanoarrow::nanoarrow_pointer_addr_chr(value_labels),
-        catalog_file,
-        encoding
-      )
-      c(
-        list(format = format),
-        fields,
-        list(
-          variables = polars::as_polars_series(variables)$struct$unnest(),
-          value_labels = polars::as_polars_series(value_labels)$struct$unnest()
-        )
-      )
-    },
+  meta <- rlang::try_fetch(
+    readstat_metadata(file, format, catalog_file, encoding),
     error = function(cnd) {
       cli::cli_abort("Can't read {.file {path}}.", parent = cnd, call = call)
     }
   )
+
+  variables <- list2DF(meta$variables)
+  if (!anyDuplicated(variables$name)) {
+    rownames(variables) <- variables$name
+  }
+  structure(
+    list(
+      format = format,
+      n_rows = meta$n_rows,
+      label = meta$label,
+      encoding = meta$encoding,
+      variables = variables,
+      value_labels = meta$value_labels,
+      na_values = meta$na_values,
+      na_range = meta$na_range
+    ),
+    class = "readstat_metadata"
+  )
+}
+
+format_names <- c(
+  sas = "SAS",
+  xpt = "SAS transport",
+  stata = "Stata",
+  spss = "SPSS",
+  por = "SPSS portable"
+)
+
+#' @export
+print.readstat_metadata <- function(x, ..., n = 10) {
+  vars <- x$variables
+  rows <- if (is.na(x$n_rows)) {
+    "unknown"
+  } else {
+    format(x$n_rows, big.mark = ",", scientific = FALSE)
+  }
+  n_missing <- length(union(names(x$na_values), names(x$na_range)))
+
+  cat("<readstat_metadata> ", format_names[[x$format]], " file\n", sep = "")
+  if (!is.na(x$label)) {
+    cat("Label: ", x$label, "\n", sep = "")
+  }
+  cat("Rows: ", rows, "\n", sep = "")
+  encoding <- if (is.na(x$encoding)) "unknown" else x$encoding
+  cat("Encoding: ", encoding, "\n", sep = "")
+  cat(
+    "Variables: ",
+    nrow(vars),
+    ", ",
+    length(x$value_labels),
+    " with value labels, ",
+    n_missing,
+    " with user-defined missing values\n",
+    sep = ""
+  )
+  if (nrow(vars) > 0L) {
+    cat("\n")
+    shown <- vars[seq_len(min(n, nrow(vars))), , drop = FALSE]
+    print(
+      shown[c("name", "type", "format", "label")],
+      row.names = FALSE,
+      right = FALSE
+    )
+    if (nrow(vars) > n) {
+      cat("# ", nrow(vars) - n, " more variables\n", sep = "")
+    }
+  }
+  invisible(x)
 }

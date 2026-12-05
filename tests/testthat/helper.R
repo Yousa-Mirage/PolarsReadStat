@@ -140,99 +140,64 @@ haven_fixtures <- function(
   setdiff(files, haven_cannot_read)
 }
 
-# Variable names, labels and display formats of `path` as haven reports them,
-# in the shape of read_readstat_metadata()'s `variables`.
-haven_variables <- function(path) {
-  df <- haven_reader(path)(path, n_max = 0)
-  label <- vapply(
-    df,
-    function(col) attr(col, "label", exact = TRUE) %||% NA_character_,
-    character(1),
-    USE.NAMES = FALSE
-  )
-  format <- vapply(df, haven_format, character(1), USE.NAMES = FALSE)
-  data.frame(name = names(df), label = label, format = format)
-}
-
-# Value labels of `path` as haven reports them, in the shape of
-# read_readstat_metadata()'s `value_labels`.
-haven_value_labels <- function(path) {
-  df <- haven_reader(path)(path, n_max = 0)
-  rows <- lapply(names(df), function(name) {
-    labels <- attr(df[[name]], "labels", exact = TRUE)
-    if (is.null(labels)) {
-      return(NULL)
-    }
-    data.frame(
-      variable = name,
-      value = value_text(labels),
-      label = names(labels)
-    )
-  })
-  do.call(
-    rbind,
-    c(
-      list(data.frame(
-        variable = character(),
-        value = character(),
-        label = character()
-      )),
-      rows
-    )
-  )
-}
-
-# Values as read_readstat_metadata() writes them as text: numbers in full
-# (one by one, so they don't share a number of decimals), and Stata's missing
-# values, which haven tags, as ".", ".a", ...
-value_text <- function(x) {
-  if (is.character(x)) {
-    return(unname(x))
+# The variables of `path` as haven reports them (`...` goes to its reader), in
+# the shape of read_readstat_metadata()'s `variables` without its row names:
+# name, label, display format, type, and haven's SPSS display settings.
+haven_variables <- function(path, ...) {
+  df <- haven_reader(path)(path, n_max = 0, ...)
+  column_text <- function(f) {
+    vapply(df, function(col) f(col) %||% NA_character_, character(1))
   }
-  x <- unname(unclass(x))
-  out <- vapply(x, format, character(1), digits = 15, scientific = FALSE)
-  tags <- haven::na_tag(x[is.na(x)])
-  out[is.na(x)] <- paste0(".", ifelse(is.na(tags), "", tags))
+  # haven's SPSS metadata (meta_var_spss), or NULL for other formats.
+  spss_meta <- function(col, property) {
+    meta <- haven::meta(col)
+    if (inherits(meta, "haven::meta_var_spss")) S7::prop(meta, property)
+  }
+  is_string <- vapply(df, is.character, logical(1))
+
+  out <- data.frame(
+    name = names(df),
+    label = column_text(function(col) attr(col, "label", exact = TRUE)),
+    format = vapply(df, haven_format, character(1)),
+    type = ifelse(is_string, "character", "numeric"),
+    measure = column_text(function(col) spss_meta(col, "measure")),
+    display_width = vapply(
+      df,
+      function(col) as.integer(spss_meta(col, "display_width") %||% NA),
+      integer(1)
+    ),
+    alignment = column_text(function(col) spss_meta(col, "alignment"))
+  )
+  rownames(out) <- NULL
   out
 }
 
-# User-defined missing values of SPSS file `path` as haven reports them, in
-# the shape of read_readstat_metadata()'s `variables`.
-haven_missing_values <- function(path) {
-  df <- haven_reader(path)(path, n_max = 0, user_na = TRUE)
-  values <- lapply(df, function(col) {
-    values <- attr(col, "na_values", exact = TRUE)
-    if (is.null(values)) NULL else value_text(values)
-  })
-  ranges <- lapply(df, function(col) {
-    attr(col, "na_range", exact = TRUE) %||% c(NA_real_, NA_real_)
-  })
-  out <- data.frame(name = names(df))
-  out$missing_values <- vctrs::as_list_of(unname(values), .ptype = character())
-  out$missing_range_low <- vapply(
-    ranges,
-    `[[`,
-    numeric(1),
-    1,
-    USE.NAMES = FALSE
-  )
-  out$missing_range_high <- vapply(
-    ranges,
-    `[[`,
-    numeric(1),
-    2,
-    USE.NAMES = FALSE
-  )
-  out
+# Attribute `which` ("labels", "na_values" or "na_range") of each column haven
+# reads from `path`, as a list named by column, without the columns that don't
+# have it: the shape of read_readstat_metadata()'s list of the same name.
+haven_attribute <- function(path, which, ...) {
+  df <- haven_reader(path)(path, n_max = 0, ...)
+  attrs <- lapply(df, attr, which, exact = TRUE)
+  attrs[!vapply(attrs, is.null, logical(1))]
 }
 
-# read_readstat_metadata(path), or `reader(path)`, with its variables and value
-# labels tables as data.frames.
-read_metadata <- function(path, ..., reader = read_readstat_metadata) {
-  meta <- reader(path, ...)
-  meta$variables <- as_plain_df(meta$variables)
-  meta$value_labels <- as_plain_df(meta$value_labels)
-  meta
+# `x`, a list of vectors, with numbers as doubles carrying the tags of their
+# tagged NAs (haven::na_tag()) as an attribute, so that comparisons tell
+# tagged NAs apart (they are all NA to expect_equal()).
+with_na_tags <- function(x) {
+  lapply(x, function(values) {
+    if (is.numeric(values)) {
+      values <- stats::setNames(as.double(values), names(values))
+      attr(values, "na_tag") <- haven::na_tag(values)
+    }
+    values
+  })
+}
+
+# A list with no elements but names, as read_readstat_metadata() returns for
+# a file without value labels or missing values.
+named_list <- function() {
+  stats::setNames(list(), character())
 }
 
 # Old Stata files haven can't parse, each with a newer version of the same file

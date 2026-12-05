@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 /// Shared accumulator for building per-variable metadata DataFrames during file parsing.
 ///
-/// All five formats (SPSS, Stata, SAS, XPT, POR) produce the same 15-column schema.
+/// All five formats (SPSS, Stata, SAS, XPT, POR) produce the same 16-column schema.
 /// Each parser pushes rows as it reads variable records, updates fields via index-based
 /// setters during extension/secondary passes, then calls `into_dataframe()` once at the
 /// end of parsing — no separate conversion step needed.
@@ -24,6 +24,8 @@ pub struct MetadataAccumulator {
     display_widths: Vec<Option<i32>>,
     alignments: Vec<Option<&'static str>>,
     string_width_bytes: Vec<Option<i32>>,
+    /// Whether each variable holds strings: those with a width, and Stata strLs.
+    is_string: Vec<bool>,
     missing_discrete: Vec<Option<Vec<String>>>,
     missing_range_lo: Vec<Option<f64>>,
     missing_range_hi: Vec<Option<f64>>,
@@ -44,6 +46,7 @@ impl MetadataAccumulator {
             display_widths: Vec::with_capacity(n),
             alignments: Vec::with_capacity(n),
             string_width_bytes: Vec::with_capacity(n),
+            is_string: Vec::with_capacity(n),
             missing_discrete: Vec::with_capacity(n),
             missing_range_lo: Vec::with_capacity(n),
             missing_range_hi: Vec::with_capacity(n),
@@ -71,13 +74,22 @@ impl MetadataAccumulator {
         self.display_widths.push(None);
         self.alignments.push(None);
         self.string_width_bytes.push(None);
+        self.is_string.push(false);
         self.missing_discrete.push(None);
         self.missing_range_lo.push(None);
         self.missing_range_hi.push(None);
     }
 
+    /// The width of a string variable; `None` for a numeric one.
     pub fn set_string_width_bytes(&mut self, idx: usize, width: Option<i32>) {
         self.string_width_bytes[idx] = width;
+        self.is_string[idx] = width.is_some();
+    }
+
+    /// Mark a string variable that has no fixed width (a Stata strL).
+    pub fn set_string_without_width(&mut self, idx: usize) {
+        self.string_width_bytes[idx] = None;
+        self.is_string[idx] = true;
     }
 
     pub fn set_format(&mut self, idx: usize, format: Option<String>) {
@@ -138,6 +150,7 @@ impl MetadataAccumulator {
         self.display_widths.drain(range.clone());
         self.alignments.drain(range.clone());
         self.string_width_bytes.drain(range.clone());
+        self.is_string.drain(range.clone());
         self.missing_discrete.drain(range.clone());
         self.missing_range_lo.drain(range.clone());
         self.missing_range_hi.drain(range.clone());
@@ -177,7 +190,7 @@ impl MetadataAccumulator {
             .collect();
     }
 
-    /// Consume the accumulator and produce the canonical 15-column metadata DataFrame.
+    /// Consume the accumulator and produce the canonical 16-column metadata DataFrame.
     pub fn into_dataframe(self) -> polars::prelude::PolarsResult<polars::prelude::DataFrame> {
         use polars::prelude::*;
 
@@ -217,6 +230,7 @@ impl MetadataAccumulator {
             Series::new("display_width".into(), self.display_widths).into_column(),
             Series::new("alignment".into(), self.alignments).into_column(),
             Series::new("string_width_bytes".into(), self.string_width_bytes).into_column(),
+            Series::new("is_string".into(), self.is_string).into_column(),
             make_list("missing_discrete", self.missing_discrete)?.into_column(),
             Series::new("missing_range_lo".into(), self.missing_range_lo).into_column(),
             Series::new("missing_range_hi".into(), self.missing_range_hi).into_column(),

@@ -835,6 +835,8 @@ fn build_por_metadata_df(variables: &[PorVariable]) -> Result<polars::prelude::D
                 None
             },
         );
+        // Portable files have no display width; ReadStat uses the print width.
+        acc.set_display_width(i, Some(v.print_format_width as i32));
 
         // Missing values and value labels as the .sav parser records them.
         let missing = &v.missing;

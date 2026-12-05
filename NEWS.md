@@ -20,5 +20,7 @@ First development version.
 
 * `read_readstat_metadata()`, with a counterpart for each reader
   (`read_dta_metadata()`, `read_sav_metadata()`, ...), reads a file's
-  metadata without its data: variable labels, display formats, value labels,
-  user-defined missing values and more.
+  metadata without its data: a data frame of the variables (labels, display
+  formats, types, SPSS display settings), and each variable's value labels and
+  SPSS user-defined missing values, as `haven` holds them in its `labels`,
+  `na_values` and `na_range` attributes.

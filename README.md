@@ -155,8 +155,8 @@ read_readstat(path)$group_by("Species")$agg(pl$col("Petal.Width")$mean())
 #> │ str        ┆ f64         │
 #> ╞════════════╪═════════════╡
 #> │ setosa     ┆ 0.246       │
-#> │ virginica  ┆ 2.026       │
 #> │ versicolor ┆ 1.326       │
+#> │ virginica  ┆ 2.026       │
 #> └────────────┴─────────────┘
 ```
 
@@ -193,36 +193,31 @@ so on.
 
 ``` r
 meta <- read_readstat_metadata(path)
-meta[c("format", "n_rows", "label", "encoding")] |> str()
-#> List of 4
-#>  $ format  : chr "spss"
-#>  $ n_rows  : num 150
-#>  $ label   : chr NA
-#>  $ encoding: chr "UTF-8"
-meta$variables$select("name", "format", "measure")
-#> shape: (5, 3)
-#> ┌──────────────┬────────┬─────────┐
-#> │ name         ┆ format ┆ measure │
-#> │ ---          ┆ ---    ┆ ---     │
-#> │ str          ┆ str    ┆ str     │
-#> ╞══════════════╪════════╪═════════╡
-#> │ Sepal.Length ┆ F8.2   ┆ Scale   │
-#> │ Sepal.Width  ┆ F8.2   ┆ Scale   │
-#> │ Petal.Length ┆ F8.2   ┆ Scale   │
-#> │ Petal.Width  ┆ F8.2   ┆ Scale   │
-#> │ Species      ┆ F8.0   ┆ Nominal │
-#> └──────────────┴────────┴─────────┘
-meta$value_labels
-#> shape: (3, 3)
-#> ┌──────────┬───────┬────────────┐
-#> │ variable ┆ value ┆ label      │
-#> │ ---      ┆ ---   ┆ ---        │
-#> │ str      ┆ str   ┆ str        │
-#> ╞══════════╪═══════╪════════════╡
-#> │ Species  ┆ 1     ┆ setosa     │
-#> │ Species  ┆ 2     ┆ versicolor │
-#> │ Species  ┆ 3     ┆ virginica  │
-#> └──────────┴───────┴────────────┘
+meta
+#> <readstat_metadata> SPSS file
+#> Rows: 150
+#> Encoding: UTF-8
+#> Variables: 5, 1 with value labels, 0 with user-defined missing values
+#> 
+#>  name         type    format label
+#>  Sepal.Length numeric F8.2   <NA> 
+#>  Sepal.Width  numeric F8.2   <NA> 
+#>  Petal.Length numeric F8.2   <NA> 
+#>  Petal.Width  numeric F8.2   <NA> 
+#>  Species      numeric F8.0   <NA>
+```
+
+`meta$variables` is a data frame with a row per variable, named after
+it. Value labels and SPSS user-defined missing values are in named
+lists:
+
+``` r
+meta$variables["Species", c("format", "measure")]
+#>         format measure
+#> Species   F8.0 nominal
+meta$value_labels$Species
+#>     setosa versicolor  virginica 
+#>          1          2          3
 ```
 
 ### Format-specific options
@@ -289,7 +284,6 @@ Where `polarsreadstat` and `haven` differ, it is on purpose:
 |----|----|----|
 | Result | tibble | Polars DataFrame |
 | Labelled values | `labelled` vectors (codes + labels) | labels as text, or codes |
-| Variable labels, formats | attributes | `read_readstat_metadata()` |
 | Stata `%tw`, `%tm`, `%tq`, `%th`, `%ty` | period counts | dates (start of the period) |
 | SAS `MONNAME` formats | day counts | dates |
 | Stata formats 102 and 103 | error | read |

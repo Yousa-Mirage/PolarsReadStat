@@ -47,11 +47,12 @@ NULL
 #' Read a file's metadata without decoding its data.
 #'
 #' `catalog_file` is a SAS format catalog with the value labels, or `NULL`;
-#' `encoding` the text encoding of a Stata file, or `NULL`. Returns the file-level fields as a named list and fills the two empty
-#' `ArrowArrayStream`s with the variables table and the value labels table.
+#' `encoding` the text encoding of a Stata file, or `NULL`. Returns a named
+#' list: the file-level fields, the variables table as a list of columns, and
+#' the value labels and SPSS missing values as named lists keyed by variable.
 #' @noRd
-`readstat_metadata` <- function(`path`, `format`, `variables_addr`, `value_labels_addr`, `catalog_file` = NULL, `encoding` = NULL) {
-  .Call(savvy_readstat_metadata__impl, `path`, `format`, `variables_addr`, `value_labels_addr`, `catalog_file`, `encoding`)
+`readstat_metadata` <- function(`path`, `format`, `catalog_file` = NULL, `encoding` = NULL) {
+  .Call(savvy_readstat_metadata__impl, `path`, `format`, `catalog_file`, `encoding`)
 }
 
 #' Read a SAS/Stata/SPSS file into an Arrow C stream allocated on the R side.
