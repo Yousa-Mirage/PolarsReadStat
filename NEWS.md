@@ -1,4 +1,4 @@
-# polarsreadstat (development version)
+# polarsreadstat 0.2.0
 
 - Load `polars` package when loading `polarsreadstat` package now.
 - `read_readstat_metadata()` returns the labels of Stata and SAS special
