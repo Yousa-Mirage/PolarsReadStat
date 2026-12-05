@@ -177,6 +177,23 @@ test_that("value labels of old Stata files are applied like haven::as_factor()",
   }
 })
 
+test_that("labels of Stata special missing values don't apply: the values are null (haven labels them)", {
+  path <- fixture("stata", "missing_test.dta")
+  expected <- read_haven(path, value_labels = TRUE)
+
+  expect_not_equal(
+    read_ours(path, value_labels = TRUE),
+    expected
+  )
+
+  expected$var1[expected$var1 %in% "missing"] <- NA
+
+  expect_equal(
+    read_ours(path, value_labels = TRUE),
+    expected
+  )
+})
+
 test_that("value labels of Stata 102 and 103 files are those of their newer twins", {
   for (version in c(102, 103)) {
     path <- fixture("stata", paste0("stata4_", version, ".dta"))
