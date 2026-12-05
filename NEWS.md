@@ -1,6 +1,6 @@
 # polarsreadstat 0.1.0
 
-First development version.
+Initial release.
 
 - **Multi-threaded data readers** : read SAS (`.sas7bdat`, `.xpt`), Stata
   (`.dta`, formats 102–119), and SPSS (`.sav`, `.zsav`, `.por`) files into
@@ -15,7 +15,8 @@ First development version.
     - `read_por()`
   - Haven-compatible aliases:
     - `read_stata()` (alias for `read_dta()`)
-    - `read_spss()` (alias for `read_sav()`, `read_por()`, and `read_zsav()`)
+    - `read_spss()` (`read_sav()` for `.sav` and `.zsav`, `read_por()` for
+      `.por`)
 
 - **Metadata readers** : extract metadata without reading row data, returning
   a variable summary data frame (labels, display formats, types, and SPSS
@@ -31,5 +32,5 @@ First development version.
     - `read_por_metadata()`
   - Haven-compatible aliases:
     - `read_stata_metadata()` (alias for `read_dta_metadata()`)
-    - `read_spss_metadata()` (alias for `read_sav_metadata()`,
-      `read_por_metadata()`, and `read_zsav_metadata()`)
+    - `read_spss_metadata()` (`read_sav_metadata()` for `.sav` and `.zsav`,
+      `read_por_metadata()` for `.por`)
