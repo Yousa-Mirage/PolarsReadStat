@@ -45,6 +45,7 @@ fn readstat_metadata(
 ) -> savvy::Result<savvy::Sexp> {
     let format = options::parse_format(format)?;
     let meta = metadata::read_metadata(path, format, catalog_file, encoding)?;
+
     for (df, addr) in [
         (meta.variables, variables_addr),
         (meta.value_labels, value_labels_addr),

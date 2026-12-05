@@ -94,16 +94,16 @@
 #'   their labels; if `FALSE`, the stored codes are kept. See Details.
 #' @param empty_string_as_null If `TRUE` (default), empty strings are read as
 #'   null; if `FALSE`, they are kept as `""`. See Details.
-#' @param user_na If `TRUE`, SPSS user-defined missing values are kept as
-#'   values; if `FALSE` (default), they are read as null. Other formats have
-#'   no user-defined missing values. See Details.
-#' @param catalog_file Path to a SAS format catalog (`.sas7bcat`) holding the
-#'   value labels of a SAS data file, or `NULL` (default). See Details.
-#' @param encoding The text encoding of a Stata file, as a label such as
-#'   `"latin1"`, `"GBK"` or `"UTF-8"` (the WHATWG Encoding Standard's labels,
-#'   case-insensitive), or `NULL` (default) to use the format's: UTF-8 from
-#'   Stata 14 on, Windows-1252 before. SAS and SPSS files record their own.
-#'   See Details.
+#' @param user_na ***Only for SPSS files.*** If `TRUE`, SPSS user-defined
+#'   missing values are kept as values; if `FALSE` (default), they are read as
+#'   null. See Details.
+#' @param catalog_file ***Only for SAS files.*** Path to a SAS format catalog
+#'   (`.sas7bcat`) holding the value labels of a SAS data file, or `NULL`
+#'   (default). See Details.
+#' @param encoding ***Only for Stata files.*** The text encoding of a Stata
+#'   file, as a label such as `"latin1"`, `"GBK"` or `"UTF-8"`, or `NULL`
+#'   (default) to use the format's: UTF-8 from Stata 14 on, Windows-1252
+#'   before. See Details.
 #' @param threads Number of decoding threads. `NULL` (default) picks one per
 #'   physical core.
 #' @param format One of `"sas"`, `"xpt"`, `"stata"`, `"spss"` (`.sav`, `.zsav`)
@@ -198,6 +198,7 @@ read_impl <- function(
   encoding <- check_encoding(encoding, format, call = call)
 
   stream <- nanoarrow::nanoarrow_allocate_array_stream()
+
   rlang::try_fetch(
     {
       readstat_to_arrow_stream(

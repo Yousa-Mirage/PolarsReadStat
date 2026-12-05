@@ -5,17 +5,17 @@
 #' reading the data itself.
 #'
 #' @inheritParams read_readstat
-#' @param catalog_file Path to a SAS format catalog (`.sas7bcat`) holding the
-#'   value labels of a SAS data file, or `NULL` (default). With it,
-#'   `value_labels` lists the labels of the columns whose display format the
-#'   catalog defines (SAS missing values as `"."`, `".A"`, ...).
-#' @param encoding The text encoding of a Stata file, or `NULL` (default), as
-#'   for [read_readstat()].
+#' @param catalog_file ***Only for SAS files.*** Path to a SAS format catalog
+#'   (`.sas7bcat`) holding the value labels of a SAS data file, or `NULL`
+#'   (default). With it, `value_labels` lists the labels of the columns whose
+#'   display format the catalog defines.
+#' @param encoding ***Only for Stata files.*** The text encoding of a Stata file,
+#'   or `NULL` (default), as for [read_readstat()].
 #' @returns A list with:
 #'
 #'   * `format`: the file format, as for the `format` argument.
 #'   * `n_rows`: the number of rows [read_readstat()] returns (for SAS, rows
-#'     marked deleted aren't counted), or `NA` if the file doesn't record it
+#'     marked as deleted aren't counted), or `NA` if the file doesn't record it
 #'     (SAS transport and SPSS portable files). For SPSS files whose header
 #'     doesn't record it, the rows are counted, which reads the whole file.
 #'   * `label`: the label of the whole dataset, or `NA`.
@@ -43,6 +43,7 @@ read_readstat_metadata <- function(
 
   variables <- nanoarrow::nanoarrow_allocate_array_stream()
   value_labels <- nanoarrow::nanoarrow_allocate_array_stream()
+
   rlang::try_fetch(
     {
       fields <- readstat_metadata(

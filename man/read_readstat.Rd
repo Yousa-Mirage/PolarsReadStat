@@ -50,18 +50,18 @@ their labels; if \code{FALSE}, the stored codes are kept. See Details.}
 \item{empty_string_as_null}{If \code{TRUE} (default), empty strings are read as
 null; if \code{FALSE}, they are kept as \code{""}. See Details.}
 
-\item{user_na}{If \code{TRUE}, SPSS user-defined missing values are kept as
-values; if \code{FALSE} (default), they are read as null. Other formats have
-no user-defined missing values. See Details.}
+\item{user_na}{\emph{\strong{Only for SPSS files.}} If \code{TRUE}, SPSS user-defined
+missing values are kept as values; if \code{FALSE} (default), they are read as
+null. See Details.}
 
-\item{catalog_file}{Path to a SAS format catalog (\code{.sas7bcat}) holding the
-value labels of a SAS data file, or \code{NULL} (default). See Details.}
+\item{catalog_file}{\emph{\strong{Only for SAS files.}} Path to a SAS format catalog
+(\code{.sas7bcat}) holding the value labels of a SAS data file, or \code{NULL}
+(default). See Details.}
 
-\item{encoding}{The text encoding of a Stata file, as a label such as
-\code{"latin1"}, \code{"GBK"} or \code{"UTF-8"} (the WHATWG Encoding Standard's labels,
-case-insensitive), or \code{NULL} (default) to use the format's: UTF-8 from
-Stata 14 on, Windows-1252 before. SAS and SPSS files record their own.
-See Details.}
+\item{encoding}{\emph{\strong{Only for Stata files.}} The text encoding of a Stata
+file, as a label such as \code{"latin1"}, \code{"GBK"} or \code{"UTF-8"}, or \code{NULL}
+(default) to use the format's: UTF-8 from Stata 14 on, Windows-1252
+before. See Details.}
 
 \item{threads}{Number of decoding threads. \code{NULL} (default) picks one per
 physical core.}
