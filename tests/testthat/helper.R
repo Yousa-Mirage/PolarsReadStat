@@ -148,10 +148,11 @@ haven_variables <- function(path, ...) {
   column_text <- function(f) {
     vapply(df, function(col) f(col) %||% NA_character_, character(1))
   }
-  # haven's SPSS metadata (meta_var_spss), or NULL for other formats.
-  spss_meta <- function(col, property) {
+  # `get()` of haven's SPSS metadata (meta_var_spss), or NULL for other
+  # formats.
+  spss_meta <- function(col, get) {
     meta <- haven::meta(col)
-    if (inherits(meta, "haven::meta_var_spss")) S7::prop(meta, property)
+    if (inherits(meta, "haven::meta_var_spss")) get(meta)
   }
   is_string <- vapply(df, is.character, logical(1))
 
@@ -160,13 +161,17 @@ haven_variables <- function(path, ...) {
     label = column_text(function(col) attr(col, "label", exact = TRUE)),
     format = vapply(df, haven_format, character(1)),
     type = ifelse(is_string, "character", "numeric"),
-    measure = column_text(function(col) spss_meta(col, "measure")),
+    measure = column_text(function(col) spss_meta(col, \(meta) meta@measure)),
     display_width = vapply(
       df,
-      function(col) as.integer(spss_meta(col, "display_width") %||% NA),
+      function(col) {
+        as.integer(spss_meta(col, \(meta) meta@display_width) %||% NA)
+      },
       integer(1)
     ),
-    alignment = column_text(function(col) spss_meta(col, "alignment"))
+    alignment = column_text(function(col) {
+      spss_meta(col, \(meta) meta@alignment)
+    })
   )
   rownames(out) <- NULL
   out
