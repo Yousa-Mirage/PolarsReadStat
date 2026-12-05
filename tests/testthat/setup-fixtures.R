@@ -13,6 +13,13 @@ local({
 
   lock <- paste0(dest, ".lock")
   dir.create(dirname(lock), recursive = TRUE, showWarnings = FALSE)
+  # A lock older than any download (download_fixtures() gives up after 10
+  # minutes) was left by a killed process: remove it, so the download runs.
+  max_age <- 15 * 60
+  lock_age <- difftime(Sys.time(), file.mtime(lock), units = "secs")
+  if (isTRUE(lock_age > max_age)) {
+    unlink(lock, recursive = TRUE)
+  }
   if (dir.create(lock, showWarnings = FALSE)) {
     on.exit(unlink(lock, recursive = TRUE))
     tryCatch(
@@ -26,9 +33,10 @@ local({
       }
     )
   } else {
-    # Another process is downloading; wait for it (at most 10 minutes).
-    deadline <- Sys.time() + 600
-    while (dir.exists(lock) && Sys.time() < deadline) {
+    # Another process is downloading; wait for it, at most until its lock
+    # would be stale.
+    deadline <- file.mtime(lock) + max_age
+    while (dir.exists(lock) && isTRUE(Sys.time() < deadline)) {
       Sys.sleep(1)
     }
   }
