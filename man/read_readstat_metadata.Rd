@@ -68,9 +68,11 @@ transport and SPSS portable files).
 \item \code{value_labels}: a named list with an element per variable that has value
 labels: its labelled values, named by their labels, like the \code{"labels"}
 attribute of \pkg{haven}. Values are numbers for numeric variables and
-strings for character ones. The labels of the missing values of Stata
-and SAS (\code{.a} to \code{.z}, \code{.A} to \code{.Z}, \code{._}) are on tagged \code{NA}s, whose
-letter \code{\link[haven:na_tag]{haven::na_tag()}} returns (in lower case).
+strings for character ones.
+\item \code{missing_labels}: a named list with an element per Stata or SAS variable
+whose missing values have labels: their codes (\code{"."}, and \code{".a"} to
+\code{".z"} in Stata, \code{".A"} to \code{".Z"} and \code{"._"} in SAS), named by their
+labels. \pkg{haven} keeps these in \code{"labels"} too, on tagged \code{NA}s.
 \item \code{na_values}, \code{na_range}: named lists with an element per SPSS variable
 that has user-defined missing values: its discrete missing values, and
 its missing range as \code{c(low, high)} (\code{-Inf} and \code{Inf} for \code{LO} and

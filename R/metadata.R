@@ -33,9 +33,11 @@
 #'   * `value_labels`: a named list with an element per variable that has value
 #'     labels: its labelled values, named by their labels, like the `"labels"`
 #'     attribute of \pkg{haven}. Values are numbers for numeric variables and
-#'     strings for character ones. The labels of the missing values of Stata
-#'     and SAS (`.a` to `.z`, `.A` to `.Z`, `._`) are on tagged `NA`s, whose
-#'     letter [haven::na_tag()] returns (in lower case).
+#'     strings for character ones.
+#'   * `missing_labels`: a named list with an element per Stata or SAS variable
+#'     whose missing values have labels: their codes (`"."`, and `".a"` to
+#'     `".z"` in Stata, `".A"` to `".Z"` and `"._"` in SAS), named by their
+#'     labels. \pkg{haven} keeps these in `"labels"` too, on tagged `NA`s.
 #'   * `na_values`, `na_range`: named lists with an element per SPSS variable
 #'     that has user-defined missing values: its discrete missing values, and
 #'     its missing range as `c(low, high)` (`-Inf` and `Inf` for `LO` and
@@ -146,6 +148,7 @@ metadata_impl <- function(
       encoding = meta$encoding,
       variables = variables,
       value_labels = meta$value_labels,
+      missing_labels = meta$missing_labels,
       na_values = meta$na_values,
       na_range = meta$na_range
     ),
@@ -169,6 +172,7 @@ print.readstat_metadata <- function(x, ..., n = 10) {
   } else {
     format(x$n_rows, big.mark = ",", scientific = FALSE)
   }
+  n_labelled <- length(union(names(x$value_labels), names(x$missing_labels)))
   n_missing <- length(union(names(x$na_values), names(x$na_range)))
 
   cat("<readstat_metadata> ", format_names[[x$format]], " file\n", sep = "")
@@ -182,7 +186,7 @@ print.readstat_metadata <- function(x, ..., n = 10) {
     "Variables: ",
     nrow(vars),
     ", ",
-    length(x$value_labels),
+    n_labelled,
     " with value labels, ",
     n_missing,
     " with user-defined missing values\n",

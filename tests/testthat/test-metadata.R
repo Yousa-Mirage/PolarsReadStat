@@ -20,23 +20,34 @@ test_that("variables are named after haven's columns", {
   }
 })
 
-test_that("value labels match haven's labels attributes", {
+test_that("value labels match haven's labels of values", {
   for (file in haven_fixtures()) {
     path <- fixture(file)
 
     expect_equal(
-      read_readstat_metadata(path)$value_labels |> with_na_tags(),
-      haven_attribute(path, "labels") |> with_na_tags()
+      read_readstat_metadata(path)$value_labels,
+      haven_value_labels(path)
     )
   }
 })
 
-test_that("labels of Stata missing values are on NAs tagged like haven's", {
+test_that("missing labels match haven's labels of tagged NAs", {
+  for (file in haven_fixtures()) {
+    path <- fixture(file)
+
+    expect_equal(
+      read_readstat_metadata(path)$missing_labels,
+      haven_missing_labels(path)
+    )
+  }
+})
+
+test_that("labels of Stata special missing values are keyed by their codes", {
   path <- fixture("stata", "missing_test.dta")
 
   expect_equal(
-    read_readstat_metadata(path)$value_labels |> with_na_tags(),
-    haven_attribute(path, "labels") |> with_na_tags()
+    read_readstat_metadata(path)$missing_labels,
+    list(var1 = c(missing = ".a"))
   )
 })
 
@@ -127,6 +138,7 @@ test_that("a SAS file with no variables has empty metadata (haven errors)", {
         encoding = "ISO-8859-1",
         variables = sample$variables[0, ],
         value_labels = named_list(),
+        missing_labels = named_list(),
         na_values = named_list(),
         na_range = named_list()
       ),
@@ -141,19 +153,27 @@ test_that("a SAS catalog gives the value labels haven gives", {
 
   expect_equal(
     read_readstat_metadata(path, catalog_file = catalog)$value_labels,
-    haven_attribute(path, "labels", catalog_file = catalog)
+    haven_value_labels(path, catalog_file = catalog)
   )
 })
 
-test_that("labels of SAS special missing values are on NAs tagged like haven's", {
+test_that("a SAS catalog gives the missing labels haven gives", {
   path <- fixture("sas", "haven", "tagged-na.sas7bdat")
   catalog <- fixture("sas", "haven", "tagged-na.sas7bcat")
 
   expect_equal(
-    read_readstat_metadata(path, catalog_file = catalog)$value_labels |>
-      with_na_tags(),
-    haven_attribute(path, "labels", catalog_file = catalog) |>
-      with_na_tags()
+    read_readstat_metadata(path, catalog_file = catalog)$missing_labels,
+    haven_missing_labels(path, catalog_file = catalog)
+  )
+})
+
+test_that("labels of SAS special missing values are keyed by their upper-case codes", {
+  path <- fixture("sas", "haven", "tagged-na.sas7bdat")
+  catalog <- fixture("sas", "haven", "tagged-na.sas7bcat")
+
+  expect_equal(
+    read_readstat_metadata(path, catalog_file = catalog)$missing_labels,
+    list(x = c(Apple = ".A", Zebra = ".Z"))
   )
 })
 
@@ -173,7 +193,7 @@ test_that("encoding decodes the value labels of a Stata 13 file like haven", {
 
   expect_equal(
     read_readstat_metadata(path, encoding = "GBK")$value_labels,
-    haven_attribute(path, "labels", encoding = "GBK")
+    haven_value_labels(path, encoding = "GBK")
   )
 })
 

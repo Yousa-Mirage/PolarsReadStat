@@ -186,17 +186,45 @@ haven_attribute <- function(path, which, ...) {
   attrs[!vapply(attrs, is.null, logical(1))]
 }
 
-# `x`, a list of vectors, with numbers as doubles carrying the tags of their
-# tagged NAs (haven::na_tag()) as an attribute, so that comparisons tell
-# tagged NAs apart (they are all NA to expect_equal()).
-with_na_tags <- function(x) {
-  lapply(x, function(values) {
-    if (is.numeric(values)) {
-      values <- stats::setNames(as.double(values), names(values))
-      attr(values, "na_tag") <- haven::na_tag(values)
+# haven's value labels of `path` (`...` goes to its reader), split as
+# read_readstat_metadata() splits them: `values`, the labels of values (numbers
+# as doubles), and `missing`, the codes of the labelled Stata and SAS missing
+# values haven puts on NAs: "." for a plain NA, else "." and the NA's tag (in
+# upper case for SAS, as SAS writes them).
+haven_labels <- function(path, ...) {
+  sas <- tolower(tools::file_ext(path)) %in% c("sas7bdat", "xpt")
+  parts <- lapply(haven_attribute(path, "labels", ...), function(labels) {
+    if (!is.numeric(labels)) {
+      return(list(values = labels))
     }
-    values
+    labels <- stats::setNames(as.double(labels), names(labels))
+    tags <- haven::na_tag(labels)
+    if (sas) {
+      tags <- toupper(tags)
+    }
+    codes <- stats::setNames(
+      ifelse(is.na(tags), ".", paste0(".", tags)),
+      names(labels)
+    )
+    missing <- is.na(labels)
+    list(
+      values = if (!all(missing)) labels[!missing],
+      missing = if (any(missing)) codes[missing]
+    )
   })
+  part <- function(name) {
+    out <- lapply(parts, `[[`, name)
+    out[!vapply(out, is.null, logical(1))]
+  }
+  list(values = part("values"), missing = part("missing"))
+}
+
+haven_value_labels <- function(path, ...) {
+  haven_labels(path, ...)$values
+}
+
+haven_missing_labels <- function(path, ...) {
+  haven_labels(path, ...)$missing
 }
 
 # A list with no elements but names, as read_readstat_metadata() returns for

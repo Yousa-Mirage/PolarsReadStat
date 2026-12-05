@@ -1,7 +1,9 @@
 //! File metadata as R values: the file-level fields, the variables table as a
 //! list of columns, and each variable's value labels and SPSS user-defined
 //! missing values as R vectors typed like the variable, as haven keeps them in
-//! its "labels", "na_values" and "na_range" attributes.
+//! its "labels", "na_values" and "na_range" attributes. The labels of Stata's
+//! and SAS's special missing values, which haven puts on tagged NAs, are kept
+//! apart, keyed by their codes (`.a`, `.A`, `._`).
 
 use polars::prelude::{DataFrame, PolarsResult};
 use std::sync::Arc;
@@ -31,8 +33,8 @@ pub fn read_metadata(
 
 /// The metadata as a named R list: `n_rows`, `label`, `encoding`,
 /// `variables` (a list of equal-length columns), and `value_labels`,
-/// `na_values` and `na_range` (named lists with an element per variable that
-/// has them). Unknown values are NA.
+/// `missing_labels`, `na_values` and `na_range` (named lists with an element
+/// per variable that has them). Unknown values are NA.
 pub fn metadata_list(meta: &ReadStatMetadata) -> savvy::Result<Sexp> {
     let df = &meta.variables;
     let names: Vec<&str> = strings(df, "name")
@@ -52,14 +54,17 @@ pub fn metadata_list(meta: &ReadStatMetadata) -> savvy::Result<Sexp> {
     // R has no 64-bit integer, so a count is a double, exact up to 2^53.
     let n_rows = meta.row_count.map_or_else(r_na, |n| n as f64);
 
-    let mut out = OwnedListSexp::new(7, true)?;
+    let (value_labels, missing_labels) = value_labels(df, &names, &is_string)?;
+
+    let mut out = OwnedListSexp::new(8, true)?;
     out.set_name_and_value(0, "n_rows", OwnedRealSexp::try_from_scalar(n_rows)?)?;
     out.set_name_and_value(1, "label", optional_string(meta.file_label.as_deref())?)?;
     out.set_name_and_value(2, "encoding", optional_string(meta.encoding.as_deref())?)?;
     out.set_name_and_value(3, "variables", variables(df, &is_string)?)?;
-    out.set_name_and_value(4, "value_labels", value_labels(df, &names, &is_string)?)?;
-    out.set_name_and_value(5, "na_values", na_values(df, &names, &is_string)?)?;
-    out.set_name_and_value(6, "na_range", na_range(df, &names)?)?;
+    out.set_name_and_value(4, "value_labels", value_labels)?;
+    out.set_name_and_value(5, "missing_labels", missing_labels)?;
+    out.set_name_and_value(6, "na_values", na_values(df, &names, &is_string)?)?;
+    out.set_name_and_value(7, "na_range", na_range(df, &names)?)?;
     Ok(out.into())
 }
 
@@ -95,12 +100,16 @@ fn variables(df: &DataFrame, is_string: &[bool]) -> savvy::Result<Sexp> {
     Ok(out.into())
 }
 
-/// Each labelled variable's value labels: its values named by their labels.
-fn value_labels(df: &DataFrame, names: &[&str], is_string: &[bool]) -> savvy::Result<Sexp> {
+/// Each labelled variable's value labels, as two named lists: its values
+/// named by their labels, and the codes of its labelled special missing values
+/// (numeric variables only) named by their labels. A variable is in a list only
+/// if it has labels of that kind.
+fn value_labels(df: &DataFrame, names: &[&str], is_string: &[bool]) -> savvy::Result<(Sexp, Sexp)> {
     let codes = df.column("value_label_codes").r_err()?.list().r_err()?;
     let labels = df.column("value_label_labels").r_err()?.list().r_err()?;
 
-    let mut entries = Vec::new();
+    let mut values = Vec::new();
+    let mut missing = Vec::new();
     for (i, name) in names.iter().enumerate() {
         let (Some(codes), Some(labels)) = (codes.get_as_series(i), labels.get_as_series(i)) else {
             continue;
@@ -112,9 +121,23 @@ fn value_labels(df: &DataFrame, names: &[&str], is_string: &[bool]) -> savvy::Re
             .iter()
             .map(Option::unwrap_or_default)
             .collect();
-        entries.push((*name, typed_values(&codes, is_string[i], Some(&labels))?));
+        // Strings have no special missing values: `.a` is just text there.
+        let (missing_codes, value_codes): (Vec<_>, Vec<_>) = codes
+            .into_iter()
+            .zip(labels)
+            .partition(|(code, _)| !is_string[i] && code.is_some_and(is_missing_code));
+        if !value_codes.is_empty() {
+            let (codes, labels): (Vec<_>, Vec<_>) = value_codes.into_iter().unzip();
+            values.push((*name, typed_values(&codes, is_string[i], Some(&labels))?));
+        }
+        if !missing_codes.is_empty() {
+            let (codes, labels): (Vec<_>, Vec<_>) = missing_codes.into_iter().unzip();
+            let mut out = string_vector(&codes)?;
+            out.set_names(&labels)?;
+            missing.push((*name, out.into()));
+        }
     }
-    named_list(entries)
+    Ok((named_list(values)?, named_list(missing)?))
 }
 
 /// Each variable's discrete SPSS user-defined missing values.
@@ -218,24 +241,20 @@ fn r_na() -> f64 {
     f64::from_bits(R_NA_BITS)
 }
 
-/// The number a value-label code or SPSS missing value of a numeric variable
-/// stands for. Stata's and SAS's missing values are NA: `.` plain, the others
-/// (`.a` to `.z`, `.A` to `.Z`, `._`) tagged as `haven::tagged_na()` tags them,
-/// in lower case.
-fn numeric_code(code: &str) -> f64 {
+/// Whether `code`, a value-label code of a numeric variable, is a Stata or SAS
+/// missing value: `.`, or a special one (`.a` to `.z`, `.A` to `.Z`, `._`).
+fn is_missing_code(code: &str) -> bool {
     match code.as_bytes() {
-        [b'.'] => r_na(),
-        [b'.', tag] if tag.is_ascii_alphabetic() || *tag == b'_' => {
-            tagged_na(tag.to_ascii_lowercase())
-        }
-        _ => code.parse().unwrap_or_else(|_| r_na()),
+        [b'.'] => true,
+        [b'.', tag] => tag.is_ascii_alphabetic() || *tag == b'_',
+        _ => false,
     }
 }
 
-/// R's NA with `tag` in the lowest byte of its upper 32 bits, where
-/// `haven::tagged_na()` puts it and `haven::na_tag()` reads it.
-fn tagged_na(tag: u8) -> f64 {
-    f64::from_bits(R_NA_BITS | (u64::from(tag) << 32))
+/// The number a value-label code or SPSS missing value of a numeric variable
+/// stands for; NA if it isn't one.
+fn numeric_code(code: &str) -> f64 {
+    code.parse().unwrap_or_else(|_| r_na())
 }
 
 #[cfg(test)]
@@ -250,15 +269,16 @@ mod tests {
     }
 
     #[test]
-    fn system_missing_is_plain_na() {
-        assert_eq!(numeric_code(".").to_bits(), R_NA_BITS);
+    fn stata_and_sas_missing_values_are_missing_codes() {
+        for code in [".", ".a", ".z", ".A", ".Z", "._"] {
+            assert!(is_missing_code(code), "{code}");
+        }
     }
 
     #[test]
-    fn missing_values_are_tagged_like_haven() {
-        // haven::tagged_na("a") is 0x7FF00061000007A2, for ".A" too.
-        assert_eq!(numeric_code(".a").to_bits(), 0x7FF0_0061_0000_07A2);
-        assert_eq!(numeric_code(".A").to_bits(), 0x7FF0_0061_0000_07A2);
-        assert_eq!(numeric_code("._").to_bits(), 0x7FF0_005F_0000_07A2);
+    fn numbers_are_not_missing_codes() {
+        for code in ["1", "-2.5", ".5", "..", ".ab", ""] {
+            assert!(!is_missing_code(code), "{code}");
+        }
     }
 }

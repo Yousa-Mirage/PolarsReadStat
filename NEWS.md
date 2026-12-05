@@ -1,6 +1,8 @@
 # polarsreadstat (development version)
 
 - Load `polars` package when loading `polarsreadstat` package.
+- `read_readstat_metadata()` returns the labels of Stata and SAS special
+  missing values in `missing_labels`, keyed by their codes (`".a"`, `".A"`).
 
 # polarsreadstat 0.1.0
 
