@@ -164,6 +164,19 @@ read_sav <- function(path, ...) read_impl(path, ..., format = "spss")
 #' @export
 read_por <- function(path, ...) read_impl(path, ..., format = "por")
 
+#' @rdname read_readstat
+#' @param ... Passed on to `read_readstat()`.
+#' @export
+read_stata <- function(path, ...) read_impl(path, ..., format = "stata")
+
+#' @rdname read_readstat
+#' @param ... Passed on to `read_readstat()`.
+#' @export
+read_spss <- function(path, ...) {
+  check_path(path)
+  read_impl(path, ..., format = spss_format(path))
+}
+
 # Shared body of the exported readers. `call` is the exported function the
 # user called, so errors name it.
 read_impl <- function(

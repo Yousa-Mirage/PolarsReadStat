@@ -21,7 +21,7 @@
       Error in `read_readstat()`:
       ! Can't tell the format of 'data.bin' from its extension.
       i Known extensions: "sas7bdat", "xpt", "xpt5", "xpt8", "dta", "sav", "zsav", and "por".
-      i Use `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()` or `read_por()`, or set `format`.
+      i Set `format`, or use `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()`, or `read_por()`.
     Code
       read_readstat("data.dta", format = "stat")
     Condition
@@ -135,6 +135,55 @@
       ! Can't read 'empty.dta'.
       Caused by error:
       ! IO error: failed to fill whole buffer
+
+# metadata errors name the metadata reader called and suggest the others
+
+    Code
+      read_readstat_metadata("data.bin")
+    Condition
+      Error in `read_readstat_metadata()`:
+      ! Can't tell the format of 'data.bin' from its extension.
+      i Known extensions: "sas7bdat", "xpt", "xpt5", "xpt8", "dta", "sav", "zsav", and "por".
+      i Set `format`, or use `read_dta_metadata()`, `read_sas_metadata()`, `read_xpt_metadata()`, `read_sav_metadata()`, or `read_por_metadata()`.
+    Code
+      read_sav_metadata("empty.dta")
+    Condition
+      Error in `read_sav_metadata()`:
+      ! Can't read 'empty.dta'.
+      Caused by error:
+      ! IO error: failed to fill whole buffer
+    Code
+      read_stata_metadata("missing.dta")
+    Condition
+      Error in `read_stata_metadata()`:
+      ! File 'missing.dta' doesn't exist.
+
+# read_spss() and read_spss_metadata() need an SPSS extension
+
+    Code
+      read_spss("data.dta")
+    Condition
+      Error in `read_spss()`:
+      ! Can't tell whether 'data.dta' is an SPSS data or portable file from its extension.
+      i SPSS extensions: "sav", "zsav", and "por".
+      i Use `read_sav()` or `read_por()` instead.
+    Code
+      read_spss_metadata("data.dta")
+    Condition
+      Error in `read_spss_metadata()`:
+      ! Can't tell whether 'data.dta' is an SPSS data or portable file from its extension.
+      i SPSS extensions: "sav", "zsav", and "por".
+      i Use `read_sav_metadata()` or `read_por_metadata()` instead.
+    Code
+      read_spss("missing.sav")
+    Condition
+      Error in `read_spss()`:
+      ! File 'missing.sav' doesn't exist.
+    Code
+      read_spss(1)
+    Condition
+      Error in `read_spss()`:
+      ! `path` must be a single file path, not a number.
 
 # catalog_file must exist, be a catalog and go with a SAS file
 

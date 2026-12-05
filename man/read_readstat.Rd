@@ -7,6 +7,8 @@
 \alias{read_xpt}
 \alias{read_sav}
 \alias{read_por}
+\alias{read_stata}
+\alias{read_spss}
 \title{Read SAS, Stata and SPSS files into a Polars DataFrame}
 \usage{
 read_readstat(
@@ -32,6 +34,10 @@ read_xpt(path, ...)
 read_sav(path, ...)
 
 read_por(path, ...)
+
+read_stata(path, ...)
+
+read_spss(path, ...)
 }
 \arguments{
 \item{path}{Path to the file.}

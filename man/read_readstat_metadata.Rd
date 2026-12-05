@@ -2,6 +2,13 @@
 % Please edit documentation in R/metadata.R
 \name{read_readstat_metadata}
 \alias{read_readstat_metadata}
+\alias{read_dta_metadata}
+\alias{read_sas_metadata}
+\alias{read_xpt_metadata}
+\alias{read_sav_metadata}
+\alias{read_por_metadata}
+\alias{read_stata_metadata}
+\alias{read_spss_metadata}
 \title{Read the metadata of a SAS, Stata or SPSS file}
 \usage{
 read_readstat_metadata(
@@ -10,6 +17,20 @@ read_readstat_metadata(
   catalog_file = NULL,
   encoding = NULL
 )
+
+read_dta_metadata(path, ...)
+
+read_sas_metadata(path, ...)
+
+read_xpt_metadata(path, ...)
+
+read_sav_metadata(path, ...)
+
+read_por_metadata(path, ...)
+
+read_stata_metadata(path, ...)
+
+read_spss_metadata(path, ...)
 }
 \arguments{
 \item{path}{Path to the file.}
@@ -18,20 +39,22 @@ read_readstat_metadata(
 or \code{"por"} (SPSS portable). \code{NULL} (default) detects it from the
 extension.}
 
-\item{catalog_file}{Path to a SAS format catalog (\code{.sas7bcat}) holding the
-value labels of a SAS data file, or \code{NULL} (default). With it,
-\code{value_labels} lists the labels of the columns whose display format the
-catalog defines (SAS missing values as \code{"."}, \code{".A"}, ...).}
+\item{catalog_file}{\emph{\strong{Only for SAS files.}} Path to a SAS format catalog
+(\code{.sas7bcat}) holding the value labels of a SAS data file, or \code{NULL}
+(default). With it, \code{value_labels} lists the labels of the columns whose
+display format the catalog defines.}
 
-\item{encoding}{The text encoding of a Stata file, or \code{NULL} (default), as
-for \code{\link[=read_readstat]{read_readstat()}}.}
+\item{encoding}{\emph{\strong{Only for Stata files.}} The text encoding of a Stata file,
+or \code{NULL} (default), as for \code{\link[=read_readstat]{read_readstat()}}.}
+
+\item{...}{Passed on to \code{read_readstat_metadata()}.}
 }
 \value{
 A list with:
 \itemize{
 \item \code{format}: the file format, as for the \code{format} argument.
 \item \code{n_rows}: the number of rows \code{\link[=read_readstat]{read_readstat()}} returns (for SAS, rows
-marked deleted aren't counted), or \code{NA} if the file doesn't record it
+marked as deleted aren't counted), or \code{NA} if the file doesn't record it
 (SAS transport and SPSS portable files). For SPSS files whose header
 doesn't record it, the rows are counted, which reads the whole file.
 \item \code{label}: the label of the whole dataset, or \code{NA}.
@@ -51,4 +74,9 @@ transport and SPSS portable files).
 \code{read_readstat_metadata()} reads what a file says about its data (variable
 labels, display formats, value labels, user-defined missing values) without
 reading the data itself.
+}
+\details{
+\code{read_readstat_metadata()} will detect the format from the file extension,
+while \code{read_dta_metadata()}, \code{read_sas_metadata()}, \code{read_xpt_metadata()},
+\code{read_sav_metadata()} and \code{read_por_metadata()} read the specified format.
 }

@@ -67,7 +67,8 @@ toolchain: see [rustup.rs](https://rustup.rs).
 
 `read_readstat()` picks the reader from the file extension;
 `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()` and `read_por()`
-read one format whatever the extension.
+read one format whatever the extension. As in haven, `read_stata()` is
+`read_dta()`, and `read_spss()` reads `.sav`, `.zsav` and `.por` files.
 
 ``` r
 library(polarsreadstat)
@@ -135,7 +136,9 @@ Use `as.data.frame()` (or `tibble::as_tibble()`) to get an R data frame.
 ### Metadata
 
 `read_readstat_metadata()` reads what the file says about its variables
-without reading the data:
+without reading the data. Each reader has a metadata counterpart:
+`read_dta_metadata()`, `read_sav_metadata()`, `read_spss_metadata()` and
+so on.
 
 ``` r
 meta <- read_readstat_metadata(path)

@@ -226,10 +226,10 @@ haven_missing_values <- function(path) {
   out
 }
 
-# The variables and value labels tables of read_readstat_metadata(path) as
-# data.frames.
-read_metadata <- function(path, ...) {
-  meta <- read_readstat_metadata(path, ...)
+# read_readstat_metadata(path), or `reader(path)`, with its variables and value
+# labels tables as data.frames.
+read_metadata <- function(path, ..., reader = read_readstat_metadata) {
+  meta <- reader(path, ...)
   meta$variables <- as_plain_df(meta$variables)
   meta$value_labels <- as_plain_df(meta$value_labels)
   meta

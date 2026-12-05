@@ -29,12 +29,43 @@ test_that("n_max = 0 reads no rows but every column with its type", {
 })
 
 test_that("format-specific readers read like read_readstat()", {
-  path <- fixture("stata", "sample.dta")
+  files <- c(
+    read_dta = "stata/sample.dta",
+    read_stata = "stata/sample.dta",
+    read_sas = "sas/haven/hadley.sas7bdat",
+    read_xpt = "sas/xpt/sample.xpt",
+    read_sav = "spss/sample.sav",
+    read_por = "spss/sample.por"
+  )
+  for (reader in names(files)) {
+    path <- fixture(files[[reader]])
+
+    expect_equal(
+      get(reader)(path, value_labels = FALSE),
+      read_ours(path)
+    )
+  }
+})
+
+test_that("format-specific readers ignore the extension", {
+  path <- withr::local_tempfile(fileext = ".bin")
+  file.copy(fixture("stata", "sample.dta"), path)
 
   expect_equal(
-    read_ours(path),
-    read_dta(path, value_labels = FALSE)
+    read_dta(path, value_labels = FALSE),
+    read_ours(fixture("stata", "sample.dta"))
   )
+})
+
+test_that("read_spss() reads .sav, .zsav and .por files", {
+  for (file in c("sample.sav", "sample.zsav", "sample.por")) {
+    path <- fixture("spss", file)
+
+    expect_equal(
+      read_spss(path, value_labels = FALSE),
+      read_ours(path)
+    )
+  }
 })
 
 test_that("threads = 1 reads like the default", {

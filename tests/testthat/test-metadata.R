@@ -220,3 +220,63 @@ test_that("a Stata 13 file's encoding is Windows-1252 by default", {
 
   expect_identical(read_metadata(path)$encoding, "windows-1252")
 })
+
+test_that("format-specific metadata readers read like read_readstat_metadata()", {
+  files <- c(
+    read_dta_metadata = "stata/sample.dta",
+    read_stata_metadata = "stata/sample.dta",
+    read_sas_metadata = "sas/haven/hadley.sas7bdat",
+    read_xpt_metadata = "sas/xpt/sample.xpt",
+    read_sav_metadata = "spss/sample.sav",
+    read_por_metadata = "spss/sample.por"
+  )
+  for (reader in names(files)) {
+    path <- fixture(files[[reader]])
+
+    expect_equal(
+      read_metadata(path, reader = get(reader)),
+      read_metadata(path)
+    )
+  }
+})
+
+test_that("format-specific metadata readers ignore the extension", {
+  path <- withr::local_tempfile(fileext = ".bin")
+  file.copy(fixture("stata", "sample.dta"), path)
+
+  expect_equal(
+    read_metadata(path, reader = read_dta_metadata),
+    read_metadata(fixture("stata", "sample.dta"))
+  )
+})
+
+test_that("read_spss_metadata() reads .sav, .zsav and .por files", {
+  for (file in c("sample.sav", "sample.zsav", "sample.por")) {
+    path <- fixture("spss", file)
+
+    expect_equal(
+      read_metadata(path, reader = read_spss_metadata),
+      read_metadata(path)
+    )
+  }
+})
+
+test_that("read_sas_metadata() passes on catalog_file", {
+  path <- fixture("sas", "haven", "hadley.sas7bdat")
+  catalog <- fixture("sas", "haven", "formats.sas7bcat")
+
+  expect_equal(
+    read_metadata(path, catalog_file = catalog, reader = read_sas_metadata),
+    read_metadata(path, catalog_file = catalog)
+  )
+})
+
+test_that("read_dta_metadata() passes on encoding", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  write_gbk_dta(path)
+
+  expect_equal(
+    read_metadata(path, encoding = "GBK", reader = read_dta_metadata),
+    read_metadata(path, encoding = "GBK")
+  )
+})

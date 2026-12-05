@@ -106,9 +106,11 @@ extension_formats <- c(
   por = "por"
 )
 
+# `format`, or the format of `path`'s extension.
 resolve_format <- function(
   format,
   path,
+  suffix = "",
   arg = rlang::caller_arg(format),
   call = rlang::caller_env()
 ) {
@@ -126,16 +128,38 @@ resolve_format <- function(
   ext <- tolower(tools::file_ext(path))
   format <- unname(extension_formats[ext])
   if (is.na(format)) {
+    readers <- paste0("read_", c("dta", "sas", "xpt", "sav", "por"), suffix)
     cli::cli_abort(
       c(
         "Can't tell the format of {.file {path}} from its extension.",
         "i" = "Known extensions: {.val {names(extension_formats)}}.",
-        "i" = "Use {.fn read_dta}, {.fn read_sas}, {.fn read_xpt}, {.fn read_sav} or {.fn read_por}, or set {.arg {arg}}."
+        "i" = "Set {.arg {arg}}, or use {.or {.fn {readers}}}."
       ),
       call = call
     )
   }
   format
+}
+
+# The format of SPSS file `path` from its extension: `"spss"` for `.sav` and
+# `.zsav`, `"por"` for `.por`. `path` must have been checked.
+spss_format <- function(path, suffix = "", call = rlang::caller_env()) {
+  ext <- tolower(tools::file_ext(path))
+  readers <- paste0("read_", c("sav", "por"), suffix)
+  switch(
+    ext,
+    sav = ,
+    zsav = "spss",
+    por = "por",
+    cli::cli_abort(
+      c(
+        "Can't tell whether {.file {path}} is an SPSS data or portable file from its extension.",
+        "i" = "SPSS extensions: {.val {c('sav', 'zsav', 'por')}}.",
+        "i" = "Use {.or {.fn {readers}}} instead."
+      ),
+      call = call
+    )
+  )
 }
 
 # `catalog_file` normalised, or NULL. Only SAS data files have catalogs.

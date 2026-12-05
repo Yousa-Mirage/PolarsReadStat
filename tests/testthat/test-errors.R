@@ -68,6 +68,35 @@ test_that("metadata reader failures name the file and keep the cause", {
   )
 })
 
+test_that("metadata errors name the metadata reader called and suggest the others", {
+  withr::local_dir(withr::local_tempdir())
+  file.create("empty.dta", "data.bin")
+
+  expect_snapshot(
+    {
+      read_readstat_metadata("data.bin")
+      read_sav_metadata("empty.dta")
+      read_stata_metadata("missing.dta")
+    },
+    error = TRUE
+  )
+})
+
+test_that("read_spss() and read_spss_metadata() need an SPSS extension", {
+  withr::local_dir(withr::local_tempdir())
+  file.create("data.dta")
+
+  expect_snapshot(
+    {
+      read_spss("data.dta")
+      read_spss_metadata("data.dta")
+      read_spss("missing.sav")
+      read_spss(1)
+    },
+    error = TRUE
+  )
+})
+
 test_that("catalog_file must exist, be a catalog and go with a SAS file", {
   local_fixtures_dir()
   data <- "sas/haven/hadley.sas7bdat"
