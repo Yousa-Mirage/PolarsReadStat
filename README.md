@@ -317,25 +317,25 @@ Where `polarsreadstat` and `haven` differ, it is on purpose:
 ## Benchmark
 
 Median time in seconds to read whole files written by `haven`, on Apple
-M5, with R version 4.6.2 (2026-10-29), `polarsreadstat` 0.0.0.9000,
-`polars` 2.1.0 and `haven` 2.6.0:
+M5, with R version 4.6.2 (2026-10-29), `polarsreadstat` 0.2.0, `polars`
+2.1.0 and `haven` 2.6.0:
 
 | File | Size (MB) | Rows × columns | haven | polarsreadstat | Speedup | \+ as.data.frame() |
 |:---|---:|---:|---:|---:|---:|---:|
-| mixed.dta | 179 | 2,000,000 × 18 | 2.82 | 0.08 | 36× | 2.00 |
-| mixed.sas7bdat | 260 | 2,000,000 × 18 | 2.79 | 0.05 | 52× | 1.45 |
-| mixed.sav | 287 | 2,000,000 × 18 | 2.89 | 0.11 | 27× | 1.96 |
-| mixed.xpt | 257 | 2,000,000 × 18 | 3.57 | 0.07 | 49× | 1.47 |
-| mixed.zsav | 169 | 2,000,000 × 18 | 3.11 | 0.23 | 14× | 2.13 |
-| strings.dta | 549 | 1,000,000 × 4 | 1.41 | 0.07 | 20× | 1.22 |
-| strings.sas7bdat | 558 | 1,000,000 × 4 | 1.47 | 0.06 | 24× | 1.21 |
-| strings.sav | 538 | 1,000,000 × 4 | 2.82 | 0.14 | 20× | 1.40 |
-| wide.dta | 297 | 20,000 × 2,000 | 2.14 | 0.12 | 17× | 0.87 |
-| wide.sas7bdat | 313 | 20,000 × 2,000 | 2.17 | 0.07 | 30× | 0.64 |
-| wide.sav | 333 | 20,000 × 2,000 | 2.25 | 0.14 | 16× | 0.86 |
+| mixed.dta | 179 | 2,000,000 × 18 | 2.82 | 0.08 | 35× | 1.94 |
+| mixed.sas7bdat | 260 | 2,000,000 × 18 | 2.69 | 0.04 | 61× | 1.45 |
+| mixed.sav | 287 | 2,000,000 × 18 | 2.86 | 0.11 | 26× | 1.93 |
+| mixed.xpt | 257 | 2,000,000 × 18 | 3.34 | 0.07 | 51× | 1.42 |
+| mixed.zsav | 169 | 2,000,000 × 18 | 3.11 | 0.19 | 16× | 2.05 |
+| strings.dta | 549 | 1,000,000 × 4 | 1.46 | 0.11 | 13× | 1.30 |
+| strings.sas7bdat | 558 | 1,000,000 × 4 | 1.43 | 0.06 | 25× | 1.17 |
+| strings.sav | 538 | 1,000,000 × 4 | 2.89 | 0.17 | 17× | 1.43 |
+| wide.dta | 297 | 20,000 × 2,000 | 2.10 | 0.12 | 17× | 0.88 |
+| wide.sas7bdat | 313 | 20,000 × 2,000 | 2.23 | 0.08 | 29× | 0.57 |
+| wide.sav | 333 | 20,000 × 2,000 | 2.41 | 0.21 | 12× | 0.92 |
 
-`polarsreadstat` is 14 to 52 times faster than `haven` at reading a file
-into a DataFrame, and 4 to 30 times faster at reading 3 of its columns.
+`polarsreadstat` is 12 to 61 times faster than `haven` at reading a file
+into a DataFrame, and 3 to 31 times faster at reading 3 of its columns.
 Converting the DataFrame to an R data frame is done by Polars and
 dominated by creating R strings; numeric data converts almost for free.
 
