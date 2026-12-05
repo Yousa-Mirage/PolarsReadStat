@@ -343,3 +343,8 @@ Changes:
 25. `.por` display widths (`src/spss/por.rs`): portable files record none,
     so the print format's width is used, as ReadStat (and haven) does; was
     null. R test: every SPSS fixture's display settings equal haven's.
+
+26. Upstream's `inspect_sas_missing_bits` test (`src/sas/data.rs`) deleted:
+    an `#[ignore]`d debugging aid that printed a fixture's NaN bit patterns
+    and asserted nothing, reading a path of the upstream repository that
+    doesn't exist here.
