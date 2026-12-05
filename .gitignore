@@ -9,8 +9,10 @@
 .DS_Store
 
 # Agents
-Claude.md
+CLAUDE.md
 AGENTS.md
+.codex
+.claude
 
 # IDEs
 .vscode

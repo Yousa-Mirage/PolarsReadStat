@@ -9,6 +9,9 @@
 ^docs$
 ^\.jj$
 ^AGENTS\.md$
+^CLAUDE\.md$
+^\.claude$
+^\.codex$
 ^_pkgdown\.yml$
 ^pkgdown$
 ^air\.toml$
