@@ -120,7 +120,12 @@ The result is a Polars DataFrame, so the whole Polars API applies:
 ```{r}
 library(polars)
 
-read_readstat(path)$group_by("Species")$agg(pl$col("Petal.Width")$mean())
+read_readstat(path)$group_by(
+  "Species",
+  .maintain_order = TRUE
+)$agg(
+  pl$col("Petal.Width")$mean()
+)
 ```
 
 [`tidypolars`](https://tidypolars.etiennebacher.com) provides a dplyr-like
@@ -132,7 +137,7 @@ library(dplyr)
 library(tidypolars)
 
 read_readstat(path) |>
-  group_by(Species) |>
+  group_by(Species, maintain_order = TRUE) |>
   summarize(mean_petal_width = mean(Petal.Width))
 ```
 

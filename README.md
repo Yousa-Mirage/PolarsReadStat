@@ -157,7 +157,12 @@ The result is a Polars DataFrame, so the whole Polars API applies:
 ``` r
 library(polars)
 
-read_readstat(path)$group_by("Species")$agg(pl$col("Petal.Width")$mean())
+read_readstat(path)$group_by(
+  "Species",
+  .maintain_order = TRUE
+)$agg(
+  pl$col("Petal.Width")$mean()
+)
 #> shape: (3, 2)
 #> ┌────────────┬─────────────┐
 #> │ Species    ┆ Petal.Width │
@@ -178,7 +183,7 @@ library(dplyr)
 library(tidypolars)
 
 read_readstat(path) |>
-  group_by(Species) |>
+  group_by(Species, maintain_order = TRUE) |>
   summarize(mean_petal_width = mean(Petal.Width))
 #> shape: (3, 2)
 #> ┌────────────┬──────────────────┐
@@ -187,8 +192,8 @@ read_readstat(path) |>
 #> │ str        ┆ f64              │
 #> ╞════════════╪══════════════════╡
 #> │ setosa     ┆ 0.246            │
-#> │ virginica  ┆ 2.026            │
 #> │ versicolor ┆ 1.326            │
+#> │ virginica  ┆ 2.026            │
 #> └────────────┴──────────────────┘
 ```
 
