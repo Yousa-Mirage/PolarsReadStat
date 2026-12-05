@@ -63,7 +63,7 @@ for (path in files) {
   ext <- tools::file_ext(path)
   haven_read <- haven_readers[[ext]]
   meta <- read_readstat_metadata(path)
-  cols <- utils::head(meta$variables$get_column("name")$to_r_vector(), 3)
+  cols <- utils::head(meta$variables$name, 3)
   message("Timing ", basename(path))
 
   full <- time_median(
@@ -82,7 +82,7 @@ for (path in files) {
     format = ext,
     # Counted from the data: transport files don't record it.
     rows = read_readstat(path, col_select = cols[[1L]])$height,
-    columns = meta$variables$height,
+    columns = nrow(meta$variables),
     size_mb = round(file.size(path) / 2^20),
     task = rep(
       c("full", "3 columns", "1 thread"),
