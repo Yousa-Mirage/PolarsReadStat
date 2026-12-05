@@ -12,7 +12,7 @@
 Stars](https://img.shields.io/github/stars/Yousa-Mirage/r-polars-readstat?style=social)](https://github.com/Yousa-Mirage/r-polars-readstat)
 [![R-CMD-check](https://github.com/Yousa-Mirage/r-polars-readstat/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Yousa-Mirage/r-polars-readstat/actions/workflows/R-CMD-check.yaml)
 [![R-universe
-version](https://Yousa-Mirage.r-universe.dev/r-polars-readstat/badges/version)](https://Yousa-Mirage.r-universe.dev/r-polars-readstat)
+version](https://yousa-mirage.r-universe.dev/polarsreadstat/badges/version)](https://yousa-mirage.r-universe.dev/polarsreadstat)
 [![License:
 MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -26,6 +26,7 @@ MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.or
 
 ``` r
 library(polarsreadstat)
+#> Loading required package: polars
 
 path <- system.file("examples", "iris.sav", package = "haven")
 read_readstat(path)
