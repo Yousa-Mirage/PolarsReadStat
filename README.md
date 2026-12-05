@@ -4,7 +4,7 @@
 
 # PolarsReadStat
 
-<div data-align="center">
+<div align="center">
 
 <!-- badges: start -->
 
@@ -76,7 +76,7 @@ read_readstat(path)
 `polarsreadstat` is distributed through
 [R-universe](https://yousa-mirage.r-universe.dev) and
 [R-multiverse](https://community.r-multiverse.org), like `polars`.
-R-universe and R-multiverse has binaries for Windows, macOS and Ubuntu.
+R-universe and R-multiverse have binaries for Windows, macOS and Ubuntu.
 
 ``` r
 install.packages(
@@ -187,8 +187,8 @@ read_readstat(path) |>
 #> │ str        ┆ f64              │
 #> ╞════════════╪══════════════════╡
 #> │ setosa     ┆ 0.246            │
-#> │ versicolor ┆ 1.326            │
 #> │ virginica  ┆ 2.026            │
+#> │ versicolor ┆ 1.326            │
 #> └────────────┴──────────────────┘
 ```
 

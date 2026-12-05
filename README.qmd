@@ -2,6 +2,7 @@
 format:
   gfm:
     default-image-extension: ""
+    from: markdown-native_divs
 ---
 
 <!-- README.md is generated from README.qmd. Please edit that file -->
@@ -67,7 +68,7 @@ read_readstat(path)
 
 `polarsreadstat` is distributed through [R-universe](https://yousa-mirage.r-universe.dev)
 and [R-multiverse](https://community.r-multiverse.org), like `polars`. R-universe
-and R-multiverse has binaries for Windows, macOS and Ubuntu.
+and R-multiverse have binaries for Windows, macOS and Ubuntu.
 
 ``` r
 install.packages(
