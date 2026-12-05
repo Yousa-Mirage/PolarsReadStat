@@ -324,5 +324,5 @@
       Error in `read_readstat()`:
       ! Can't read 'data.dta'.
       Caused by error:
-      ! informative null indicator column 'x_missing' conflicts with an existing column; choose a different suffix
+      ! can't add column 'x_missing' for the missing values of 'x': the file already has a column of that name
 

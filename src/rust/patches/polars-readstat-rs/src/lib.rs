@@ -204,13 +204,12 @@ pub fn check_informative_null_collisions(
     indicator_col_names: &[(String, String)],
 ) -> polars::prelude::PolarsResult<()> {
     let existing: std::collections::HashSet<&str> = var_names.iter().copied().collect();
-    for (_, indicator_name) in indicator_col_names {
+    for (main_name, indicator_name) in indicator_col_names {
         if existing.contains(indicator_name.as_str()) {
             return Err(polars::prelude::PolarsError::ComputeError(
                 format!(
-                    "informative null indicator column '{}' conflicts with an existing column; \
-                     choose a different suffix",
-                    indicator_name
+                    "can't add column '{indicator_name}' for the missing values of \
+                     '{main_name}': the file already has a column of that name"
                 )
                 .into(),
             ));

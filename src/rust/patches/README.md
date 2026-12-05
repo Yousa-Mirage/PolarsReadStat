@@ -348,3 +348,9 @@ Changes:
     an `#[ignore]`d debugging aid that printed a fixture's NaN bit patterns
     and asserted nothing, reading a path of the upstream repository that
     doesn't exist here.
+
+27. The error for an informative-null indicator column that a file already
+    has (`check_informative_null_collisions`, `src/lib.rs`) names the column
+    it was for and no longer says to choose a different suffix, which
+    `missing_codes` doesn't let R users do. R snapshot test in
+    `test-errors.R`.
