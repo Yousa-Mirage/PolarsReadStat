@@ -94,7 +94,7 @@ read_haven <- function(
   df <- df |>
     haven::zap_labels(user_na = user_na) |>
     haven::zap_label() |>
-    zap_haven_meta()
+    haven::zap_meta()
 
   if (empty_string_as_null) {
     df[] <- lapply(df, function(col) {
@@ -110,37 +110,9 @@ read_haven <- function(
   as.data.frame(df)
 }
 
-# Attributes in which haven keeps formats, widths and other metadata: the
-# "haven_meta" object from haven 2.6.0, separate attributes before.
-haven_meta_attributes <- c(
-  "haven_meta",
-  "format.sas",
-  "format.spss",
-  "format.stata",
-  "display_width"
-)
-
-# `df` without haven's metadata on its columns and itself, as
-# haven::zap_meta() (haven >= 2.6.0) or zap_formats() and zap_widths() do.
-zap_haven_meta <- function(df) {
-  df[] <- lapply(df, function(col) {
-    attributes(col)[haven_meta_attributes] <- NULL
-    col
-  })
-  attr(df, "haven_meta") <- NULL
-  df
-}
-
 # Display format of column `col` of a data frame haven read, or NA.
 haven_format <- function(col) {
-  meta <- attr(col, "haven_meta", exact = TRUE)
-  if (!is.null(meta)) {
-    return(meta@format %||% NA_character_)
-  }
-  attr(col, "format.stata", exact = TRUE) %||%
-    attr(col, "format.sas", exact = TRUE) %||%
-    attr(col, "format.spss", exact = TRUE) %||%
-    NA_character_
+  haven::meta(col)@format %||% NA_character_
 }
 
 # Polars data type of each column of Polars DataFrame `df`, e.g. c(x = "Int64").
