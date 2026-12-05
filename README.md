@@ -4,11 +4,21 @@
 
 # PolarsReadStat
 
+<div data-align="center">
+
 <!-- badges: start -->
 
+[![GitHub
+Stars](https://img.shields.io/github/stars/Yousa-Mirage/r-polars-readstat?style=social)](https://github.com/Yousa-Mirage/r-polars-readstat)
 [![R-CMD-check](https://github.com/Yousa-Mirage/r-polars-readstat/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Yousa-Mirage/r-polars-readstat/actions/workflows/R-CMD-check.yaml)
-[![Lint](https://github.com/Yousa-Mirage/r-polars-readstat/actions/workflows/lint.yaml/badge.svg)](https://github.com/Yousa-Mirage/r-polars-readstat/actions/workflows/lint.yaml)
+[![R-universe
+version](https://Yousa-Mirage.r-universe.dev/r-polars-readstat/badges/version)](https://Yousa-Mirage.r-universe.dev/r-polars-readstat)
+[![License:
+MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
 <!-- badges: end -->
+
+</div>
 
 `polarsreadstat` reads SAS, Stata and SPSS data files into
 [Polars](https://github.com/pola-rs/r-polars) DataFrames, like
