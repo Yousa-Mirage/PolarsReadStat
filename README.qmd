@@ -118,8 +118,6 @@ read_sav(
 The result is a Polars DataFrame, so the whole Polars API applies:
 
 ```{r}
-library(polars)
-
 read_readstat(path)$group_by(
   "Species",
   .maintain_order = TRUE

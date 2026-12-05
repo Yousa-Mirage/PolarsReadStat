@@ -1,6 +1,6 @@
 Package: polarsreadstat
 Title: Fast Reading of SAS, Stata and SPSS Files into a Polars DataFrame
-Version: 0.1.0
+Version: 0.1.0.9000
 Authors@R: 
     c(person(given = "Hao",
              family = "Cheng",
@@ -16,10 +16,11 @@ Config/roxygen2/version: 8.1.2
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 SystemRequirements: Cargo (Rust's package manager), rustc
+Depends:
+    polars
 Imports:
     cli,
     nanoarrow,
-    polars,
     rlang
 Suggests:
     bench,

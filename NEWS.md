@@ -1,3 +1,7 @@
+# polarsreadstat (development version)
+
+- Load `polars` package when loading `polarsreadstat` package.
+
 # polarsreadstat 0.1.0
 
 Initial release.
