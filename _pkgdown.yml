@@ -9,18 +9,18 @@ template:
 toc:
   depth: 3
 
-redirects:
-  - ["README.html", "index.html"]
-
 authors:
   Hao Cheng:
     href: https://github.com/Yousa-Mirage
     html: Yousa Mirage
 
 home:
-  title: Reads 'SAS', 'Stata' and 'SPSS' files into 'Polars' DataFrames
+  title: Read SAS, Stata and SPSS Files into Polars DataFrames
+  description: >
+    Reads SAS, Stata and SPSS files into r-polars DataFrames with a
+    multi-threaded Rust parser, many times faster than haven.
   sidebar:
-    structure: [links, license, community, citation, authors, toc, dev]
+    structure: [links, license, citation, authors, dev, toc]
 
 navbar:
   structure:
@@ -29,10 +29,29 @@ navbar:
   components:
     guide:
       text: User Guide
-      href: ./
-    github:
-      icon: fab fa-github
-      href: https://github.com/Yousa-Mirage/r-polars-readstat
-      aria-label: GitHub
+      menu:
+        - text: Installation
+          href: index.html#installation
+        - text: Usage
+          href: index.html#usage
+        - text: Read metadata
+          href: index.html#read-metadata
+        - text: Format-specific options
+          href: index.html#format-specific-options
+        - text: Differences from haven
+          href: index.html#differences-from-haven
+        - text: Benchmark
+          href: index.html#benchmark
 
 reference:
+  - title: Read data
+    desc: >
+      Read a SAS, Stata or SPSS file, or part of it, into a Polars DataFrame.
+    contents:
+      - read_readstat
+  - title: Read metadata
+    desc: >
+      Read variable labels, display formats, value labels and user-defined
+      missing values without reading the data.
+    contents:
+      - read_readstat_metadata

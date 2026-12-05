@@ -9,6 +9,9 @@ Authors@R:
 Description: Reads 'SAS', 'Stata' and 'SPSS' files into 'Polars' DataFrames
     using a multi-threaded Rust parser.
 License: MIT + file LICENSE
+URL: https://yousa-mirage.github.io/r-polars-readstat/,
+    https://github.com/Yousa-Mirage/r-polars-readstat
+BugReports: https://github.com/Yousa-Mirage/r-polars-readstat/issues
 Config/roxygen2/version: 8.1.2
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
@@ -20,9 +23,11 @@ Imports:
     rlang
 Suggests:
     bench,
+    dplyr,
     haven (>= 2.6.0),
     spelling,
     testthat (>= 3.0.0),
+    tidypolars,
     vctrs,
     withr
 Additional_repositories: https://community.r-multiverse.org
