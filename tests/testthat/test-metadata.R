@@ -263,6 +263,9 @@ test_that("metadata has the same shape for every format", {
       read_readstat_metadata(fixture("spss", "sample.sav")) |>
         unclass() |>
         str()
+      read_readstat_metadata(fixture("stata", "missing_test.dta")) |>
+        unclass() |>
+        str()
       read_readstat_metadata(fixture("stata", "sample.dta")) |>
         unclass() |>
         str()
