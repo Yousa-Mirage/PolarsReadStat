@@ -1,4 +1,5 @@
-# Builds the package logo, man/figures/logo.png, with hexSticker.
+# Builds the package logo, man/figures/logo.png, with hexSticker, and the
+# pkgdown favicons made from it.
 #
 # Usage: Rscript tools/build-logo.R (from the package root)
 #
@@ -222,3 +223,6 @@ hexSticker::sticker(
   filename = "man/figures/logo.png",
   dpi = 300
 )
+
+# The pkgdown site's favicons, in pkgdown/favicon/, made from the logo.
+pkgdown::build_favicons(overwrite = TRUE)
