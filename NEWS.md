@@ -1,3 +1,11 @@
+# PolarsReadStat 0.2.1
+
+Add an logo.
+
+The logo of `polarsreadstat` is inspired by the logos of `haven` and
+[`tidypolars`](https://github.com/etiennebacher/tidypolars) and was made with
+[`hexSticker`](https://github.com/GuangchuangYu/hexSticker).
+
 # polarsreadstat 0.2.0
 
 - Load `polars` package when loading `polarsreadstat` package now.

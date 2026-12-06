@@ -1,6 +1,6 @@
 Package: polarsreadstat
 Title: Fast Reading of SAS, Stata and SPSS Files into a Polars DataFrame
-Version: 0.2.0
+Version: 0.2.1
 Authors@R: 
     c(person(given = "Hao",
              family = "Cheng",

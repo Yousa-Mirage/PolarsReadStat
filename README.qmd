@@ -32,9 +32,7 @@ knitr::opts_chunk$set(
 
 </div>
 
-`polarsreadstat` reads SAS, Stata and SPSS data files into
-[Polars](https://github.com/pola-rs/r-polars) DataFrames, like
-[`haven`](https://haven.tidyverse.org) reads them into tibbles.
+`polarsreadstat` reads SAS, Stata and SPSS data files into [Polars](https://github.com/pola-rs/r-polars) DataFrames, like [`haven`](https://haven.tidyverse.org) reads them into tibbles.
 
 ```{r}
 library(polarsreadstat)
@@ -45,31 +43,17 @@ read_readstat(path)
 
 ## Features
 
-- **Formats**: SAS (`.sas7bdat`, transport `.xpt` v5/v8), Stata (`.dta`
-  formats 102 to 119) and SPSS (`.sav`, compressed
-  `.zsav`, portable `.por`).
-- **Reading only what you need**: a subset of columns (`col_select`) or a range
-  of rows (`skip`, `n_max`).
-- **Proper types**: dates, datetimes and times become Polars `Date`,
-  `Datetime` (UTC) and `Time`, including Stata's weekly to yearly periods and
-  SPSS durations; Stata `byte`/`int`/`long` keep their integer widths.
-- **Value labels** become text (`value_labels = TRUE`, the default) or keep
-  their codes. SAS value labels are read from a format catalog
-  (`catalog_file`).
-- **Missing values**: system and extended missing values (`.a`–`.z`) are null;
-  SPSS user-defined missing values are null or kept (`user_na`). A column of
-  codes tells which missing value each null was (`missing_codes`).
-- **Text encodings**: SAS and SPSS files declare theirs; old Stata files
-  (before Stata 14) can be read in any code page (`encoding`).
-- **Metadata** without reading the data: variable labels, display formats,
-  value labels, user-defined missing values, SPSS measures
-  (`read_readstat_metadata()`).
+- **Formats**: SAS (`.sas7bdat`, transport `.xpt` v5/v8), Stata (`.dta` formats 102 to 119) and SPSS (`.sav`, compressed `.zsav`, portable `.por`).
+- **Reading only what you need**: a subset of columns (`col_select`) or a range of rows (`skip`, `n_max`).
+- **Proper types**: dates, datetimes and times become Polars `Date`, `Datetime` (UTC) and `Time`, including Stata's weekly to yearly periods and SPSS durations; Stata `byte`/`int`/`long` keep their integer widths.
+- **Value labels** become text (`value_labels = TRUE`, the default) or keep their codes. SAS value labels are read from a format catalog (`catalog_file`).
+- **Missing values**: system and extended missing values (`.a`–`.z`) are null; SPSS user-defined missing values are null or kept (`user_na`). A column of codes tells which missing value each null was (`missing_codes`).
+- **Text encodings**: SAS and SPSS files declare theirs; old Stata files (before Stata 14) can be read in any code page (`encoding`).
+- **Metadata** without reading the data: variable labels, display formats, value labels, user-defined missing values, SPSS measures (`read_readstat_metadata()`).
 
 ## Installation
 
-`polarsreadstat` is distributed through [R-universe](https://yousa-mirage.r-universe.dev)
-and [R-multiverse](https://community.r-multiverse.org), like `polars`. R-universe
-and R-multiverse have binaries for Windows, macOS and Ubuntu.
+`polarsreadstat` is distributed through [R-universe](https://yousa-mirage.r-universe.dev) and [R-multiverse](https://community.r-multiverse.org), like `polars`. R-universe and R-multiverse have binaries for Windows, macOS and Ubuntu.
 
 ``` r
 install.packages(
@@ -94,17 +78,13 @@ pak::pak("Yousa-Mirage/jiebaRS")
 
 ## Usage
 
-`read_readstat()` picks the reader from the file extension; `read_dta()`,
-`read_sas()`, `read_xpt()`, `read_sav()` and `read_por()` read one format
-whatever the extension. As in `haven`, `read_stata()` is `read_dta()`, and
-`read_spss()` reads `.sav`, `.zsav` and `.por` files automatically.
+`read_readstat()` picks the reader from the file extension; `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()` and `read_por()` read one format whatever the extension. As in `haven`, `read_stata()` is `read_dta()`, and `read_spss()` reads `.sav`, `.zsav` and `.por` files automatically.
 
 ```{r}
 read_spss(path)
 ```
 
-Labelled values come back as their labels. Set `value_labels = FALSE` to keep
-the codes, and use `col_select`, `skip` and `n_max` to read part of a file:
+Labelled values come back as their labels. Set `value_labels = FALSE` to keep the codes, and use `col_select`, `skip` and `n_max` to read part of a file:
 
 ```{r}
 read_sav(
@@ -127,8 +107,7 @@ read_readstat(path)$group_by(
 )
 ```
 
-[`tidypolars`](https://tidypolars.etiennebacher.com) provides a dplyr-like
-interface to Polars and it works with `polarsreadstat`:
+[`tidypolars`](https://tidypolars.etiennebacher.com) provides a dplyr-like interface to Polars and it works with `polarsreadstat`:
 
 ```{r}
 #| message: false
@@ -144,18 +123,14 @@ Use `as.data.frame()` (or `tibble::as_tibble()`) to get an R data frame.
 
 ### Read Metadata
 
-`read_readstat_metadata()` reads what the file says about its variables
-without reading the data. Each reader has a metadata counterpart:
-`read_dta_metadata()`, `read_sav_metadata()`, `read_spss_metadata()` and so
-on.
+`read_readstat_metadata()` reads what the file says about its variables without reading the data. Each reader has a metadata counterpart: `read_dta_metadata()`, `read_sav_metadata()`, `read_spss_metadata()` and so on.
 
 ```{r}
 meta <- read_readstat_metadata(path)
 meta
 ```
 
-`meta$variables` is a data frame with a row per variable, named after it.
-Value labels and SPSS user-defined missing values are in named lists:
+`meta$variables` is a data frame with a row per variable, named after it. Value labels and SPSS user-defined missing values are in named lists:
 
 ```{r}
 meta$variables["Species", c("format", "measure")]
@@ -164,31 +139,25 @@ meta$value_labels$Species
 
 ### Format-specific options
 
-For SAS, value labels live in a separate format catalog and you can specify it
-with `catalog_file` to read.
+For SAS, value labels live in a separate format catalog and you can specify it with `catalog_file` to read.
 
 ```r
 read_sas("data.sas7bdat", catalog_file = "formats.sas7bcat")
 ```
 
-For SPSS, you can keep user-defined missing values (e.g. 99 = "refused") as
-values with `user_na = TRUE`.
+For SPSS, you can keep user-defined missing values (e.g. 99 = "refused") as values with `user_na = TRUE`.
 
 ```r
 read_sav("survey.sav", user_na = TRUE)
 ```
 
-Or keep them null and add a column `<name>_missing` with the code of each
-missing value: the value itself in SPSS, `".a"` to `".z"` for Stata's special
-missing values and `".A"` to `".Z"` or `"._"` for SAS's.
+Or keep them null and add a column `<name>_missing` with the code of each missing value: the value itself in SPSS, `".a"` to `".z"` for Stata's special missing values and `".A"` to `".Z"` or `"._"` for SAS's.
 
 ```r
 read_dta("survey.dta", missing_codes = TRUE)
 ```
 
-For Stata, files from before Stata 14 don't record their text encoding and are
-read as Windows-1252 by default, the same as in `haven`. For files written
-elsewhere, e.g. on a Chinese system, you can specify it with `encoding`.
+For Stata, files from before Stata 14 don't record their text encoding and are read as Windows-1252 by default, the same as in `haven`. For files written elsewhere, e.g. on a Chinese system, you can specify it with `encoding`.
 
 ```r
 read_dta("old_chinese.dta", encoding = "GBK")
@@ -196,17 +165,9 @@ read_dta("old_chinese.dta", encoding = "GBK")
 
 ### Why there are no `scan_*()` functions
 
-The Python package [polars_readstat](https://github.com/jrothbaum/polars_readstat)
-has lazy `scan_*()` functions. They are built on Python Polars' IO plugins. But
-`r-polars` has no such interface because Polars' IO plugins rely on Python
-callbacks, so one is unlikely to come (see
-[r-polars#1402](https://github.com/pola-rs/r-polars/issues/1402)).
+The Python package [polars_readstat](https://github.com/jrothbaum/polars_readstat) has lazy `scan_*()` functions. They are built on Python Polars' IO plugins. But `r-polars` has no such interface because Polars' IO plugins rely on Python callbacks, so one is unlikely to come (see [r-polars#1402](https://github.com/pola-rs/r-polars/issues/1402)).
 
-Without it, a `scan_*()` function in `polarsreadstat` could only read the whole
-file and wrap it in a LazyFrame, which would look lazy while giving none of the
-savings. Instead, the readers take the pushdown as arguments: choose the columns
-with `col_select` and the rows with `skip` and `n_max`, then call `$lazy()` on the
-result if you want a lazy query:
+Without it, a `scan_*()` function in `polarsreadstat` could only read the whole file and wrap it in a LazyFrame, which would look lazy while giving none of the savings. Instead, the readers take the pushdown as arguments: choose the columns with `col_select` and the rows with `skip` and `n_max`, then call `$lazy()` on the result if you want a lazy query:
 
 ```r
 lf <- read_dta("data.dta", col_select = c("id", "income"))$lazy()
@@ -215,15 +176,9 @@ lf$filter(pl$col("income") > 0)$collect()
 
 ## Differences from `haven`
 
-`polarsreadstat` aims to read the same data as `haven`, and the tests confirm
-this. The test files are 572 SAS, Stata and SPSS files, from [polars_readstat](https://github.com/jrothbaum/polars_readstat/tree/master/crates/polars_readstat_rs/tests),
-written by many programs and versions, from Stata 104 to 119 and from 32-bit
-SAS to compressed SPSS files.
+`polarsreadstat` aims to read the same data as `haven`, and the tests confirm this. The test files are 572 SAS, Stata and SPSS files, from [polars_readstat](https://github.com/jrothbaum/polars_readstat/tree/master/crates/polars_readstat_rs/tests), written by many programs and versions, from Stata 104 to 119 and from 32-bit SAS to compressed SPSS files.
 
-After converting both into R data frames, 563 files read the identical values
-column by column as `haven`. The other 9 differ only in the ways listed below,
-and their tests check that the rest of the file still matches. And the metadata
-of all files is the same too.
+After converting both into R data frames, 563 files read the identical values column by column as `haven`. The other 9 differ only in the ways listed below, and their tests check that the rest of the file still matches. And the metadata of all files is the same too.
 
 Where `polarsreadstat` and `haven` differ, it is on purpose:
 
@@ -289,42 +244,25 @@ range_speedup <- range(wide$haven / wide$polarsreadstat)
 range_cols <- range(cols$seconds.haven / cols$seconds.polarsreadstat)
 ```
 
-Median time in seconds to read whole files written by `haven`, on
-`r session[["cpu"]]`, with
-`r session[["r"]]`, `polarsreadstat` `r session[["polarsreadstat"]]`, `polars`
-`r session[["polars"]]` and `haven` `r session[["haven"]]`:
+Median time in seconds to read whole files written by `haven`, on `r session[["cpu"]]`, with `r session[["r"]]`, `polarsreadstat` `r session[["polarsreadstat"]]`, `polars` `r session[["polars"]]` and `haven` `r session[["haven"]]`:
 
 ```{r}
 #| echo: false
 knitr::kable(table, align = "lrrrrrr")
 ```
 
-`polarsreadstat` is `r sprintf("%.0f to %.0f", range_speedup[1], range_speedup[2])`
-times faster than `haven` at reading a file into a DataFrame, and
-`r sprintf("%.0f to %.0f", range_cols[1], range_cols[2])` times faster at
-reading 3 of its columns. Converting the DataFrame to an R data frame is done
-by Polars and dominated by creating R strings; numeric data converts almost
-for free.
+`polarsreadstat` is `r sprintf("%.0f to %.0f", range_speedup[1], range_speedup[2])` times faster than `haven` at reading a file into a DataFrame, and `r sprintf("%.0f to %.0f", range_cols[1], range_cols[2])` times faster at reading 3 of its columns. Converting the DataFrame to an R data frame is done by Polars and dominated by creating R strings; numeric data converts almost for free.
 
-`mixed` is typical survey data (numbers, integer codes, short strings, a date,
-a labelled column); `wide` has 2,000 columns; `strings` has 3 long text
-columns. For more information about the benchmark, see [`bench/`](bench/).
+`mixed` is typical survey data (numbers, integer codes, short strings, a date, a labelled column); `wide` has 2,000 columns; `strings` has 3 long text columns. For more information about the benchmark, see [`bench/`](bench/).
 
 ## Acknowledgements
 
-- The underlying file parsers come from
-  [Jon Rothbaum](https://github.com/jrothbaum)'s
-  [`polars-readstat-rs` crate](https://crates.io/crates/polars-readstat-rs),
-  a pure-Rust reimplementation of `ReadStat`. `polarsreadstat` vendors a
-  modified copy of the crate with many bug fixes and additions (see
-  [`src/rust/patches/`](src/rust/patches/)), along with its test suite.
-- [ReadStat](https://github.com/WizardMac/ReadStat) by Evan Miller, the C
-  library behind `haven`, `pandas` and `pyreadstat`, documents these file formats.
-- [`haven`](https://haven.tidyverse.org) defines the standard behavior of reading
-  these files in R, and is what `polarsreadstat` is tested against.
-- [r-polars](https://github.com/pola-rs/r-polars) and
-  [nanoarrow](https://arrow.apache.org/nanoarrow/) receive the data;
-  [savvy](https://github.com/yutannihilation/savvy) connects R and Rust.
+- The underlying file parsers come from [Jon Rothbaum](https://github.com/jrothbaum)'s [`polars-readstat-rs` crate](https://crates.io/crates/polars-readstat-rs), a pure-Rust reimplementation of `ReadStat`. `polarsreadstat` vendors a modified copy of the crate with many bug fixes and additions (see [`src/rust/patches/`](src/rust/patches/)), along with its test suite.
+- [`ReadStat`](https://github.com/WizardMac/ReadStat) by Evan Miller, the C library behind `haven`, `pandas` and `pyreadstat`, documents these file formats.
+- [`haven`](https://haven.tidyverse.org) defines the standard behavior of reading these files in R, and is what `polarsreadstat` is tested against.
+- [`r-polars`](https://github.com/pola-rs/r-polars) and [`nanoarrow`](https://arrow.apache.org/nanoarrow/) receive the data; [`savvy`](https://github.com/yutannihilation/savvy) connects R and Rust.
+
+The logo of `polarsreadstat` is inspired by the logos of `haven` and [`tidypolars`](https://github.com/etiennebacher/tidypolars) and was made with [`hexSticker`](https://github.com/GuangchuangYu/hexSticker).
 
 ## License
 

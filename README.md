@@ -2,7 +2,7 @@
 
 <!-- README.md is generated from README.qmd. Please edit that file -->
 
-# PolarsReadStat <img src="man/figures/logo.png" align="right" height="145" alt="polarsreadstat logo" />
+# PolarsReadStat <img src="man/figures/logo.png" align="right" height="150" alt="polarsreadstat logo" />
 
 <div align="center">
 
@@ -352,15 +352,20 @@ text columns. For more information about the benchmark, see
   reimplementation of `ReadStat`. `polarsreadstat` vendors a modified
   copy of the crate with many bug fixes and additions (see
   [`src/rust/patches/`](src/rust/patches/)), along with its test suite.
-- [ReadStat](https://github.com/WizardMac/ReadStat) by Evan Miller, the
-  C library behind `haven`, `pandas` and `pyreadstat`, documents these
-  file formats.
+- [`ReadStat`](https://github.com/WizardMac/ReadStat) by Evan Miller,
+  the C library behind `haven`, `pandas` and `pyreadstat`, documents
+  these file formats.
 - [`haven`](https://haven.tidyverse.org) defines the standard behavior
   of reading these files in R, and is what `polarsreadstat` is tested
   against.
-- [r-polars](https://github.com/pola-rs/r-polars) and
-  [nanoarrow](https://arrow.apache.org/nanoarrow/) receive the data;
-  [savvy](https://github.com/yutannihilation/savvy) connects R and Rust.
+- [`r-polars`](https://github.com/pola-rs/r-polars) and
+  [`nanoarrow`](https://arrow.apache.org/nanoarrow/) receive the data;
+  [`savvy`](https://github.com/yutannihilation/savvy) connects R and
+  Rust.
+
+The logo of `polarsreadstat` is inspired by the logos of `haven` and
+[`tidypolars`](https://github.com/etiennebacher/tidypolars) and was made
+with [`hexSticker`](https://github.com/GuangchuangYu/hexSticker).
 
 ## License
 
