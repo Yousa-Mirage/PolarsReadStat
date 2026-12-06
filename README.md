@@ -2,7 +2,7 @@
 
 <!-- README.md is generated from README.qmd. Please edit that file -->
 
-# PolarsReadStat <img src="man/figures/logo.png" align="right" height="130" alt="polarsreadstat logo" />
+# PolarsReadStat <img src="man/figures/logo.png" align="right" height="140" alt="polarsreadstat logo" />
 
 <div align="center">
 

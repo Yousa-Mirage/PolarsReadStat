@@ -17,7 +17,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-# PolarsReadStat <img src="man/figures/logo.png" align="right" height="130" alt="polarsreadstat logo" />
+# PolarsReadStat <img src="man/figures/logo.png" align="right" height="140" alt="polarsreadstat logo" />
 
 <div align="center">
 
