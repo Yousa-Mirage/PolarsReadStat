@@ -1,12 +1,12 @@
 # PolarsReadStat 0.2.1
 
-Add an logo.
+Add a logo.
 
 The logo of `polarsreadstat` is inspired by the logos of `haven` and
 [`tidypolars`](https://github.com/etiennebacher/tidypolars) and was made with
 [`hexSticker`](https://github.com/GuangchuangYu/hexSticker).
 
-# polarsreadstat 0.2.0
+# PolarsReadStat 0.2.0
 
 - Load `polars` package when loading `polarsreadstat` package now.
 - `read_readstat_metadata()` returns the labels of Stata and SAS special
@@ -14,7 +14,7 @@ The logo of `polarsreadstat` is inspired by the logos of `haven` and
 - New `missing_codes` argument of the data readers: adds a `<name>_missing`
   column with the code of each special or user-defined missing value.
 
-# polarsreadstat 0.1.0
+# PolarsReadStat 0.1.0
 
 Initial release.
 
