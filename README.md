@@ -9,8 +9,8 @@
 <!-- badges: start -->
 
 [![GitHub
-Stars](https://img.shields.io/github/stars/Yousa-Mirage/r-polars-readstat?style=social)](https://github.com/Yousa-Mirage/r-polars-readstat)
-[![R-CMD-check](https://github.com/Yousa-Mirage/r-polars-readstat/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Yousa-Mirage/r-polars-readstat/actions/workflows/R-CMD-check.yaml)
+Stars](https://img.shields.io/github/stars/Yousa-Mirage/PolarsReadStat?style=social)](https://github.com/Yousa-Mirage/PolarsReadStat)
+[![R-CMD-check](https://github.com/Yousa-Mirage/PolarsReadStat/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/Yousa-Mirage/PolarsReadStat/actions/workflows/R-CMD-check.yaml)
 [![R-universe
 version](https://yousa-mirage.r-universe.dev/polarsreadstat/badges/version)](https://yousa-mirage.r-universe.dev/polarsreadstat)
 [![License:
