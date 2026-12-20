@@ -1,3 +1,8 @@
+# PolarsReadStat (development version)
+
+- SAS formats from `.sas7bdat` files end in a period (`$6.`, `DATE.`,
+  `BEST12.`) like haven 2.6.1 reports them now.
+
 # PolarsReadStat 0.2.1
 
 Add a logo.

@@ -333,17 +333,33 @@ fn is_metadata_page_type(page_header: &PageHeader) -> bool {
     page_header.page_type.has_subheaders()
 }
 
-/// A column's display format as text: the name, then the width and decimals
-/// when set. None when none of them is.
+/// A column's display format as text, written the way SAS writes it (and
+/// ReadStat, and so haven >= 2.6.1): `NAMEw.d`, `NAMEw.` or `NAME.`, where the
+/// name may be empty (SAS's `w.d`). None when the name, width and decimals are
+/// all unset. A name that already has a period and no width or decimals is
+/// one that older ReadStat writers stored whole (e.g. `YYMMDD10.`) and is kept
+/// as it is. Decimals without a width, which ReadStat rejects, are kept too
+/// (`NAME.2`) rather than failing the read over a display format.
 fn sas_format(name: &str, width: u16, decimals: u16) -> Option<String> {
-    let mut format = name.to_string();
-    if width > 0 {
-        format.push_str(&width.to_string());
+    if width == 0 && decimals == 0 {
+        if name.is_empty() {
+            return None;
+        }
+        if name.contains('.') {
+            return Some(name.to_string());
+        }
     }
-    if decimals > 0 {
-        format.push_str(&format!(".{decimals}"));
-    }
-    (!format.is_empty()).then_some(format)
+    let width = if width > 0 {
+        width.to_string()
+    } else {
+        String::new()
+    };
+    let decimals = if decimals > 0 {
+        decimals.to_string()
+    } else {
+        String::new()
+    };
+    Some(format!("{name}{width}.{decimals}"))
 }
 
 /// Helper struct for building metadata incrementally
@@ -964,9 +980,8 @@ impl MetadataBuilder {
             } else {
                 Some(cb.label.clone())
             };
-            // Like ReadStat (and so haven): the name, then the width and
-            // decimals when set, e.g. BEST12, COMMA10.2, or 12 for SAS's
-            // nameless w.d format.
+            // Like ReadStat (and so haven): e.g. BEST12., COMMA10.2, DATE.,
+            // or 12. for SAS's nameless w.d format.
             let format = sas_format(&cb.format, cb.format_width, cb.format_decimals);
             acc.push(cb.name.clone(), label, format, None, None, None);
             let str_width = if cb.col_type == crate::sas::types::ColumnType::Character {
@@ -1027,16 +1042,28 @@ mod tests {
     use super::sas_format;
 
     #[test]
-    fn formats_name_width_and_decimals() {
-        assert_eq!(sas_format("BEST", 12, 0).as_deref(), Some("BEST12"));
+    fn formats_end_in_a_period_unless_they_have_decimals() {
         assert_eq!(sas_format("COMMA", 10, 2).as_deref(), Some("COMMA10.2"));
-        assert_eq!(sas_format("DATE", 0, 0).as_deref(), Some("DATE"));
+        assert_eq!(sas_format("BEST", 12, 0).as_deref(), Some("BEST12."));
+        assert_eq!(sas_format("$", 6, 0).as_deref(), Some("$6."));
+        assert_eq!(sas_format("DATE", 0, 0).as_deref(), Some("DATE."));
     }
 
     #[test]
     fn a_width_without_a_name_is_a_format() {
-        assert_eq!(sas_format("", 12, 0).as_deref(), Some("12"));
+        assert_eq!(sas_format("", 12, 0).as_deref(), Some("12."));
         assert_eq!(sas_format("", 8, 2).as_deref(), Some("8.2"));
+    }
+
+    #[test]
+    fn a_name_stored_with_its_period_is_kept() {
+        assert_eq!(sas_format("YYMMDD10.", 0, 0).as_deref(), Some("YYMMDD10."));
+        assert_eq!(sas_format("BEST.", 0, 0).as_deref(), Some("BEST."));
+    }
+
+    #[test]
+    fn decimals_without_a_width_are_kept() {
+        assert_eq!(sas_format("COMMA", 0, 2).as_deref(), Some("COMMA.2"));
     }
 
     #[test]

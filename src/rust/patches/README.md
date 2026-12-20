@@ -328,10 +328,14 @@ Changes:
 
 23. SAS display formats like ReadStat's (`src/sas/metadata.rs`
     `sas_format`, `src/sas/xpt.rs`): a sas7bdat format with a width but no
-    name (SAS's `w.d`, e.g. `12`) was dropped, and an xpt width without
-    decimals now ends in a period (`BEST12.`, `12.`), as haven 2.6.0
-    reports them. Unit tests in `sas::metadata::tests`; the metadata of
-    every fixture equals haven's.
+    name (SAS's `w.d`, e.g. `12.`) was dropped, and a format without
+    decimals now ends in a period, as haven reports them: in xpt files when
+    it has a width (`BEST12.`, `12.`), in sas7bdat files always (`BEST12.`,
+    `$6.`, `DATE.`; haven >= 2.6.1). A sas7bdat name that already has a
+    period and no width or decimals (stored whole by older ReadStat writers)
+    is kept as it is; decimals without a width, which ReadStat rejects, give
+    `NAME.d`. Unit tests in `sas::metadata::tests`; the metadata of every
+    fixture equals haven's.
 
 24. An `is_string` column in `metadata_df` (`src/metadata_df.rs`,
     `src/stata/metadata.rs`): whether each variable holds strings, so the

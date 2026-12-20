@@ -25,7 +25,7 @@ Imports:
 Suggests:
     bench,
     dplyr,
-    haven (>= 2.6.0),
+    haven (>= 2.6.1),
     spelling,
     testthat (>= 3.0.0),
     tidypolars,
