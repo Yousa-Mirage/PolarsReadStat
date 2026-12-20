@@ -516,10 +516,7 @@ fn build_column_builders(
         widths.push(metadata.storage_widths[idx] as usize);
         labels.push(label_map);
         scratch.push(match var.var_type {
-            VarType::Str(_) => Some(StringScratch::new(
-                metadata.encoding,
-                metadata.storage_widths[idx] as usize,
-            )),
+            VarType::Str(_) => Some(StringScratch::new(metadata.storage_widths[idx] as usize)),
             _ => None,
         });
     }
@@ -649,37 +646,21 @@ fn read_str_into<'a>(
     let input = &buf[..len];
     let scratch = scratch.ok_or_else(|| Error::ParseError("missing string scratch".to_string()))?;
     scratch.buf.clear();
-    // `decode_to_string` never grows the string, and UTF-8 can be longer
-    // than the input (a Windows-1252 `ü` is two bytes): reserve the worst
-    // case so the whole string is decoded.
-    let max_len = scratch
-        .decoder
-        .max_utf8_buffer_length(input.len())
-        .unwrap_or_else(|| input.len().saturating_mul(3));
-    scratch.buf.reserve(max_len);
-    let _ = scratch
-        .decoder
-        .decode_to_string(input, &mut scratch.buf, true);
+    crate::text_utils::decode_field_into(input, encoding, &mut scratch.buf);
     // Trailing spaces are kept: Stata pads with NULs, so they are data.
-    scratch.reset(encoding);
     Ok(scratch.buf.as_str())
 }
 
+/// A string column's reusable decoding buffer.
 struct StringScratch {
-    decoder: encoding_rs::Decoder,
     buf: String,
 }
 
 impl StringScratch {
-    fn new(encoding: &'static encoding_rs::Encoding, capacity: usize) -> Self {
+    fn new(capacity: usize) -> Self {
         Self {
-            decoder: encoding.new_decoder_without_bom_handling(),
             buf: String::with_capacity(capacity),
         }
-    }
-
-    fn reset(&mut self, encoding: &'static encoding_rs::Encoding) {
-        self.decoder = encoding.new_decoder_without_bom_handling();
     }
 }
 
@@ -1328,7 +1309,7 @@ mod read_str_tests {
         // A str10 holding "Düsseldorf" in Windows-1252: 11 bytes in UTF-8.
         let field = b"D\xfcsseldorf";
         let encoding = encoding_rs::WINDOWS_1252;
-        let mut scratch = StringScratch::new(encoding, field.len());
+        let mut scratch = StringScratch::new(field.len());
         let s = read_str_into(field, encoding, Some(&mut scratch)).unwrap();
         assert_eq!(s, "Düsseldorf");
     }
@@ -1336,7 +1317,7 @@ mod read_str_tests {
     #[test]
     fn strings_stop_at_nul() {
         let encoding = encoding_rs::WINDOWS_1252;
-        let mut scratch = StringScratch::new(encoding, 8);
+        let mut scratch = StringScratch::new(8);
         let s = read_str_into(b"K\xf6ln\0x  ", encoding, Some(&mut scratch)).unwrap();
         assert_eq!(s, "Köln");
     }
@@ -1345,7 +1326,7 @@ mod read_str_tests {
     fn strings_keep_trailing_spaces() {
         // Stata pads with NULs, so spaces are part of the value.
         let encoding = encoding_rs::WINDOWS_1252;
-        let mut scratch = StringScratch::new(encoding, 8);
+        let mut scratch = StringScratch::new(8);
         let s = read_str_into(b"K\xf6ln  \0x", encoding, Some(&mut scratch)).unwrap();
         assert_eq!(s, "Köln  ");
     }

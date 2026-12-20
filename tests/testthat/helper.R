@@ -405,3 +405,49 @@ set_sav_row_count <- function(path, n) {
   bytes[81:84] <- writeBin(as.integer(n), raw(), size = 4, endian = "little")
   writeBin(bytes, path)
 }
+
+# The GBK bytes of `x` (one string).
+gbk_bytes <- function(x) {
+  iconv(x, "UTF-8", "GBK", toRaw = TRUE)[[1L]]
+}
+
+# Write the strings "abc中" and "abcd" plus the first byte of "中" in GBK, as a
+# writer leaves a GBK character it cut off at the field's width, using
+# `write` (a haven writer called with the data frame) to `path`. Returns the
+# path.
+write_cut_off_gbk <- function(path, write) {
+  write(data.frame(text = c("abcQQ", "abcdQ")))
+  zhong <- gbk_bytes("\u4e2d")
+  patch_file(path, "abcQQ", c(charToRaw("abc"), zhong))
+  patch_file(path, "abcdQ", c(charToRaw("abcd"), zhong[[1L]]))
+  path
+}
+
+# Replace the character encoding record (type 7, subtype 20) of the SPSS file
+# at `path`, which haven writes as "UTF-8", by one naming `encoding`. Records
+# follow one another with no offsets, so the record can change length.
+set_sav_encoding <- function(path, encoding) {
+  bytes <- readBin(path, "raw", file.size(path))
+  int32 <- function(i) writeBin(as.integer(i), raw(), size = 4L)
+  record <- function(name) {
+    c(int32(c(7L, 20L, 1L, nchar(name))), charToRaw(name))
+  }
+  old <- record("UTF-8")
+  at <- seq_along(old) - 1L
+  starts <- Filter(
+    function(i) identical(bytes[i + at], old),
+    which(bytes == old[[1L]])
+  )
+  stopifnot(length(starts) == 1L)
+  before <- bytes[seq_len(starts - 1L)]
+  after <- bytes[-seq_len(starts + length(old) - 1L)]
+  writeBin(c(before, record(encoding), after), path)
+}
+
+# Set the encoding code of the SAS file at `path` (header byte 70; haven
+# writes 20, UTF-8), e.g. 125 for GB18030.
+set_sas_encoding <- function(path, code) {
+  bytes <- readBin(path, "raw", file.size(path))
+  bytes[[71L]] <- as.raw(code)
+  writeBin(bytes, path)
+}

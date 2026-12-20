@@ -262,5 +262,7 @@ fn redecode(
     to: &'static encoding_rs::Encoding,
 ) -> String {
     let (bytes, _, _) = from.encode(s);
-    to.decode_without_bom_handling(&bytes).0.trim().to_string()
+    crate::text_utils::decode_field(&bytes, to)
+        .trim()
+        .to_string()
 }

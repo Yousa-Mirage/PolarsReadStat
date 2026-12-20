@@ -58,7 +58,7 @@ fn trim_bytes(bytes: &[u8]) -> &[u8] {
 }
 
 fn bytes_to_string(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(trim_bytes(bytes)).into_owned()
+    crate::text_utils::decode_field(trim_bytes(bytes), encoding_rs::UTF_8)
 }
 
 fn read_line(reader: &mut impl Read) -> PolarsResult<[u8; LINE_LEN]> {
@@ -642,7 +642,13 @@ impl XptBatchBuilder {
                                 b.append_value("");
                             }
                         } else {
-                            b.append_value(String::from_utf8_lossy(trimmed).as_ref());
+                            match std::str::from_utf8(trimmed) {
+                                Ok(text) => b.append_value(text),
+                                Err(_) => b.append_value(crate::text_utils::decode_field(
+                                    trimmed,
+                                    encoding_rs::UTF_8,
+                                )),
+                            }
                         }
                     }
                 }

@@ -323,3 +323,17 @@ test_that("a Stata 119 file with more variables than 118 allows has haven's vari
     haven_variables(path)
   )
 })
+
+test_that("a GBK character cut off at the end of a Stata string is dropped like haven", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  write_cut_off_gbk(path, \(df) haven::write_dta(df, path, version = 13))
+
+  expect_equal(
+    read_haven(path, encoding = "GBK"),
+    data.frame(text = c("abc\u4e2d", "abcd"))
+  )
+  expect_equal(
+    read_ours(path, encoding = "GBK"),
+    read_haven(path, encoding = "GBK")
+  )
+})

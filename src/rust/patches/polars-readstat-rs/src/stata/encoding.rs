@@ -9,6 +9,5 @@ pub fn default_encoding(ds_format: u16) -> &'static Encoding {
 }
 
 pub fn decode_string(bytes: &[u8], encoding: &'static Encoding) -> String {
-    let (decoded, _, _had_errors) = encoding.decode(bytes);
-    decoded.into_owned()
+    crate::text_utils::decode_field(bytes, encoding)
 }

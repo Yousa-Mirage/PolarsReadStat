@@ -108,3 +108,18 @@ test_that("a UTF-8 character cut off at the end of an SPSS string is dropped lik
     read_haven(path)
   )
 })
+
+test_that("a GBK character cut off at the end of an SPSS string is dropped like haven", {
+  path <- withr::local_tempfile(fileext = ".sav")
+  write_cut_off_gbk(path, \(df) haven::write_sav(df, path, compress = "none"))
+  set_sav_encoding(path, "GBK")
+
+  expect_equal(
+    read_haven(path),
+    data.frame(text = c("abc\u4e2d", "abcd"))
+  )
+  expect_equal(
+    read_ours(path),
+    read_haven(path)
+  )
+})

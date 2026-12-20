@@ -6,6 +6,9 @@
   row is decoded as SAS does, instead of the read failing.
 - Invalid UTF-8 in SPSS strings becomes U+FFFD; the rest of the string is no
   longer dropped.
+- A multi-byte character cut off at the end of a string (as writers leave
+  one at the field's width) is dropped in every encoding, like haven; it was
+  U+FFFD except in SPSS UTF-8 files.
 
 # PolarsReadStat 0.2.1
 

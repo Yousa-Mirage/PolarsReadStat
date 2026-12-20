@@ -376,12 +376,28 @@ Changes:
     Verified: the corrupted files equal the originals; haven fails on both.
 
 29. Invalid UTF-8 in SPSS strings (`src/spss/data.rs`, the string decoder
-    of the data reader; `without_cut_off_char` in `src/text_utils.rs`): a
-    string was cut at its first malformed byte (`ab\xffdef` read as `ab`),
-    and one starting with a malformed byte became empty, so null. Now only a
-    character cut off at the end (a writer cutting a multi-byte character at
-    the field width, as in a fixture with Telugu text) is dropped, as
-    ReadStat (and so haven) does; each other malformed sequence becomes
-    U+FFFD and the rest is kept, as with the other SPSS encodings and with
-    Stata and SAS text (haven errors). Unit tests in `text_utils::tests`; R
-    tests in `test-spss.R`.
+    of the data reader): a string was cut at its first malformed byte
+    (`ab\xffdef` read as `ab`), and one starting with a malformed byte
+    became empty, so null. Each malformed sequence now becomes U+FFFD and the
+    rest is kept, as with the other SPSS encodings and with Stata and SAS
+    text (haven errors), except a character cut off at the end, which is
+    dropped as before (see 30). R tests in `test-spss.R`.
+
+30. One decoder for the text of every format (`decode_field` /
+    `decode_field_into` in `src/text_utils.rs`), as ReadStat converts text
+    with iconv (and so haven): a character cut off at the end of a field
+    (a writer cutting a multi-byte character at the field's width) is
+    dropped, as iconv's EINVAL, which ReadStat accepts; each other malformed
+    sequence becomes U+FFFD. It decodes with `encoding_rs` and
+    `last = false`, so a sequence the input ends inside stays pending and
+    is dropped. A cut-off character was U+FFFD in every encoding but SPSS
+    UTF-8 (patch 29's `without_cut_off_char`, which this replaces). Also no
+    BOM handling: SAS and Stata used `Encoding::decode`, which drops a
+    leading BOM and can switch to UTF-16 on one; a field isn't a document.
+    Used by the SAS (`sas/encoding.rs`), xpt, Stata (`stata/encoding.rs`,
+    `stata/data.rs` `read_str_into`) and SPSS (`spss/data.rs`,
+    `spss/metadata.rs`, `metadata_df.rs` `redecode`) data and metadata text;
+    file-structure fields (tags, record keys) are unchanged. Unit tests in
+    `text_utils::tests` (UTF-8, GBK, GB18030, Big5, Shift_JIS, EUC-JP,
+    EUC-KR); R tests: a cut-off GBK character in a Stata, SPSS and SAS file
+    is read like haven.

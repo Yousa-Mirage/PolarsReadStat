@@ -3,7 +3,7 @@ use crate::spss::error::{Error, Result};
 use crate::spss::types::{
     ColumnPlan as SpssColumnPlan, Endian, FormatClass, Header, Metadata, VarType,
 };
-use crate::text_utils::{trim_trailing_pad, without_cut_off_char};
+use crate::text_utils::{decode_field, decode_field_into, trim_trailing_pad};
 use flate2::read::ZlibDecoder;
 use polars::prelude::*;
 use std::collections::HashSet;
@@ -1367,32 +1367,21 @@ fn append_value(
             } else {
                 None
             };
-            let s: &str = if encoding == encoding_rs::UTF_8 {
-                let slice = without_cut_off_char(&raw[..end]);
-                match std::str::from_utf8(slice) {
-                    Ok(s) => s,
-                    // Each other malformed sequence becomes U+FFFD and the rest is kept, as
-                    // with the other encodings below (and Stata and SAS text).
-                    Err(_) => {
-                        decode_buf.clear();
-                        decode_buf.push_str(&String::from_utf8_lossy(slice));
-                        decode_buf.as_str()
-                    }
-                }
+            let input = &raw[..end];
+            // Valid UTF-8 is borrowed as is; anything else is decoded into the reusable
+            // `decode_buf`, which grows to the high-water mark and stays there.
+            let utf8 = if encoding == encoding_rs::UTF_8 {
+                std::str::from_utf8(input).ok()
             } else {
-                // Fix #2: Decode into reusable `decode_buf` to avoid a per-row String
-                // allocation. The buffer grows to the high-water mark and stays there.
-                // Malformed bytes become U+FFFD. Reserving the worst-case length
-                // lets the decoder finish in one call.
-                let input = &raw[..end];
-                let mut decoder = encoding.new_decoder_without_bom_handling();
-                let max_len = decoder
-                    .max_utf8_buffer_length(input.len())
-                    .unwrap_or_else(|| input.len().saturating_mul(4));
-                decode_buf.clear();
-                decode_buf.reserve(max_len);
-                let (_, _, _) = decoder.decode_to_string(input, decode_buf, true);
-                decode_buf.as_str()
+                None
+            };
+            let s: &str = match utf8 {
+                Some(s) => s,
+                None => {
+                    decode_buf.clear();
+                    decode_field_into(input, encoding, decode_buf);
+                    decode_buf.as_str()
+                }
             };
             if let Some(t_decode) = t_decode {
                 add_ns(&PROFILE_DECODE_NS, t_decode.elapsed());
@@ -1569,15 +1558,12 @@ fn compute_col_indicator(
             if end == 0 {
                 return None; // empty → system-missing-like, no indicator
             }
+            // Decoded as the value itself is, so it matches its missing values.
             let s: String = if encoding == encoding_rs::UTF_8 {
                 let filtered: Vec<u8> = buf[..end].iter().filter(|&&b| b != 0).copied().collect();
-                // As the value itself is decoded, so it matches its missing values.
-                String::from_utf8_lossy(without_cut_off_char(&filtered)).into_owned()
+                decode_field(&filtered, encoding)
             } else {
-                encoding
-                    .decode_without_bom_handling(&buf[..end])
-                    .0
-                    .into_owned()
+                decode_field(&buf[..end], encoding)
             };
             if missing_set.contains(s.as_str()) {
                 if let Some(label_map) = plan.label_map.as_deref() {

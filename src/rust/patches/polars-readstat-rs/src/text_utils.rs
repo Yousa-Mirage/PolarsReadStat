@@ -1,5 +1,7 @@
 //! Small text-decoding helpers shared across the sas/stata/spss readers.
 
+use encoding_rs::Encoding;
+
 /// Trim trailing space and NUL padding from a fixed-width string field.
 pub(crate) fn trim_trailing_pad(bytes: &[u8]) -> &[u8] {
     let mut end = bytes.len();
@@ -20,50 +22,114 @@ pub(crate) fn trim_padded_c_string(bytes: &[u8]) -> &[u8] {
     }
 }
 
-/// `bytes` without a UTF-8 character cut off at its end: what a fixed-width
-/// string field holds when the writer cut a multi-byte character at the
-/// field's width, and ReadStat (and so haven) drops. Anything else, valid or
-/// not, is kept.
-pub(crate) fn without_cut_off_char(bytes: &[u8]) -> &[u8] {
-    // A cut-off character is a lead byte and at most two continuation bytes
-    // (a 4-byte character missing its last), so its lead is in the last 3.
-    let tail = bytes.len().saturating_sub(3);
-    let Some(lead) = bytes[tail..].iter().rposition(|&b| b & 0xC0 != 0x80) else {
-        return bytes;
-    };
-    let start = tail + lead;
-    match std::str::from_utf8(&bytes[start..]) {
-        // No error length: the input ended inside a character.
-        Err(err) if err.error_len().is_none() => &bytes[..start],
-        _ => bytes,
+/// Decode text from a field of a file in `encoding`, appending it to `out`,
+/// the way ReadStat (and so haven) converts text with iconv: a character cut
+/// off at the end (what a writer leaves when it cuts a multi-byte character
+/// at the field's width) is dropped, and each other malformed sequence
+/// becomes U+FFFD. A BOM is text like any other: a field isn't a document.
+pub(crate) fn decode_field_into(bytes: &[u8], encoding: &'static Encoding, out: &mut String) {
+    if encoding == encoding_rs::UTF_8 {
+        if let Ok(s) = std::str::from_utf8(bytes) {
+            out.push_str(s);
+            return;
+        }
     }
+    let mut decoder = encoding.new_decoder_without_bom_handling();
+    // `decode_to_string` never grows `out`: reserve the worst case so the
+    // whole field is decoded in one call.
+    let max_len = decoder
+        .max_utf8_buffer_length(bytes.len())
+        .unwrap_or_else(|| bytes.len().saturating_mul(4));
+    out.reserve(max_len);
+    // `last = false`: a sequence the input ends inside stays pending in the
+    // decoder instead of becoming U+FFFD, and is dropped with it, as iconv's
+    // EINVAL ("incomplete multibyte sequence"), which ReadStat accepts.
+    let _ = decoder.decode_to_string(bytes, out, false);
+}
+
+/// [`decode_field_into`] into a new string.
+pub(crate) fn decode_field(bytes: &[u8], encoding: &'static Encoding) -> String {
+    let mut out = String::new();
+    decode_field_into(bytes, encoding, &mut out);
+    out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::without_cut_off_char;
+    use super::decode_field;
+    use encoding_rs::{
+        Encoding, BIG5, EUC_JP, EUC_KR, GB18030, GBK, SHIFT_JIS, UTF_8, WINDOWS_1252,
+    };
+
+    /// `text` encoded in `encoding`.
+    fn encoded(text: &str, encoding: &'static Encoding) -> Vec<u8> {
+        let (bytes, _, unmappable) = encoding.encode(text);
+        assert!(!unmappable, "{text:?} in {}", encoding.name());
+        bytes.into_owned()
+    }
+
+    const MULTI_BYTE: [&Encoding; 7] = [UTF_8, GBK, GB18030, BIG5, SHIFT_JIS, EUC_JP, EUC_KR];
+
+    /// A multi-byte character in each encoding: CJK text all of them have.
+    const CHAR: &str = "\u{4e2d}"; // 中
+
+    #[test]
+    fn whole_text_is_decoded() {
+        for encoding in MULTI_BYTE {
+            let text = format!("ab{CHAR}cd{CHAR}");
+            assert_eq!(
+                decode_field(&encoded(&text, encoding), encoding),
+                text,
+                "{}",
+                encoding.name()
+            );
+        }
+        assert_eq!(
+            decode_field(b"D\xfcsseldorf", WINDOWS_1252),
+            "D\u{fc}sseldorf"
+        );
+        assert_eq!(decode_field(b"", UTF_8), "");
+    }
 
     #[test]
     fn a_character_cut_off_at_the_end_is_dropped() {
-        // "中" is e4 b8 ad; "😀" is f0 9f 98 80.
-        assert_eq!(without_cut_off_char(b"ab\xe4\xb8"), b"ab");
-        assert_eq!(without_cut_off_char(b"ab\xe4"), b"ab");
-        assert_eq!(without_cut_off_char(b"ab\xf0\x9f\x98"), b"ab");
-        assert_eq!(without_cut_off_char(b"\xe4\xb8"), b"");
+        for encoding in MULTI_BYTE {
+            let bytes = encoded(&format!("ab{CHAR}"), encoding);
+            for cut in 1..encoded(CHAR, encoding).len() {
+                let field = &bytes[..bytes.len() - cut];
+                assert_eq!(
+                    decode_field(field, encoding),
+                    "ab",
+                    "{} cut {cut}",
+                    encoding.name()
+                );
+            }
+        }
+        // The last byte of a 4-byte UTF-8 character cut off.
+        assert_eq!(decode_field(b"ab\xf0\x9f\x98", UTF_8), "ab");
+        // A GB18030 4-byte character cut off after 2 bytes.
+        let four = encoded("\u{20000}", GB18030);
+        assert_eq!(four.len(), 4);
+        assert_eq!(decode_field(&[b"ab", &four[..2]].concat(), GB18030), "ab");
     }
 
     #[test]
-    fn complete_text_is_kept() {
-        assert_eq!(without_cut_off_char(b""), b"");
-        assert_eq!(without_cut_off_char(b"abc"), b"abc");
-        assert_eq!(without_cut_off_char("ab中".as_bytes()), "ab中".as_bytes());
-        assert_eq!(without_cut_off_char("😀".as_bytes()), "😀".as_bytes());
+    fn malformed_bytes_before_the_end_become_replacement_characters() {
+        assert_eq!(decode_field(b"ab\xffdef", UTF_8), "ab\u{fffd}def");
+        assert_eq!(decode_field(b"\xe4\xb8xyz", UTF_8), "\u{fffd}xyz");
+        // A lead byte followed by a byte that can't continue it.
+        let lead = encoded(CHAR, GBK)[0];
+        assert_eq!(decode_field(&[b'a', lead, 0x20, b'b'], GBK), "a\u{fffd} b");
     }
 
     #[test]
-    fn malformed_bytes_that_are_not_a_cut_off_character_are_kept() {
-        assert_eq!(without_cut_off_char(b"ab\xff"), b"ab\xff");
-        assert_eq!(without_cut_off_char(b"ab\xe4\xb8x"), b"ab\xe4\xb8x");
-        assert_eq!(without_cut_off_char(b"ab\x80\x80"), b"ab\x80\x80");
+    fn a_malformed_byte_at_the_end_that_starts_no_character_becomes_a_replacement_character() {
+        assert_eq!(decode_field(b"ab\xff", UTF_8), "ab\u{fffd}");
+        assert_eq!(decode_field(b"ab\x80", UTF_8), "ab\u{fffd}");
+    }
+
+    #[test]
+    fn a_bom_is_kept_as_text() {
+        assert_eq!(decode_field(b"\xef\xbb\xbfab", UTF_8), "\u{feff}ab");
     }
 }

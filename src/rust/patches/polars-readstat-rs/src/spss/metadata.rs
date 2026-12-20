@@ -1,6 +1,7 @@
 use crate::metadata_df::MetadataAccumulator;
 use crate::spss::error::{Error, Result};
 use crate::spss::types::{ColumnPlan, Endian, FormatClass, Header, Metadata, VarType};
+use crate::text_utils::decode_field;
 use std::io::{Read, Seek, SeekFrom};
 
 /// Discard `n` bytes by reading them into a stack buffer.
@@ -392,11 +393,7 @@ fn read_variable_record<R: Read + Seek>(
         let mut label_buf = vec![0u8; padded];
         reader.read_exact(&mut label_buf)?;
         let raw = &label_buf[..len.min(label_buf.len())];
-        let text = encoding
-            .decode_without_bom_handling(raw)
-            .0
-            .trim()
-            .to_string();
+        let text = decode_field(raw, encoding).trim().to_string();
         label = Some(text);
     }
 
@@ -1000,8 +997,7 @@ fn decode_string(buf: &[u8], _endian: Endian, encoding: &'static encoding_rs::En
     while end > 0 && (buf[end - 1] == 0 || buf[end - 1] == b' ') {
         end -= 1;
     }
-    let s = encoding.decode_without_bom_handling(&buf[..end]).0;
-    s.trim().to_string()
+    decode_field(&buf[..end], encoding).trim().to_string()
 }
 
 fn redecode_string(
@@ -1010,8 +1006,7 @@ fn redecode_string(
     to: &'static encoding_rs::Encoding,
 ) -> String {
     let (bytes, _, _) = from.encode(value);
-    let s = to.decode_without_bom_handling(&bytes).0;
-    s.trim().to_string()
+    decode_field(&bytes, to).trim().to_string()
 }
 
 fn encoding_for_code(code: i32) -> Option<&'static encoding_rs::Encoding> {

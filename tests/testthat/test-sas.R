@@ -91,3 +91,18 @@ test_that("labels of SAS special missing values don't apply: the values are null
     expected
   )
 })
+
+test_that("a GB18030 character cut off at the end of a SAS string is dropped like haven", {
+  path <- withr::local_tempfile(fileext = ".sas7bdat")
+  write_cut_off_gbk(path, \(df) haven::write_sas(df, path))
+  set_sas_encoding(path, 125)
+
+  expect_equal(
+    read_haven(path),
+    data.frame(text = c("abc\u4e2d", "abcd"))
+  )
+  expect_equal(
+    read_ours(path),
+    read_haven(path)
+  )
+})

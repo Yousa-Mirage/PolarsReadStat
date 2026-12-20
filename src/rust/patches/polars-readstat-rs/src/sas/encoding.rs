@@ -151,22 +151,21 @@ pub fn get_encoding(encoding_byte: u8) -> &'static Encoding {
 
 /// Decode bytes to UTF-8 string using the specified encoding byte.
 /// ISO-8859-1 needs special handling because encoding_rs maps it to Windows-1252.
+/// Other text is decoded as `text_utils::decode_field` does.
 pub fn decode_string(bytes: &[u8], encoding_byte: u8, encoding: &'static Encoding) -> String {
     if encoding_byte == 29 {
         // ISO-8859-1 is a 1:1 mapping of bytes to Unicode code points U+0000..U+00FF.
         return bytes.iter().map(|&b| b as char).collect();
     }
 
-    let (decoded, _, _had_errors) = encoding.decode(bytes);
-    decoded.into_owned()
+    crate::text_utils::decode_field(bytes, encoding)
 }
 
 /// Decode bytes into `out` without allocating a String per call.
 ///
-/// For UTF-8 input (encoding_byte 20/29-adjacent, or when encoding_rs returns
-/// Cow::Borrowed) this is a plain memcpy.  For Latin-1 (encoding_byte 29) each
-/// byte is converted in place.  For other encodings encoding_rs transcodes into
-/// a temporary buffer that is immediately written into `out`.
+/// For valid UTF-8 this is a plain memcpy. For Latin-1 (encoding_byte 29) each
+/// byte is converted in place. Other text is decoded as `decode_field_into`
+/// does (a cut-off last character dropped, other malformed bytes U+FFFD).
 pub(crate) fn decode_string_into(
     bytes: &[u8],
     encoding_byte: u8,
@@ -179,8 +178,6 @@ pub(crate) fn decode_string_into(
         return;
     }
 
-    let (decoded, _, _) = encoding.decode(bytes);
-    // Cow::Borrowed means the input was already valid UTF-8 — push_str
-    // is a plain memcpy with no allocation.
-    out.push_str(&decoded);
+    // Valid UTF-8 is a plain memcpy, with no allocation.
+    crate::text_utils::decode_field_into(bytes, encoding, out);
 }
