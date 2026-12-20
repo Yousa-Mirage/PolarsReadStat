@@ -4,6 +4,25 @@ fixture <- function(...) {
   path
 }
 
+# Decompress the gzipped fixture `...` (neither haven nor polarsreadstat reads
+# gzipped files) into a temporary file with extension `fileext` that lasts
+# until the calling test ends, and return its path.
+local_gunzipped_fixture <- function(..., fileext, env = parent.frame()) {
+  from <- gzfile(fixture(...), "rb")
+  on.exit(close(from), add = TRUE)
+  path <- withr::local_tempfile(fileext = fileext, .local_envir = env)
+  to <- file(path, "wb")
+  on.exit(close(to), add = TRUE)
+  repeat {
+    bytes <- readBin(from, raw(), n = 1e6)
+    if (length(bytes) == 0L) {
+      break
+    }
+    writeBin(bytes, to)
+  }
+  path
+}
+
 # Work in the fixtures directory for the rest of the calling test, so that
 # snapshots show fixture paths relative to it wherever it is.
 local_fixtures_dir <- function(env = parent.frame()) {

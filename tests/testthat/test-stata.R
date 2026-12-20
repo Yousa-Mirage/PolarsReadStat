@@ -296,3 +296,30 @@ test_that("encoding with a Stata 118 file overrides its UTF-8 too", {
     data.frame(city = iconv(utf8, "windows-1252", "UTF-8"))
   )
 })
+
+test_that("a Stata 119 file with more variables than 118 allows is read like haven reads it", {
+  # 1 row, 32,999 variables: 119 stores the count in 4 bytes, 118 in 2.
+  path <- local_gunzipped_fixture(
+    "stata",
+    "stata1_119.dta.gz",
+    fileext = ".dta"
+  )
+
+  expect_equal(
+    read_ours(path),
+    read_haven(path)
+  )
+})
+
+test_that("a Stata 119 file with more variables than 118 allows has haven's variables", {
+  path <- local_gunzipped_fixture(
+    "stata",
+    "stata1_119.dta.gz",
+    fileext = ".dta"
+  )
+
+  expect_equal(
+    read_readstat_metadata(path)$variables,
+    haven_variables(path)
+  )
+})
