@@ -1,22 +1,26 @@
 # PolarsReadStat (development version)
 
+- Reads warn when they can't be exact, once per kind of problem, where haven
+  errors or reads silently (see "Warnings" in `?read_readstat`):
+  - `invalid_text`: text with bytes that aren't valid in the file's encoding,
+    read as U+FFFD, counted by column.
+  - `sas_encoding`: a SAS file in an encoding that can't be decoded exactly
+    (e.g. MacArabic, DOS code pages) or an unknown one, decoded as a similar
+    encoding.
+  - `column_text_out_of_range`: SAS column names, formats or labels that point
+    past the file's column text, read from its last block.
+  - `unreadable_catalog_blocks`: blocks of a SAS catalog that can't be read in
+    full, so some value labels may be missing.
+  - `corrupt_row_length`: compressed SAS rows that record a length longer than
+    a row, read as SAS reads them (such files used to fail).
 - SAS formats from `.sas7bdat` files end in a period (`$6.`, `DATE.`,
   `BEST12.`) like haven 2.6.1 reports them now.
-- Compressed `.sas7bdat` files with a corrupt row length can now be read: the
-  row is decoded as SAS does, instead of the read failing, with a warning
-  (class `polarsreadstat_warning_corrupt_row_length`) naming the rows. All
-  read warnings have the class `polarsreadstat_warning`.
 - Invalid UTF-8 in SPSS strings becomes U+FFFD; the rest of the string is no
   longer dropped.
-- New warnings when a read can't be exact (see "Warnings" in
-  `?read_readstat`): text with bytes that aren't valid in the file's encoding
-  (read as U+FFFD), SAS files in an encoding that can't be decoded exactly or
-  an unknown one, SAS column names, formats or labels past the file's column
-  text, and SAS catalog blocks that can't be read in full.
-- SAS files in the MacUkrainian encoding are decoded as such, not as MacRoman.
 - A multi-byte character cut off at the end of a string (as writers leave
   one at the field's width) is dropped in every encoding, like haven; it was
   U+FFFD except in SPSS UTF-8 files.
+- SAS files in the MacUkrainian encoding are decoded as such, not as MacRoman.
 
 # PolarsReadStat 0.2.1
 
