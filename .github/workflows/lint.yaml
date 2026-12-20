@@ -43,5 +43,32 @@ jobs:
       - name: Clippy
         run: cargo clippy --manifest-path src/rust/Cargo.toml --workspace --all-targets
 
+      - name: Cache the test fixtures
+        id: fixtures
+        uses: actions/cache@v6
+        with:
+          path: tests/testthat/fixtures
+          key: fixtures-rust-${{ hashFiles('tests/testthat/helper-fixtures.R') }}
+
+      - name: Download the test fixtures
+        if: steps.fixtures.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          helper=tests/testthat/helper-fixtures.R
+          repo=$(sed -n 's/^fixtures_repo <- "\(.*\)"$/\1/p' "$helper")
+          commit=$(sed -n 's/^fixtures_commit <- "\([0-9a-f]*\)"$/\1/p' "$helper")
+          test -n "$repo" && test -n "$commit"
+          root="${repo#*/}-$commit/crates/polars_readstat_rs/tests"
+          staging=$(mktemp -d)
+          curl -fsSL "https://codeload.github.com/$repo/tar.gz/$commit" |
+            tar -xzf - -C "$staging" \
+              "$root/sas/data" "$root/spss/data" "$root/stata/data"
+          mkdir -p tests/testthat/fixtures
+          for format in sas spss stata; do
+            mv "$staging/$root/$format/data" "tests/testthat/fixtures/$format"
+          done
+          echo "Downloaded $(find tests/testthat/fixtures -type f | wc -l) fixture files"
+
       - name: Unit tests
         run: cargo test --manifest-path src/rust/Cargo.toml --workspace
