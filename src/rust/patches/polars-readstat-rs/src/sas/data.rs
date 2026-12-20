@@ -70,6 +70,10 @@ pub struct DataSubheader {
     /// Set when SAS moved the row: it is read from this page's subheader instead, at this
     /// row's place in the file.
     pub moved_to: Option<MovedRow>,
+    /// Set when the pointer recorded an impossible length for a compressed row (longer than
+    /// an uncompressed row): the length it recorded. `length` then runs to the end of the
+    /// page, and the row is decoded until it is full, as SAS does.
+    pub declared_length: Option<usize>,
 }
 
 /// Where a moved row now lives: a page index and a subheader index on that page.
@@ -82,8 +86,12 @@ pub struct MovedRow {
 /// Where the current row's bytes are.
 #[derive(Debug, Clone, Copy)]
 enum RowLocation {
-    /// In the current page buffer
-    Here { offset: usize, length: usize },
+    /// In the current page buffer. `declared_length` as on [`DataSubheader`].
+    Here {
+        offset: usize,
+        length: usize,
+        declared_length: Option<usize>,
+    },
     /// In a subheader of another page
     Moved(MovedRow),
 }
@@ -199,8 +207,14 @@ impl<R: Read + Seek> DataReader<R> {
     /// Fill `decompress_buf` with the row at `loc` (compressed files).
     fn load_subheader_row(&mut self, loc: RowLocation) -> Result<()> {
         let row_length = self.metadata.row_length;
+        let mut declared_length = None;
         let (page, offset, length): (&[u8], usize, usize) = match loc {
-            RowLocation::Here { offset, length } => {
+            RowLocation::Here {
+                offset,
+                length,
+                declared_length: declared,
+            } => {
+                declared_length = declared;
                 (self.page_reader.page_buffer(), offset, length)
             }
             RowLocation::Moved(moved) => {
@@ -231,7 +245,20 @@ impl<R: Read + Seek> DataReader<R> {
             return Err(Error::BufferOutOfBounds { offset, length });
         }
         let raw_bytes = &page[offset..offset + length];
-        if length < row_length {
+        if let Some(declared) = declared_length {
+            // The pointer's length is corrupt. Decode from the row's start until the row is
+            // full, ignoring what follows, as SAS does (SAS reports "an internal error has
+            // occurred while reading a compressed file" and keeps the row).
+            let written = self
+                .decompressor
+                .decompress_into(raw_bytes, &mut self.decompress_buf)?;
+            if written < row_length {
+                return Err(Error::DecompressionError(format!(
+                    "compressed row length {declared} exceeds the row length {row_length}, \
+                     and the row's data decodes to only {written} bytes"
+                )));
+            }
+        } else if length < row_length {
             // Truly compressed subheader: decompress into the reusable buffer.
             self.decompressor
                 .decompress_into(raw_bytes, &mut self.decompress_buf)?;
@@ -256,7 +283,7 @@ impl<R: Read + Seek> DataReader<R> {
             self.advance_row();
             return Ok(Some(&self.decompress_buf));
         }
-        let RowLocation::Here { offset, length } = loc else {
+        let RowLocation::Here { offset, length, .. } = loc else {
             return Err(Error::ParseError(
                 "moved row in an uncompressed file".into(),
             ));
@@ -307,7 +334,7 @@ impl<R: Read + Seek> DataReader<R> {
                 self.load_subheader_row(loc)?;
                 buf.extend_from_slice(&self.decompress_buf[..row_length]);
             } else {
-                let RowLocation::Here { offset, length } = loc else {
+                let RowLocation::Here { offset, length, .. } = loc else {
                     return Err(Error::ParseError(
                         "moved row in an uncompressed file".into(),
                     ));
@@ -474,6 +501,7 @@ impl<R: Read + Seek> DataReader<R> {
                     None => RowLocation::Here {
                         offset: sub.offset,
                         length: sub.length,
+                        declared_length: sub.declared_length,
                     },
                 })
             }
@@ -502,6 +530,7 @@ impl<R: Read + Seek> DataReader<R> {
                     Some(RowLocation::Here {
                         offset: row_offset,
                         length: *row_length,
+                        declared_length: None,
                     })
                 } else {
                     None
@@ -685,6 +714,7 @@ impl<R: Read + Seek> DataReader<R> {
                             page: subheader.offset - 1,
                             subheader: subheader.length - 1,
                         }),
+                        declared_length: None,
                     });
                     continue;
                 }
@@ -702,6 +732,20 @@ impl<R: Read + Seek> DataReader<R> {
             // A compressed row (4) is never longer than row_length, and a row stored as is (0)
             // is exactly row_length, as ReadStat requires; metadata subheaders, which share
             // code 0 and type 1 (AMD pages carry 0xFFFFFFFA ones), are told apart this way.
+            //
+            // A compressed row (4) longer than row_length is a row whose recorded length is
+            // corrupt: code 4 is only ever used for rows, so it is kept, not skipped as
+            // metadata. Its length is cut to the page end; SAS decodes it until the row is full.
+            if subheader.compression == SH_ROW && subheader.length > row_length {
+                data_subheaders.push(DataSubheader {
+                    offset: subheader.offset,
+                    length: page_buffer.len().saturating_sub(subheader.offset),
+                    compression: subheader.compression,
+                    moved_to: None,
+                    declared_length: Some(subheader.length),
+                });
+                continue;
+            }
             if subheader.length > row_length
                 || (subheader.compression == SH_NONE && subheader.length != row_length)
             {
@@ -733,6 +777,7 @@ impl<R: Read + Seek> DataReader<R> {
                 length: subheader.length,
                 compression: subheader.compression,
                 moved_to: None,
+                declared_length: None,
             });
         }
 
@@ -896,4 +941,184 @@ pub(crate) fn is_known_metadata_signature(sig: &[u8]) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod corrupt_length_tests {
+    use crate::reader::Sas7bdatReader;
+    use crate::types::{Compression, Endian, Format};
+    use polars::prelude::DataFrame;
+    use std::path::{Path, PathBuf};
+
+    /// A compressed-row pointer (compression 4, type 1): where its offset and length fields
+    /// are in the file, with the length it records.
+    struct RowPointer {
+        offset_at: usize,
+        length_at: usize,
+        length: usize,
+    }
+
+    /// Reads and writes the file's integers (4 or 8 bytes, in its byte order).
+    struct Ints {
+        size: usize,
+        little: bool,
+    }
+
+    impl Ints {
+        fn new(reader: &Sas7bdatReader) -> Self {
+            let size = match reader.format() {
+                Format::Bit64 => 8,
+                Format::Bit32 => 4,
+            };
+            Self {
+                size,
+                little: reader.endian() == Endian::Little,
+            }
+        }
+
+        fn read(&self, bytes: &[u8], at: usize, n: usize) -> usize {
+            let b = &bytes[at..at + n];
+            let fold = |v: usize, &x: &u8| (v << 8) | x as usize;
+            if self.little {
+                b.iter().rev().fold(0, fold)
+            } else {
+                b.iter().fold(0, fold)
+            }
+        }
+
+        fn write(&self, bytes: &mut [u8], at: usize, value: usize) {
+            let all = if self.little {
+                (value as u64).to_le_bytes()
+            } else {
+                (value as u64).to_be_bytes()
+            };
+            let field = if self.little {
+                &all[..self.size]
+            } else {
+                &all[8 - self.size..]
+            };
+            bytes[at..at + self.size].copy_from_slice(field);
+        }
+    }
+
+    /// Every compressed-row pointer in the file.
+    fn row_pointers(bytes: &[u8], reader: &Sas7bdatReader, ints: &Ints) -> Vec<RowPointer> {
+        let header = reader.header();
+        let int = ints.size;
+        let page_bit_offset = 4 * int;
+        let mut out = Vec::new();
+        let mut page_start = header.header_length;
+        while page_start + header.page_length <= bytes.len() {
+            let count = ints.read(bytes, page_start + page_bit_offset + 4, 2);
+            for i in 0..count {
+                let at = page_start + page_bit_offset + 8 + i * 3 * int;
+                if at + 3 * int > page_start + header.page_length {
+                    break;
+                }
+                if bytes[at + 2 * int] == super::SH_ROW && bytes[at + 2 * int + 1] == 1 {
+                    out.push(RowPointer {
+                        offset_at: at,
+                        length_at: at + int,
+                        length: ints.read(bytes, at + int, int),
+                    });
+                }
+            }
+            page_start += header.page_length;
+        }
+        out
+    }
+
+    /// Reads the file sequentially and in ordered parallel chunks of a few rows, so that
+    /// the parallel read splits the file.
+    fn read_all_modes(bytes: &[u8]) -> Vec<(&'static str, crate::error::Result<DataFrame>)> {
+        let reader = Sas7bdatReader::open_bytes(bytes.to_vec()).unwrap();
+        vec![
+            ("sequential", reader.read().sequential().finish()),
+            (
+                "ordered parallel",
+                reader
+                    .read()
+                    .with_n_threads(4)
+                    .with_chunk_size(3)
+                    .preserve_order(true)
+                    .finish(),
+            ),
+        ]
+    }
+
+    /// The compressed fixtures, one per compression: the R package's (gitignored), as
+    /// upstream's test data is not vendored. None when they haven't been downloaded.
+    fn compressed_fixtures() -> Option<Vec<(PathBuf, Compression)>> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../tests/testthat/fixtures/sas/data_pandas");
+        let files = vec![
+            (dir.join("test2.sas7bdat"), Compression::Rle),
+            (dir.join("test3.sas7bdat"), Compression::Rdc),
+        ];
+        files.iter().all(|(path, _)| path.exists()).then_some(files)
+    }
+
+    /// The file's bytes, a reader of them, and its compressed-row pointers.
+    fn open(path: &Path, compression: Compression) -> (Vec<u8>, Sas7bdatReader, Ints) {
+        let bytes = std::fs::read(path).unwrap();
+        let reader = Sas7bdatReader::open_bytes(bytes.clone()).unwrap();
+        assert_eq!(reader.metadata().compression, compression, "{path:?}");
+        let ints = Ints::new(&reader);
+        (bytes, reader, ints)
+    }
+
+    #[test]
+    fn compressed_row_with_a_corrupt_length_is_read_as_sas_does() {
+        let Some(files) = compressed_fixtures() else {
+            return;
+        };
+        for (path, compression) in files {
+            let (mut bytes, reader, ints) = open(&path, compression);
+            let expected = reader.read().sequential().finish().unwrap();
+
+            // A row in the middle of the file records a length far past the row.
+            let pointers = row_pointers(&bytes, &reader, &ints);
+            assert!(pointers.len() > 2, "{path:?}: no compressed rows found");
+            let row = &pointers[pointers.len() / 2];
+            ints.write(&mut bytes, row.length_at, row.length + 0x3000);
+
+            for (mode, df) in read_all_modes(&bytes) {
+                let df = df.unwrap_or_else(|e| panic!("{path:?} {mode}: {e}"));
+                assert!(df.equals_missing(&expected), "{path:?} {mode}");
+            }
+        }
+    }
+
+    #[test]
+    fn compressed_row_with_a_corrupt_length_that_decodes_short_is_an_error() {
+        let Some(files) = compressed_fixtures() else {
+            return;
+        };
+        for (path, compression) in files {
+            let (mut bytes, reader, ints) = open(&path, compression);
+            let row_length = reader.metadata().row_length;
+            // One byte decodes to at most 17 (an RLE run), so it can't fill the row.
+            assert!(row_length > 17, "{path:?}: row too short for the test");
+
+            // A row records a length past the row and starts at the page's last byte, so
+            // decoding it to the page end gives less than a row.
+            let pointers = row_pointers(&bytes, &reader, &ints);
+            let row = &pointers[pointers.len() / 2];
+            let page_length = reader.header().page_length;
+            ints.write(&mut bytes, row.offset_at, page_length - 1);
+            ints.write(&mut bytes, row.length_at, row.length + 0x3000);
+
+            for (mode, df) in read_all_modes(&bytes) {
+                let err = df.expect_err(&format!("{path:?} {mode}")).to_string();
+                assert!(
+                    err.contains(&format!(
+                        "compressed row length {} exceeds the row length {row_length}, \
+                         and the row's data decodes to only",
+                        row.length + 0x3000
+                    )),
+                    "{path:?} {mode}: {err}"
+                );
+            }
+        }
+    }
 }

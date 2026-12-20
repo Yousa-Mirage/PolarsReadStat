@@ -358,3 +358,19 @@ Changes:
     it was for and no longer says to choose a different suffix, which
     `missing_codes` doesn't let R users do. R snapshot test in
     `test-errors.R`.
+
+28. SAS compressed rows with a corrupt length (`src/sas/data.rs`,
+    `src/sas/decompressor/`), ported from upstream `e079c669` (after 0.27.1)
+    without its `bad_rows` option or stderr warnings. A row pointer with
+    compression 4 whose recorded length exceeds the row length was skipped as
+    metadata, so the read then failed the row-count check. Code 4 only ever
+    marks rows, so such a row is now kept (`DataSubheader.declared_length`),
+    its length cut to the page end, and decoded until the row is full, as SAS
+    does; if it decodes to less than a row, the read fails. `decompress_into`
+    returns the number of bytes decoded. Unit tests in
+    `corrupt_length_tests` corrupt a pointer in `test2` (RLE) and `test3`
+    (RDC) and read them sequentially and in ordered parallel chunks of 3
+    rows: a long length reads like the original file, and a row that starts
+    at the page's last byte, so it can't fill the row, is an error.
+
+    Verified: the corrupted files equal the originals; haven fails on both.

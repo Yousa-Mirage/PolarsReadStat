@@ -2,6 +2,8 @@
 
 - SAS formats from `.sas7bdat` files end in a period (`$6.`, `DATE.`,
   `BEST12.`) like haven 2.6.1 reports them now.
+- Compressed `.sas7bdat` files with a corrupt row length can now be read: the
+  row is decoded as SAS does, instead of the read failing.
 
 # PolarsReadStat 0.2.1
 
