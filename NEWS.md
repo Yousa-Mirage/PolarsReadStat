@@ -8,6 +8,12 @@
   read warnings have the class `polarsreadstat_warning`.
 - Invalid UTF-8 in SPSS strings becomes U+FFFD; the rest of the string is no
   longer dropped.
+- New warnings when a read can't be exact (see "Warnings" in
+  `?read_readstat`): text with bytes that aren't valid in the file's encoding
+  (read as U+FFFD), SAS files in an encoding that can't be decoded exactly or
+  an unknown one, SAS column names, formats or labels past the file's column
+  text, and SAS catalog blocks that can't be read in full.
+- SAS files in the MacUkrainian encoding are decoded as such, not as MacRoman.
 - A multi-byte character cut off at the end of a string (as writers leave
   one at the field's width) is dropped in every encoding, like haven; it was
   U+FFFD except in SPSS UTF-8 files.

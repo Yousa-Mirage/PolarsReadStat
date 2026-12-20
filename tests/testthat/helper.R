@@ -332,6 +332,17 @@ differs_from_haven <- c(
   "stata/stata1_encoding_118.dta"
 )
 
+# `expr`, muffling its warnings about invalid text (tested in
+# test-warnings.R), for tests of other things that read such files.
+without_invalid_text_warnings <- function(expr) {
+  withCallingHandlers(
+    expr,
+    polarsreadstat_warning_invalid_text = function(w) {
+      invokeRestart("muffleWarning")
+    }
+  )
+}
+
 # Named vector of the Stata period unit ("w", "m", "q", "h" or "y") of each
 # column of `path` with a %tw/%tm/%tq/%th/%ty format (also left-aligned).
 stata_period_units <- function(path) {
@@ -452,54 +463,80 @@ set_sas_encoding <- function(path, code) {
   writeBin(bytes, path)
 }
 
-# Damage the compressed SAS file at `path` as a damaged file can be: the
-# subheader pointers of rows `rows` (1-based) record a length 0x3000 longer,
-# far longer than a row. Those with `cut` TRUE (recycled along `rows`) also
-# point at the page's last byte, so they can't be decoded. In the fixtures every row is a
-# compressed-row pointer, so the pointers in file order are the rows.
-corrupt_sas_row_lengths <- function(path, rows, cut = FALSE) {
-  bytes <- readBin(path, "raw", file.size(path))
+# Integers in the SAS file (or catalog) whose bytes are `bytes`:
+# `read_int(at, n)` and `int_bytes(n, value)` read and write integers of `n`
+# bytes at 0-based offsets in its byte order, and `int` is its integer size.
+sas_ints <- function(bytes) {
   little <- bytes[[38L]] == as.raw(1L)
-  int <- if (bytes[[33L]] == charToRaw("3")) 8L else 4L
-  align <- if (bytes[[36L]] == charToRaw("3")) 4L else 0L
-  # Integers of `n` bytes at 0-based offset `at`.
-  read_int <- function(at, n) {
-    b <- as.integer(bytes[at + seq_len(n)])
-    if (!little) {
-      b <- rev(b)
-    }
-    sum(b * 256^(seq_len(n) - 1L))
-  }
-  # `value` as the bytes of an integer of `n` bytes.
-  int_bytes <- function(n, value) {
-    b <- as.raw(value %/% 256^(seq_len(n) - 1L) %% 256)
-    if (little) b else rev(b)
-  }
+  list(
+    read_int = function(at, n) {
+      b <- as.integer(bytes[at + seq_len(n)])
+      if (!little) {
+        b <- rev(b)
+      }
+      sum(b * 256^(seq_len(n) - 1L))
+    },
+    int_bytes = function(n, value) {
+      b <- as.raw(value %/% 256^(seq_len(n) - 1L) %% 256)
+      if (little) b else rev(b)
+    },
+    int = if (bytes[[33L]] == charToRaw("3")) 8L else 4L
+  )
+}
 
+# The layout of the SAS file whose bytes are `bytes`, as far as tests that
+# damage one need it: its `sas_ints()`, its `page_length`, and its subheader
+# `pointers` in file order: `at` (where the pointer is), `offset` (where its
+# subheader is, from the start of the file), `length`, `compression` and
+# `type`.
+sas_layout <- function(bytes) {
+  ints <- sas_ints(bytes)
+  read_int <- ints$read_int
+  int <- ints$int
+  align <- if (bytes[[36L]] == charToRaw("3")) 4L else 0L
   header_length <- read_int(196L + align, 4L)
   page_length <- read_int(200L + align, 4L)
   pointers_at <- 4L * int + 8L
-  pointers <- numeric()
   pages <- seq(header_length, length(bytes) - page_length, by = page_length)
-  for (page in pages) {
-    count <- read_int(page + pointers_at - 4L, 2L)
-    for (i in seq_len(count) - 1L) {
-      at <- page + pointers_at + i * 3L * int
-      flags <- bytes[at + 2L * int + 1:2]
-      if (identical(flags, as.raw(c(4L, 1L)))) {
-        pointers <- c(pointers, at)
-      }
-    }
-  }
+  pointers <- do.call(
+    rbind,
+    lapply(pages, function(page) {
+      count <- read_int(page + pointers_at - 4L, 2L)
+      at <- page + pointers_at + (seq_len(count) - 1L) * 3L * int
+      data.frame(
+        at = at,
+        offset = page + vapply(at, read_int, numeric(1), n = int),
+        length = vapply(at + int, read_int, numeric(1), n = int),
+        compression = as.integer(bytes[at + 2L * int + 1L]),
+        type = as.integer(bytes[at + 2L * int + 2L])
+      )
+    })
+  )
+  c(ints, list(page_length = page_length, pointers = pointers))
+}
+
+# Damage the compressed SAS file at `path` as a damaged file can be: the
+# subheader pointers of rows `rows` (1-based) record a length 0x3000 longer,
+# far longer than a row. Those with `cut` TRUE (recycled along `rows`) also
+# point at the page's last byte, so they can't be decoded. In the fixtures
+# every row is a compressed-row pointer, so the pointers in file order are the
+# rows.
+corrupt_sas_row_lengths <- function(path, rows, cut = FALSE) {
+  bytes <- readBin(path, "raw", file.size(path))
+  layout <- sas_layout(bytes)
+  int <- layout$int
+  pointers <- layout$pointers
+  pointers <- pointers$at[pointers$compression == 4L & pointers$type == 1L]
   stopifnot(length(pointers) == read_readstat_metadata(path)$n_rows)
 
   cut <- rep_len(cut, length(rows))
   for (i in seq_along(rows)) {
     at <- pointers[[rows[[i]]]]
     length_at <- at + int + seq_len(int)
-    bytes[length_at] <- int_bytes(int, read_int(at + int, int) + 0x3000)
+    longer <- layout$read_int(at + int, int) + 0x3000
+    bytes[length_at] <- layout$int_bytes(int, longer)
     if (cut[[i]]) {
-      bytes[at + seq_len(int)] <- int_bytes(int, page_length - 1L)
+      bytes[at + seq_len(int)] <- layout$int_bytes(int, layout$page_length - 1L)
     }
   }
   writeBin(bytes, path)
@@ -516,4 +553,50 @@ local_corrupt_sas <- function(rows, cut = FALSE, env = parent.frame()) {
   path <- "corrupt.sas7bdat"
   file.copy(original, path)
   corrupt_sas_row_lengths(path, rows, cut = cut)
+}
+
+# Damage the SAS file at `path` so that the names of columns `columns`
+# (1-based) point at column text block 99, past the file's blocks.
+corrupt_sas_column_names <- function(path, columns) {
+  bytes <- readBin(path, "raw", file.size(path))
+  layout <- sas_layout(bytes)
+  int <- layout$int
+  # A column name subheader's signature is all 0xFF; its entries of 8 bytes
+  # (text block index, offset, length of 2 bytes each) start 8 bytes on.
+  signature <- rep(as.raw(0xff), int)
+  starts <- Filter(
+    function(offset) identical(bytes[offset + seq_len(int)], signature),
+    layout$pointers$offset
+  )
+  stopifnot(length(starts) == 1L)
+  for (column in columns) {
+    entry <- starts + int + 8L + (column - 1L) * 8L
+    bytes[entry + 1:2] <- layout$int_bytes(2L, 99)
+  }
+  writeBin(bytes, path)
+  path
+}
+
+# Damage the SAS format catalog at `path` (32-bit, as the fixtures are): the
+# block of format `format` records one more label than it holds.
+corrupt_catalog_label_count <- function(path, format) {
+  bytes <- readBin(path, "raw", file.size(path))
+  stopifnot(bytes[[33L]] != charToRaw("3"))
+  ints <- sas_ints(bytes)
+  # The format's name is 8 bytes into its block, padded with spaces.
+  name <- charToRaw(formatC(format, width = -8L))
+  at <- seq_along(name) - 1L
+  starts <- Filter(
+    function(i) identical(bytes[i + at], name),
+    which(bytes == name[[1L]])
+  )
+  stopifnot(length(starts) == 1L)
+  block <- starts - 9L
+  flags <- ints$read_int(block + 2L, 2L)
+  pad <- if (bitwAnd(flags, 0x08) != 0L) 4L else 0L
+  used_at <- block + 42L + pad
+  used <- ints$read_int(used_at, 4L)
+  bytes[used_at + 1:4] <- ints$int_bytes(4L, used + 1L)
+  writeBin(bytes, path)
+  path
 }

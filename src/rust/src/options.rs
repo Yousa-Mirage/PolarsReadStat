@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use encoding_rs::Encoding;
 use polars_readstat_rs::{
-    CatalogMap, InformativeNullColumns, InformativeNullMode, InformativeNullOpts, ReadStatFormat,
-    ScanOptions, read_sas7bcat,
+    CatalogMap, Diagnostics, InformativeNullColumns, InformativeNullMode, InformativeNullOpts,
+    ReadStatFormat, ScanOptions, read_sas7bcat, read_sas7bcat_with_diagnostics,
 };
 use savvy::{ListSexp, NumericScalar, Sexp, StringSexp};
 
@@ -91,7 +91,10 @@ impl TryFrom<ListSexp> for ReadOptions {
 }
 
 impl ReadOptions {
-    pub fn scan_options(&self) -> savvy::Result<ScanOptions> {
+    /// The crate's options for this read, recording its warnings in
+    /// `diagnostics`.
+    pub fn scan_options(&self, diagnostics: Arc<Diagnostics>) -> savvy::Result<ScanOptions> {
+        let catalog = read_catalog(self.catalog_file.as_deref(), Some(&diagnostics))?;
         Ok(ScanOptions {
             threads: self.threads,
             value_labels_as_strings: Some(self.value_labels),
@@ -99,7 +102,7 @@ impl ReadOptions {
             // Rows come out in file order whatever the number of threads.
             preserve_order: Some(true),
             keep_user_missing: self.user_na,
-            sas_catalog: read_catalog(self.catalog_file.as_deref())?.map(Arc::new),
+            sas_catalog: catalog.map(Arc::new),
             stata_encoding: encoding(self.encoding.as_deref())?,
             informative_nulls: self
                 .missing_codes
@@ -117,6 +120,7 @@ impl ReadOptions {
                     // The codes only: their labels are in the metadata.
                     use_value_labels: false,
                 }),
+            diagnostics: Some(diagnostics),
             ..ScanOptions::default()
         })
     }
@@ -138,11 +142,19 @@ pub fn encoding(label: Option<&str>) -> savvy::Result<Option<&'static Encoding>>
         .transpose()
 }
 
-/// The SAS format catalog at `path`, if one is given.
-pub fn read_catalog(path: Option<&str>) -> savvy::Result<Option<CatalogMap>> {
+/// The SAS format catalog at `path`, if one is given, recording the blocks
+/// it can't read in full in `diagnostics`, if given.
+pub fn read_catalog(
+    path: Option<&str>,
+    diagnostics: Option<&Diagnostics>,
+) -> savvy::Result<Option<CatalogMap>> {
     path.map(|path| {
-        read_sas7bcat(Path::new(path))
-            .map_err(|e| savvy::Error::new(format!("can't read the SAS format catalog: {e}")))
+        let path = Path::new(path);
+        match diagnostics {
+            Some(diagnostics) => read_sas7bcat_with_diagnostics(path, diagnostics),
+            None => read_sas7bcat(path),
+        }
+        .map_err(|e| savvy::Error::new(format!("can't read the SAS format catalog: {e}")))
     })
     .transpose()
 }

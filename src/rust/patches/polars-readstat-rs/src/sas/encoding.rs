@@ -1,10 +1,17 @@
 use encoding_rs::Encoding;
 
-/// Map SAS encoding byte to encoding name (matches C++ implementation)
+/// Map SAS encoding byte to encoding name (matches C++ implementation);
+/// Windows-1252 for a byte that isn't a SAS encoding.
 pub fn get_encoding_name(encoding_byte: u8) -> &'static str {
-    const DEFAULT: &str = "WINDOWS-1252";
+    sas_encoding_name(encoding_byte).unwrap_or("WINDOWS-1252")
+}
 
-    match encoding_byte {
+/// The SAS encoding `encoding_byte` names, or `None` if it isn't one.
+fn sas_encoding_name(encoding_byte: u8) -> Option<&'static str> {
+    let name = match encoding_byte {
+        // No encoding recorded: what SAS writes by default, read as
+        // Windows-1252 like ReadStat (and so haven) does.
+        0 => "WINDOWS-1252",
         20 => "UTF-8",
         28 => "US-ASCII",
         29 => "ISO-8859-1",
@@ -80,16 +87,53 @@ pub fn get_encoding_name(encoding_byte: u8) -> &'static str {
         246 => "MACCYRILLIC",
         247 => "MACROMANIA",
         248 => "SHIFT_JISX0213",
-        _ => DEFAULT,
+        _ => return None,
+    };
+    Some(name)
+}
+
+/// SAS encodings that `get_encoding` can only substitute another encoding
+/// for: text other than ASCII may be decoded wrong.
+fn is_substitute(name: &str) -> bool {
+    matches!(
+        name,
+        // DOS and IBM code pages, decoded as Windows-1252.
+        "CP437" | "CP720" | "CP737" | "CP775" | "CP850" | "CP852" | "CP857" | "CP858"
+            | "CP860" | "CP862" | "CP863" | "CP864" | "CP865" | "CP869" | "CP921" | "CP922"
+            | "CP1129"
+            // Mac encodings, decoded as MacRoman.
+            | "MACARABIC" | "MACHEBREW" | "MACGREEK" | "MACTHAI" | "MACTURKISH"
+            | "MACICELAND" | "MACCROATIAN" | "MACROMANIA"
+            // CJK encodings, decoded as the closest one `encoding_rs` has.
+            | "EUC-TW" | "CP1381" | "CP942" | "SHIFT_JISX0213" | "ISO-2022-KR"
+            | "ISO-2022-CN" | "ISO-2022-CN-EXT"
+    )
+}
+
+/// The warning for a file in the SAS encoding `encoding_byte`, if its text
+/// can't be decoded as that encoding: the byte isn't a SAS encoding, or
+/// `get_encoding` substitutes another for it.
+pub(crate) fn unsupported_encoding(encoding_byte: u8) -> Option<crate::WarningKind> {
+    let name = sas_encoding_name(encoding_byte);
+    if name.is_some_and(|name| !is_substitute(name)) {
+        return None;
     }
+    Some(crate::WarningKind::SasEncoding {
+        code: encoding_byte,
+        name,
+        decoded_as: get_encoding(encoding_byte).name(),
+    })
 }
 
 /// Get encoding_rs Encoding from SAS encoding byte
 pub fn get_encoding(encoding_byte: u8) -> &'static Encoding {
-    let name = get_encoding_name(encoding_byte);
+    encoding_for_name(get_encoding_name(encoding_byte)).unwrap_or(encoding_rs::WINDOWS_1252)
+}
 
-    // Map encoding names to encoding_rs encodings
-    match name {
+/// The `encoding_rs` encoding for the SAS encoding `name`, or the closest
+/// one (see `is_substitute`); `None` if there is none.
+fn encoding_for_name(name: &str) -> Option<&'static Encoding> {
+    let encoding = match name {
         "UTF-8" => encoding_rs::UTF_8,
         "US-ASCII" => encoding_rs::WINDOWS_1252, // ASCII is subset of Windows-1252
         "ISO-8859-1" => encoding_rs::WINDOWS_1252, // Latin-1 is subset of Windows-1252
@@ -140,13 +184,15 @@ pub fn get_encoding(encoding_byte: u8) -> &'static Encoding {
         "MACGREEK" => encoding_rs::MACINTOSH,
         "MACTHAI" => encoding_rs::MACINTOSH,
         "MACTURKISH" => encoding_rs::MACINTOSH,
-        "MACUKRAINE" => encoding_rs::MACINTOSH,
+        // `encoding_rs`'s x-mac-cyrillic is the Ukrainian variant.
+        "MACUKRAINE" => encoding_rs::X_MAC_CYRILLIC,
         "MACICELAND" => encoding_rs::MACINTOSH,
         "MACCROATIAN" => encoding_rs::MACINTOSH,
         "MACROMANIA" => encoding_rs::MACINTOSH,
         "MACCYRILLIC" => encoding_rs::X_MAC_CYRILLIC,
-        _ => encoding_rs::WINDOWS_1252, // Default fallback
-    }
+        _ => return None,
+    };
+    Some(encoding)
 }
 
 /// Decode bytes to UTF-8 string using the specified encoding byte.
@@ -165,19 +211,84 @@ pub fn decode_string(bytes: &[u8], encoding_byte: u8, encoding: &'static Encodin
 ///
 /// For valid UTF-8 this is a plain memcpy. For Latin-1 (encoding_byte 29) each
 /// byte is converted in place. Other text is decoded as `decode_field_into`
-/// does (a cut-off last character dropped, other malformed bytes U+FFFD).
+/// does (a cut-off last character dropped, other malformed bytes U+FFFD),
+/// returning whether there were malformed bytes.
 pub(crate) fn decode_string_into(
     bytes: &[u8],
     encoding_byte: u8,
     encoding: &'static Encoding,
     out: &mut String,
-) {
+) -> bool {
     if encoding_byte == 29 {
         // Latin-1: each byte is the code point U+0000..U+00FF.
         out.extend(bytes.iter().map(|&b| char::from(b)));
-        return;
+        return false;
     }
 
     // Valid UTF-8 is a plain memcpy, with no allocation.
-    crate::text_utils::decode_field_into(bytes, encoding, out);
+    crate::text_utils::decode_field_into(bytes, encoding, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        encoding_for_name, get_encoding, is_substitute, sas_encoding_name, unsupported_encoding,
+    };
+    use crate::WarningKind;
+
+    #[test]
+    fn every_sas_encoding_decoded_as_itself_has_an_encoding() {
+        for byte in 0..=u8::MAX {
+            if let Some(name) = sas_encoding_name(byte) {
+                if !is_substitute(name) {
+                    assert!(encoding_for_name(name).is_some(), "{name} (code {byte})");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sas_encodings_decoded_as_themselves_are_not_warned_about() {
+        for byte in [0, 20, 28, 29, 62, 118, 125, 134, 138, 140, 246, 76] {
+            assert_eq!(unsupported_encoding(byte), None, "code {byte}");
+        }
+    }
+
+    #[test]
+    fn a_substituted_sas_encoding_is_warned_about_with_what_it_was_decoded_as() {
+        assert_eq!(
+            unsupported_encoding(70),
+            Some(WarningKind::SasEncoding {
+                code: 70,
+                name: Some("MACARABIC"),
+                decoded_as: "macintosh",
+            })
+        );
+        assert_eq!(
+            unsupported_encoding(41),
+            Some(WarningKind::SasEncoding {
+                code: 41,
+                name: Some("CP437"),
+                decoded_as: "windows-1252",
+            })
+        );
+    }
+
+    #[test]
+    fn an_unknown_sas_encoding_is_warned_about_and_decoded_as_windows_1252() {
+        assert_eq!(get_encoding(99), encoding_rs::WINDOWS_1252);
+        assert_eq!(
+            unsupported_encoding(99),
+            Some(WarningKind::SasEncoding {
+                code: 99,
+                name: None,
+                decoded_as: "windows-1252",
+            })
+        );
+    }
+
+    #[test]
+    fn mac_ukrainian_is_decoded_as_x_mac_cyrillic() {
+        assert_eq!(get_encoding(76), encoding_rs::X_MAC_CYRILLIC);
+    }
 }

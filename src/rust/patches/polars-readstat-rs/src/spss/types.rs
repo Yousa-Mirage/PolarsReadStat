@@ -80,6 +80,9 @@ pub struct Metadata {
     pub data_offset: Option<u64>,
     pub encoding: &'static encoding_rs::Encoding,
     pub value_labels: Vec<ValueLabel>,
+    /// Where the data readers record the problems they work around; set by
+    /// [`crate::spss::reader::SpssReader::set_diagnostics`].
+    pub diagnostics: Option<std::sync::Arc<crate::Diagnostics>>,
 }
 
 impl Default for Metadata {
@@ -91,6 +94,7 @@ impl Default for Metadata {
             data_offset: None,
             encoding: encoding_rs::WINDOWS_1252,
             value_labels: Vec::new(),
+            diagnostics: None,
         }
     }
 }

@@ -176,12 +176,33 @@ Chinese or Japanese system, set \code{encoding} to its code page (\code{"GBK"},
 \code{"Big5"}, \code{"Shift_JIS"}, ...). Some programs write UTF-8 into old formats
 (e.g. \code{haven::write_dta(version = 13)}): if accented letters come out as
 pairs of odd characters, use \code{encoding = "UTF-8"}. Bytes that aren't valid
-in the encoding become the replacement character (U+FFFD).
+in the encoding become the replacement character (U+FFFD), with a warning.
 }
 
 \subsection{Deleted SAS rows}{
 
 Rows that SAS marked as deleted are dropped, as SAS itself (and
 \pkg{haven}) does.
+}
+
+\subsection{Warnings}{
+
+Where \pkg{haven} errors on a damaged file, or a file can't be read
+exactly, the read works around it and warns once per kind of problem.
+Each warning has the class \code{polarsreadstat_warning} and one naming the
+problem, \verb{polarsreadstat_warning_<problem>}:
+\itemize{
+\item \code{invalid_text}: text with bytes that aren't valid in the file's
+encoding, read as U+FFFD.
+\item \code{sas_encoding}: a SAS file in an encoding that can't be decoded exactly
+(e.g. MacArabic), or an unknown one, decoded as a similar encoding.
+\item \code{column_text_out_of_range}: SAS column names, formats or labels that
+point past the file's column text, read from its last block as ReadStat
+does.
+\item \code{unreadable_catalog_blocks}: blocks of a SAS catalog that couldn't be
+read in full, so some value labels may be missing.
+\item \code{corrupt_row_length}: compressed SAS rows that record a length longer
+than a row, read as SAS reads them.
+}
 }
 }

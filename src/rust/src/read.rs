@@ -4,7 +4,7 @@ use polars::prelude::{DataFrame, DataType, PolarsError, PolarsResult, Schema, Ti
 use std::sync::Arc;
 
 use polars_readstat_rs::{
-    Diagnostics, ReadStatFormat, ScanOptions, readstat_batch_iter_with_offset, readstat_schema,
+    Diagnostics, ReadStatFormat, readstat_batch_iter_with_offset, readstat_schema,
 };
 
 use crate::error::ResultExt;
@@ -21,10 +21,7 @@ pub fn read_batches(
     opts: &ReadOptions,
     diagnostics: Arc<Diagnostics>,
 ) -> savvy::Result<(Batches, Schema)> {
-    let scan = ScanOptions {
-        diagnostics: Some(diagnostics),
-        ..opts.scan_options()?
-    };
+    let scan = opts.scan_options(diagnostics)?;
     let mut batches = readstat_batch_iter_with_offset(
         path,
         Some(scan.clone()),

@@ -1,3 +1,4 @@
+use crate::diagnostics::InvalidTextTally;
 use crate::source::{ReadSeek, ReadSource};
 use crate::spss::error::{Error, Result};
 use crate::spss::types::{
@@ -397,6 +398,12 @@ impl<'a> BatchDecoder<'a> {
                         num_cache: Some(Box::new(NumericStringCache::new())),
                         scratch: Vec::new(),
                         decode_buf: String::new(),
+                        invalid: InvalidTextTally::new(
+                            self.metadata.diagnostics.as_ref(),
+                            idx,
+                            name,
+                            self.metadata.encoding,
+                        ),
                     },
                     (VarType::Numeric, false) => {
                         match var.format_class {
@@ -422,6 +429,12 @@ impl<'a> BatchDecoder<'a> {
                         num_cache: None,
                         scratch: Vec::new(),
                         decode_buf: String::new(),
+                        invalid: InvalidTextTally::new(
+                            self.metadata.diagnostics.as_ref(),
+                            idx,
+                            name,
+                            self.metadata.encoding,
+                        ),
                     },
                 }
             })
@@ -827,6 +840,12 @@ pub fn read_data_frame_with_reader(
                 num_cache: Some(Box::new(NumericStringCache::new())),
                 scratch: Vec::new(),
                 decode_buf: String::new(),
+                invalid: InvalidTextTally::new(
+                    metadata.diagnostics.as_ref(),
+                    idx,
+                    name,
+                    metadata.encoding,
+                ),
             },
             (VarType::Numeric, false) => match var.format_class {
                 Some(FormatClass::Date) => ColumnBuilder::Date(
@@ -855,6 +874,12 @@ pub fn read_data_frame_with_reader(
                 num_cache: None,
                 scratch: Vec::new(),
                 decode_buf: String::new(),
+                invalid: InvalidTextTally::new(
+                    metadata.diagnostics.as_ref(),
+                    idx,
+                    name,
+                    metadata.encoding,
+                ),
             },
         };
         let missing_set = if var.missing_strings.is_empty() {
@@ -1009,6 +1034,12 @@ pub fn read_data_columns_uncompressed(
                 num_cache: Some(Box::new(NumericStringCache::new())),
                 scratch: Vec::new(),
                 decode_buf: String::new(),
+                invalid: InvalidTextTally::new(
+                    metadata.diagnostics.as_ref(),
+                    idx,
+                    name,
+                    metadata.encoding,
+                ),
             },
             (VarType::Numeric, false) => match var.format_class {
                 Some(FormatClass::Date) => ColumnBuilder::Date(
@@ -1037,6 +1068,12 @@ pub fn read_data_columns_uncompressed(
                 num_cache: None,
                 scratch: Vec::new(),
                 decode_buf: String::new(),
+                invalid: InvalidTextTally::new(
+                    metadata.diagnostics.as_ref(),
+                    idx,
+                    name,
+                    metadata.encoding,
+                ),
             },
         };
         let missing_set = if var.missing_strings.is_empty() {
@@ -1304,6 +1341,7 @@ fn append_value(
                 builder,
                 scratch,
                 decode_buf,
+                invalid,
                 ..
             },
             VarType::Str,
@@ -1379,7 +1417,7 @@ fn append_value(
                 Some(s) => s,
                 None => {
                     decode_buf.clear();
-                    decode_field_into(input, encoding, decode_buf);
+                    invalid.record(decode_field_into(input, encoding, decode_buf));
                     decode_buf.as_str()
                 }
             };
@@ -1751,6 +1789,12 @@ pub fn read_data_frame_with_indicators(
                 num_cache: Some(Box::new(NumericStringCache::new())),
                 scratch: Vec::new(),
                 decode_buf: String::new(),
+                invalid: InvalidTextTally::new(
+                    metadata.diagnostics.as_ref(),
+                    idx,
+                    name,
+                    metadata.encoding,
+                ),
             },
             (VarType::Numeric, false) => match var.format_class {
                 Some(FormatClass::Date) => ColumnBuilder::Date(
@@ -1779,6 +1823,12 @@ pub fn read_data_frame_with_indicators(
                 num_cache: None,
                 scratch: Vec::new(),
                 decode_buf: String::new(),
+                invalid: InvalidTextTally::new(
+                    metadata.diagnostics.as_ref(),
+                    idx,
+                    name,
+                    metadata.encoding,
+                ),
             },
         };
         let missing_set = if var.missing_strings.is_empty() {
@@ -1967,6 +2017,8 @@ enum ColumnBuilder {
         // `decode_buf` holds the UTF-8 output when transcoding from a non-UTF-8 encoding.
         scratch: Vec<u8>,
         decode_buf: String,
+        /// Values whose text had malformed bytes.
+        invalid: InvalidTextTally,
     },
 }
 

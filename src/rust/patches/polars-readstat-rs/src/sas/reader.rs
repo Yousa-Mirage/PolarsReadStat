@@ -125,8 +125,9 @@ impl Sas7bdatReader {
     }
 
     /// Record the problems the reads of this reader work around in
-    /// `diagnostics`.
+    /// `diagnostics`, starting with those opening the file did.
     pub fn set_diagnostics(&mut self, diagnostics: std::sync::Arc<crate::Diagnostics>) {
+        diagnostics.merge(std::mem::take(&mut self.metadata.opened));
         self.metadata.diagnostics = Some(diagnostics);
     }
     pub fn header(&self) -> &Header {

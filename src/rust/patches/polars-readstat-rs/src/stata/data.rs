@@ -1,5 +1,5 @@
+use crate::diagnostics::InvalidTextTally;
 use crate::source::{ReadSeek, ReadSource};
-use crate::stata::encoding;
 use crate::stata::error::{Error, Result};
 use crate::stata::types::{Endian, Metadata, NumericType, VarType};
 use crate::stata::value::{
@@ -12,8 +12,11 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::sync::Arc;
 
+/// A strL's text, and whether it had malformed bytes.
+type Strl = (String, bool);
+
 pub struct SharedDecode {
-    strls: Option<Arc<HashMap<(u32, u64), String>>>,
+    strls: Option<Arc<HashMap<(u32, u64), Strl>>>,
     label_maps: Arc<HashMap<String, Arc<LabelMap>>>,
 }
 
@@ -516,7 +519,10 @@ fn build_column_builders(
         widths.push(metadata.storage_widths[idx] as usize);
         labels.push(label_map);
         scratch.push(match var.var_type {
-            VarType::Str(_) => Some(StringScratch::new(metadata.storage_widths[idx] as usize)),
+            VarType::Str(_) | VarType::StrL => Some(StringScratch::new(
+                metadata.storage_widths[idx] as usize,
+                InvalidTextTally::new(metadata.diagnostics.as_ref(), idx, name, metadata.encoding),
+            )),
             _ => None,
         });
     }
@@ -531,7 +537,7 @@ fn append_value(
     endian: Endian,
     rules: crate::stata::value::MissingRules,
     missing_string_as_null: bool,
-    strls: Option<&HashMap<(u32, u64), String>>,
+    strls: Option<&HashMap<(u32, u64), Strl>>,
     ds_format: u16,
     label_map: Option<&LabelMap>,
     encoding: &'static encoding_rs::Encoding,
@@ -620,7 +626,10 @@ fn append_value(
 
             let (v, o) = decode_strl_ref(buf, endian, ds_format)?;
             let s = strls.get(&(v, o));
-            if let Some(s) = s {
+            if let Some((s, had_errors)) = s {
+                if let Some(scratch) = scratch {
+                    scratch.invalid.record(*had_errors);
+                }
                 if missing_string_as_null && s.is_empty() {
                     b.append_null();
                 } else {
@@ -646,20 +655,24 @@ fn read_str_into<'a>(
     let input = &buf[..len];
     let scratch = scratch.ok_or_else(|| Error::ParseError("missing string scratch".to_string()))?;
     scratch.buf.clear();
-    crate::text_utils::decode_field_into(input, encoding, &mut scratch.buf);
+    let had_errors = crate::text_utils::decode_field_into(input, encoding, &mut scratch.buf);
+    scratch.invalid.record(had_errors);
     // Trailing spaces are kept: Stata pads with NULs, so they are data.
     Ok(scratch.buf.as_str())
 }
 
-/// A string column's reusable decoding buffer.
+/// A string column's reusable decoding buffer, and the tally of its values
+/// with malformed bytes.
 struct StringScratch {
     buf: String,
+    invalid: InvalidTextTally,
 }
 
 impl StringScratch {
-    fn new(capacity: usize) -> Self {
+    fn new(capacity: usize, invalid: InvalidTextTally) -> Self {
         Self {
             buf: String::with_capacity(capacity),
+            invalid,
         }
     }
 }
@@ -710,7 +723,7 @@ fn load_strls(
     endian: Endian,
     ds_format: u16,
     encoding: &'static encoding_rs::Encoding,
-) -> Result<Option<HashMap<(u32, u64), String>>> {
+) -> Result<Option<HashMap<(u32, u64), Strl>>> {
     let Some(strls_offset) = metadata.strls_offset else {
         return Ok(None);
     };
@@ -734,11 +747,12 @@ fn load_strls(
             if data_type == 0x82 {
                 let mut buf = vec![0u8; len];
                 reader.read_exact(&mut buf)?;
-                let mut s = encoding::decode_string(&buf, encoding);
+                let mut s = String::new();
+                let had_errors = crate::text_utils::decode_field_into(&buf, encoding, &mut s);
                 while s.ends_with('\0') {
                     s.pop();
                 }
-                map.insert((v, o), s);
+                map.insert((v, o), (s, had_errors));
             } else {
                 reader.seek(SeekFrom::Current(len as i64))?;
             }
@@ -1095,7 +1109,7 @@ fn append_value_tagged(
     endian: Endian,
     rules: crate::stata::value::MissingRules,
     missing_string_as_null: bool,
-    strls: Option<&HashMap<(u32, u64), String>>,
+    strls: Option<&HashMap<(u32, u64), Strl>>,
     ds_format: u16,
     label_map: Option<&LabelMap>,
     encoding: &'static encoding_rs::Encoding,
@@ -1302,14 +1316,19 @@ mod strl_ref_tests {
 
 #[cfg(test)]
 mod read_str_tests {
-    use super::{read_str_into, StringScratch};
+    use super::{read_str_into, InvalidTextTally, StringScratch};
+
+    /// A tally for a read that collects no warnings.
+    fn no_tally() -> InvalidTextTally {
+        InvalidTextTally::new(None, 0, "", encoding_rs::UTF_8)
+    }
 
     #[test]
     fn strings_longer_in_utf8_are_decoded_whole() {
         // A str10 holding "Düsseldorf" in Windows-1252: 11 bytes in UTF-8.
         let field = b"D\xfcsseldorf";
         let encoding = encoding_rs::WINDOWS_1252;
-        let mut scratch = StringScratch::new(field.len());
+        let mut scratch = StringScratch::new(field.len(), no_tally());
         let s = read_str_into(field, encoding, Some(&mut scratch)).unwrap();
         assert_eq!(s, "Düsseldorf");
     }
@@ -1317,7 +1336,7 @@ mod read_str_tests {
     #[test]
     fn strings_stop_at_nul() {
         let encoding = encoding_rs::WINDOWS_1252;
-        let mut scratch = StringScratch::new(8);
+        let mut scratch = StringScratch::new(8, no_tally());
         let s = read_str_into(b"K\xf6ln\0x  ", encoding, Some(&mut scratch)).unwrap();
         assert_eq!(s, "Köln");
     }
@@ -1326,7 +1345,7 @@ mod read_str_tests {
     fn strings_keep_trailing_spaces() {
         // Stata pads with NULs, so spaces are part of the value.
         let encoding = encoding_rs::WINDOWS_1252;
-        let mut scratch = StringScratch::new(8);
+        let mut scratch = StringScratch::new(8, no_tally());
         let s = read_str_into(b"K\xf6ln  \0x", encoding, Some(&mut scratch)).unwrap();
         assert_eq!(s, "Köln  ");
     }

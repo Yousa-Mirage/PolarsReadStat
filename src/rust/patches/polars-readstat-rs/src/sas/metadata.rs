@@ -383,6 +383,8 @@ struct MetadataBuilder {
     column_name_entries: Vec<ColumnNameEntry>,
     column_attr_entries: Vec<ColumnAttrEntry>,
     format_label_entries: Vec<ColumnFormatLabelEntry>,
+    /// What building the metadata works around, for `Metadata::opened`.
+    opened: crate::Diagnostics,
 }
 
 #[derive(Default, Clone)]
@@ -453,6 +455,7 @@ impl MetadataBuilder {
             column_name_entries: Vec::new(),
             column_attr_entries: Vec::new(),
             format_label_entries: Vec::new(),
+            opened: crate::Diagnostics::new(),
         }
     }
 
@@ -867,8 +870,10 @@ impl MetadataBuilder {
 
     /// Labels keep leading spaces, like ReadStat (and so haven); names and
     /// formats don't (`trim_start`).
+    /// The text of `column` (0-based; `None` for the file label).
     fn extract_text_from_text_block(
         &self,
+        column: Option<usize>,
         text_idx: usize,
         offset: usize,
         length: usize,
@@ -882,6 +887,13 @@ impl MetadataBuilder {
         let idx = if text_idx < self.column_texts.len() {
             text_idx
         } else {
+            if length > 0 {
+                let kind = crate::WarningKind::ColumnTextOutOfRange;
+                match column {
+                    Some(column) => self.opened.warn(kind, column + 1),
+                    None => self.opened.add(kind, 1),
+                }
+            }
             self.column_texts.len().saturating_sub(1)
         };
         let text_bytes = &self.column_texts[idx];
@@ -929,6 +941,7 @@ impl MetadataBuilder {
             .take(column_count)
         {
             let name = self.extract_text_from_text_block(
+                Some(idx),
                 entry.text_idx,
                 entry.offset,
                 entry.length,
@@ -955,12 +968,14 @@ impl MetadataBuilder {
             .take(column_count)
         {
             let format = self.extract_text_from_text_block(
+                Some(idx),
                 entry.format_idx,
                 entry.format_offset,
                 entry.format_length,
                 true,
             )?;
             let label = self.extract_text_from_text_block(
+                Some(idx),
                 entry.label_idx,
                 entry.label_offset,
                 entry.label_length,
@@ -1004,9 +1019,13 @@ impl MetadataBuilder {
             .into_dataframe()
             .map_err(|e| Error::ParseError(e.to_string()))?;
         let file_label = match self.file_label_ref {
-            Some(r) => self.extract_text_from_text_block(r.idx, r.offset, r.length, false)?,
+            Some(r) => self.extract_text_from_text_block(None, r.idx, r.offset, r.length, false)?,
             None => String::new(),
         };
+
+        if let Some(kind) = encoding::unsupported_encoding(self.encoding_byte) {
+            self.opened.add(kind, 1);
+        }
 
         Ok(Metadata {
             compression: self.compression,
@@ -1024,6 +1043,7 @@ impl MetadataBuilder {
             encoding_byte: self.encoding_byte,
             page_index: Vec::new(),
             diagnostics: None,
+            opened: self.opened.take(),
         })
     }
 }

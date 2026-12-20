@@ -83,10 +83,11 @@ test_that("invalid UTF-8 in SPSS strings becomes U+FFFD and the rest is kept", {
   patch_file(path, "abcdef", as.raw(c(0x61, 0x62, 0xff, 0x64, 0x65, 0x66)))
   patch_file(path, "QQxyz", as.raw(c(0xe4, 0xb8, 0x78, 0x79, 0x7a)))
 
-  expect_equal(
-    read_ours(path),
-    data.frame(text = c("ab\ufffddef", "\ufffdxyz"))
+  expect_warning(
+    df <- read_ours(path),
+    class = "polarsreadstat_warning_invalid_text"
   )
+  expect_equal(df, data.frame(text = c("ab\ufffddef", "\ufffdxyz")))
 })
 
 test_that("a UTF-8 character cut off at the end of an SPSS string is dropped like haven", {

@@ -326,10 +326,25 @@ fn parse_value_labels(
     result
 }
 
-/// Parse one catalog block and return `(format_name, labels)` if non-empty.
-fn parse_block(data: &[u8], ctx: &Ctx) -> Option<(String, Vec<(CatalogKey, String)>)> {
+/// A catalog block, parsed.
+enum Block {
+    /// A format with no labels.
+    Empty,
+    /// A format's labels, `complete` unless the block ended before all of
+    /// those it records.
+    Labels {
+        name: String,
+        labels: Vec<(CatalogKey, String)>,
+        complete: bool,
+    },
+    /// Too short for what it records.
+    Unreadable,
+}
+
+/// Parse one catalog block.
+fn parse_block(data: &[u8], ctx: &Ctx) -> Block {
     if data.len() < 106 {
-        return None;
+        return Block::Unreadable;
     }
 
     let flags = r2(data, 2, ctx.bswap);
@@ -338,7 +353,7 @@ fn parse_block(data: &[u8], ctx: &Ctx) -> Option<(String, Vec<(CatalogKey, Strin
 
     let (label_count_cap, label_count_used) = if ctx.u64_mode {
         if data.len() < 58 + local_pad_base {
-            return None;
+            return Block::Unreadable;
         }
         (
             r8(data, 42 + local_pad_base, ctx.bswap) as usize,
@@ -346,7 +361,7 @@ fn parse_block(data: &[u8], ctx: &Ctx) -> Option<(String, Vec<(CatalogKey, Strin
         )
     } else {
         if data.len() < 46 + local_pad_base {
-            return None;
+            return Block::Unreadable;
         }
         (
             r4(data, 38 + local_pad_base, ctx.bswap) as usize,
@@ -374,19 +389,19 @@ fn parse_block(data: &[u8], ctx: &Ctx) -> Option<(String, Vec<(CatalogKey, Strin
     if has_long {
         let long_start = payload_off + eff_pad;
         if long_start + 32 > data.len() {
-            return None;
+            return Block::Unreadable;
         }
         name = decode(&data[long_start..long_start + 32], ctx.encoding_byte);
         eff_pad += 32;
     }
 
     if label_count_used == 0 {
-        return None;
+        return Block::Empty;
     }
 
     let vl_start = payload_off + eff_pad;
     if vl_start >= data.len() {
-        return None;
+        return Block::Unreadable;
     }
 
     let is_string = name.starts_with('$');
@@ -401,12 +416,15 @@ fn parse_block(data: &[u8], ctx: &Ctx) -> Option<(String, Vec<(CatalogKey, Strin
     );
 
     if labels.is_empty() {
-        return None;
+        return Block::Unreadable;
     }
 
     // Normalise: strip trailing dot(s), uppercase
-    let norm_name = name.trim_end_matches('.').to_uppercase();
-    Some((norm_name, labels))
+    Block::Labels {
+        name: name.trim_end_matches('.').to_uppercase(),
+        complete: labels.len() == label_count_used,
+        labels,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -422,9 +440,25 @@ pub fn read_sas7bcat(path: &Path) -> Result<CatalogMap> {
     read_sas7bcat_from_source(&LocalFileSource::new(path))
 }
 
+/// [`read_sas7bcat`], recording the blocks it can't read in full (which it
+/// skips, or keeps the labels read of) in `diagnostics`.
+pub fn read_sas7bcat_with_diagnostics(
+    path: &Path,
+    diagnostics: &crate::Diagnostics,
+) -> Result<CatalogMap> {
+    read_catalog(&LocalFileSource::new(path), Some(diagnostics))
+}
+
 /// Read a `.sas7bcat` catalog from any [`ReadSource`], e.g. an in-memory
 /// buffer or a caller-supplied remote-object backend.
 pub fn read_sas7bcat_from_source(source: &dyn ReadSource) -> Result<CatalogMap> {
+    read_catalog(source, None)
+}
+
+fn read_catalog(
+    source: &dyn ReadSource,
+    diagnostics: Option<&crate::Diagnostics>,
+) -> Result<CatalogMap> {
     let file = source.open_reader()?;
     let mut reader = BufReader::new(file);
 
@@ -501,17 +535,32 @@ pub fn read_sas7bcat_from_source(source: &dyn ReadSource) -> Result<CatalogMap> 
     // Pass 2: read and parse each block
     let mut catalog = CatalogMap::new();
     let pointers = ctx.block_pointers.clone();
+    let mut unreadable = 0;
 
     for bp in pointers {
         let start_page = (bp >> 32) as i64;
         let start_pos = (bp & 0xFFFF) as u16;
 
-        if let Ok(block) = read_block(&mut reader, start_page, start_pos, &ctx) {
-            if let Some((name, labels)) = parse_block(&block, &ctx) {
+        let block = match read_block(&mut reader, start_page, start_pos, &ctx) {
+            Ok(data) => parse_block(&data, &ctx),
+            Err(_) => Block::Unreadable,
+        };
+        match block {
+            Block::Empty => {}
+            Block::Labels {
+                name,
+                labels,
+                complete,
+            } => {
+                unreadable += usize::from(!complete);
                 catalog.entry(name).or_default().extend(labels);
             }
+            Block::Unreadable => unreadable += 1,
         }
     }
 
+    if let Some(diagnostics) = diagnostics {
+        diagnostics.add(crate::WarningKind::UnreadableCatalogBlocks, unreadable);
+    }
     Ok(catalog)
 }

@@ -133,11 +133,15 @@ pub fn readstat_batch_iter_with_offset(
             columns,
             offset,
             n_rows,
+            opts.diagnostics.clone(),
         )?,
         ReadStatFormat::Stata => {
-            let reader =
+            let mut reader =
                 crate::stata::reader::StataReader::open_with_encoding(path, opts.stata_encoding)
                     .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            if let Some(diagnostics) = &opts.diagnostics {
+                reader.set_diagnostics(diagnostics.clone());
+            }
             let iter = stata_batch_iter_with_reader(
                 &reader,
                 reader.source(),
@@ -157,6 +161,9 @@ pub fn readstat_batch_iter_with_offset(
         ReadStatFormat::Spss => {
             let mut reader = crate::spss::reader::SpssReader::open(path)
                 .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            if let Some(diagnostics) = &opts.diagnostics {
+                reader.set_diagnostics(diagnostics.clone());
+            }
             if opts.keep_user_missing {
                 reader.keep_user_missing();
             }
@@ -245,8 +252,11 @@ pub fn readstat_batch_iter_from_source_with_offset(
     let preserve_order = opts.preserve_order.unwrap_or(false);
     let iter: BatchIter = match format {
         ReadStatFormat::Sas => {
-            let reader = crate::sas::reader::Sas7bdatReader::open_source(source)
+            let mut reader = crate::sas::reader::Sas7bdatReader::open_source(source)
                 .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            if let Some(diagnostics) = &opts.diagnostics {
+                reader.set_diagnostics(diagnostics.clone());
+            }
             let col_indices = columns
                 .as_ref()
                 .map(|cols| resolve_sas_column_indices(&reader, cols))
@@ -276,13 +286,17 @@ pub fn readstat_batch_iter_from_source_with_offset(
             columns,
             offset,
             n_rows,
+            opts.diagnostics.clone(),
         )?,
         ReadStatFormat::Stata => {
-            let reader = crate::stata::reader::StataReader::open_source_with_encoding(
+            let mut reader = crate::stata::reader::StataReader::open_source_with_encoding(
                 source,
                 opts.stata_encoding,
             )
             .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            if let Some(diagnostics) = &opts.diagnostics {
+                reader.set_diagnostics(diagnostics.clone());
+            }
             let iter = stata_batch_iter_with_reader(
                 &reader,
                 reader.source(),
@@ -302,6 +316,9 @@ pub fn readstat_batch_iter_from_source_with_offset(
         ReadStatFormat::Spss => {
             let mut reader = crate::spss::reader::SpssReader::open_source(source)
                 .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            if let Some(diagnostics) = &opts.diagnostics {
+                reader.set_diagnostics(diagnostics.clone());
+            }
             if opts.keep_user_missing {
                 reader.keep_user_missing();
             }
@@ -416,4 +433,54 @@ fn resolve_sas_column_indices(
         indices.push(idx);
     }
     Ok(indices)
+}
+
+#[cfg(test)]
+mod diagnostics_tests {
+    use super::readstat_batch_iter;
+    use crate::{Diagnostics, ScanOptions, WarningKind, WarningReport};
+    use std::path::Path;
+    use std::sync::Arc;
+
+    /// A Stata 118 file holding Latin-1 text: all 151 values of its one
+    /// column have a byte that isn't valid UTF-8. In the R package's fixtures
+    /// (gitignored): None when they haven't been downloaded.
+    fn latin1_in_utf8_fixture() -> Option<std::path::PathBuf> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../tests/testthat/fixtures/stata/stata1_encoding_118.dta");
+        path.exists().then_some(path)
+    }
+
+    #[test]
+    fn invalid_text_is_counted_once_per_value_however_the_read_is_split() {
+        let Some(path) = latin1_in_utf8_fixture() else {
+            eprintln!("skipping: the fixtures haven't been downloaded");
+            return;
+        };
+        for (threads, chunk_size) in [(1, None), (1, Some(7)), (4, Some(7)), (4, Some(50))] {
+            let diagnostics = Arc::new(Diagnostics::new());
+            let opts = ScanOptions {
+                threads: Some(threads),
+                chunk_size,
+                diagnostics: Some(Arc::clone(&diagnostics)),
+                ..ScanOptions::default()
+            };
+            let batches = readstat_batch_iter(&path, Some(opts), None, None, None, None).unwrap();
+            let rows: usize = batches.map(|batch| batch.unwrap().height()).sum();
+            assert_eq!(rows, 151);
+            assert_eq!(
+                diagnostics.take(),
+                vec![WarningReport {
+                    kind: WarningKind::InvalidText {
+                        column: 0,
+                        name: "kreis1849".to_string(),
+                        encoding: "UTF-8",
+                    },
+                    count: 151,
+                    locations: Vec::new(),
+                }],
+                "{threads} threads, chunks of {chunk_size:?}"
+            );
+        }
+    }
 }

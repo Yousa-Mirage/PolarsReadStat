@@ -5,6 +5,9 @@ DataFrames
 FFFD
 Labelled
 LazyFrame
+MacArabic
+MacRoman
+MacUkrainian
 Polars
 PolarsReadStat
 Polars’

@@ -27,11 +27,17 @@ pub(crate) fn trim_padded_c_string(bytes: &[u8]) -> &[u8] {
 /// off at the end (what a writer leaves when it cuts a multi-byte character
 /// at the field's width) is dropped, and each other malformed sequence
 /// becomes U+FFFD. A BOM is text like any other: a field isn't a document.
-pub(crate) fn decode_field_into(bytes: &[u8], encoding: &'static Encoding, out: &mut String) {
+/// Returns whether there was such a malformed sequence (a cut-off last
+/// character isn't one).
+pub(crate) fn decode_field_into(
+    bytes: &[u8],
+    encoding: &'static Encoding,
+    out: &mut String,
+) -> bool {
     if encoding == encoding_rs::UTF_8 {
         if let Ok(s) = std::str::from_utf8(bytes) {
             out.push_str(s);
-            return;
+            return false;
         }
     }
     let mut decoder = encoding.new_decoder_without_bom_handling();
@@ -44,7 +50,8 @@ pub(crate) fn decode_field_into(bytes: &[u8], encoding: &'static Encoding, out: 
     // `last = false`: a sequence the input ends inside stays pending in the
     // decoder instead of becoming U+FFFD, and is dropped with it, as iconv's
     // EINVAL ("incomplete multibyte sequence"), which ReadStat accepts.
-    let _ = decoder.decode_to_string(bytes, out, false);
+    let (_, _, had_errors) = decoder.decode_to_string(bytes, out, false);
+    had_errors
 }
 
 /// [`decode_field_into`] into a new string.
@@ -56,7 +63,7 @@ pub(crate) fn decode_field(bytes: &[u8], encoding: &'static Encoding) -> String 
 
 #[cfg(test)]
 mod tests {
-    use super::decode_field;
+    use super::{decode_field, decode_field_into};
     use encoding_rs::{
         Encoding, BIG5, EUC_JP, EUC_KR, GB18030, GBK, SHIFT_JIS, UTF_8, WINDOWS_1252,
     };
@@ -131,5 +138,31 @@ mod tests {
     #[test]
     fn a_bom_is_kept_as_text() {
         assert_eq!(decode_field(b"\xef\xbb\xbfab", UTF_8), "\u{feff}ab");
+    }
+
+    /// Whether `bytes` had malformed sequences, decoded as `encoding`.
+    fn had_errors(bytes: &[u8], encoding: &'static Encoding) -> bool {
+        decode_field_into(bytes, encoding, &mut String::new())
+    }
+
+    #[test]
+    fn malformed_bytes_are_reported() {
+        assert!(had_errors(b"ab\xffdef", UTF_8));
+        assert!(had_errors(b"ab\xff", UTF_8));
+        assert!(had_errors(&[b'a', 0x81, 0x20, b'b'], GBK));
+    }
+
+    #[test]
+    fn whole_and_cut_off_text_is_not_reported() {
+        for encoding in MULTI_BYTE {
+            let text = encoded(&format!("ab{CHAR}"), encoding);
+            assert!(!had_errors(&text, encoding), "{}", encoding.name());
+            assert!(
+                !had_errors(&text[..text.len() - 1], encoding),
+                "{}",
+                encoding.name()
+            );
+        }
+        assert!(!had_errors(b"D\xfcsseldorf", WINDOWS_1252));
     }
 }

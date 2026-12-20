@@ -415,3 +415,37 @@ Changes:
     before the error when it fails). Unit tests in `diagnostics::tests` and
     `sas::data::corrupt_length_tests` (row numbers, sequential and
     parallel); R snapshot tests in `test-warnings.R`.
+
+32. More warnings through patch 31's channel, in the order they are
+    reported (the file's problems before its data's):
+    - `SasEncoding`: a SAS file's encoding code isn't a SAS encoding (read as
+      Windows-1252, as before), or is one `encoding_rs` lacks and
+      `sas/encoding.rs` substitutes another for (DOS/IBM code pages as
+      Windows-1252, Mac encodings as MacRoman, EUC-TW as Big5, ...;
+      `is_substitute`). Code 0, which SAS writes when it records none, isn't
+      warned about. Collected while opening (`MetadataBuilder::opened`, then
+      `Metadata::opened`) and merged into the diagnostics by
+      `Sas7bdatReader::set_diagnostics`. Also MACUKRAINE is now decoded as
+      x-mac-cyrillic (the Ukrainian variant in `encoding_rs`), not MacRoman.
+    - `ColumnTextOutOfRange`: a SAS column name, format or label (or the
+      file label) whose text block index is past the blocks, read from the
+      last one as before (ReadStat errors). Collected while opening, located
+      by column.
+    - `UnreadableCatalogBlocks`: catalog blocks `read_sas7bcat` skipped, or
+      parsed fewer labels of than they record (`Block` in `sas/catalog.rs`;
+      ReadStat errors); `read_sas7bcat_with_diagnostics` reports them.
+    - `InvalidText`: data values with malformed bytes, read as U+FFFD, by
+      column. `decode_field_into` (and SAS `decode_string_into`) now return
+      whether there were malformed bytes (a cut-off last character isn't
+      one); each string column of a batch has an `InvalidTextTally` (SAS
+      `DataFrameBuilder`, Stata `StringScratch`, SPSS `ColumnBuilder::Utf8`,
+      xpt `XptBatchBuilder`) that reports its count when dropped. Stata strL
+      values keep whether they had malformed bytes. The Stata and SPSS
+      readers get the diagnostics like SAS (`set_diagnostics`, carried in
+      their `Metadata`), xpt as an argument of `xpt_batch_iter`. Metadata
+      text (names, labels) isn't reported.
+    Unit tests in `diagnostics::tests`, `sas::encoding::tests`,
+    `text_utils::tests` and `readstat_stream::diagnostics_tests` (counts
+    however a read is split into batches and threads); R tests and snapshots
+    in `test-warnings.R`. No fixture warns except
+    `stata1_encoding_118.dta`, a Stata 118 file holding Latin-1 text.

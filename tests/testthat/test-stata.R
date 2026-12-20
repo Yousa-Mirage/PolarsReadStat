@@ -130,20 +130,18 @@ test_that("invalid bytes in Stata strings become U+FFFD (haven keeps the raw byt
   path <- fixture("stata", "stata1_encoding_118.dta")
   expected <- read_haven(path)
 
-  expect_not_equal(
-    read_ours(path),
-    expected
+  expect_warning(
+    df <- read_ours(path),
+    class = "polarsreadstat_warning_invalid_text"
   )
+  expect_not_equal(df, expected)
 
   # iconv() writes each invalid byte as "<xx>". (Its `sub` can't insert U+FFFD
   # directly: tests run in a C locale.)
   bytes_marked <- iconv(expected$kreis1849, "UTF-8", "UTF-8", sub = "byte")
   expected$kreis1849 <- gsub("<[0-9a-f]{2}>", "\uFFFD", bytes_marked)
 
-  expect_equal(
-    read_ours(path),
-    expected
-  )
+  expect_equal(df, expected)
 })
 
 test_that("Stata 102 and 103 files haven can't read match newer versions", {

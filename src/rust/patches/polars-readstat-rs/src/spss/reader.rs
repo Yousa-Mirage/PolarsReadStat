@@ -52,6 +52,12 @@ impl SpssReader {
         self.source.clone()
     }
 
+    /// Record the problems the reads of this reader work around in
+    /// `diagnostics`.
+    pub fn set_diagnostics(&mut self, diagnostics: std::sync::Arc<crate::Diagnostics>) {
+        self.metadata.diagnostics = Some(diagnostics);
+    }
+
     pub fn metadata(&self) -> &Metadata {
         &self.metadata
     }

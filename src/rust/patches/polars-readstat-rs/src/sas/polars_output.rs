@@ -21,6 +21,8 @@ pub struct DataFrameBuilder {
     /// fresh heap allocation per cell (most SAS files are dominated by narrow
     /// flag/code character columns, so per-cell allocation is the hot cost).
     str_scratch: String,
+    /// Character values with malformed bytes, a tally per column.
+    invalid_text: Vec<crate::diagnostics::InvalidTextTally>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -88,16 +90,8 @@ enum ColumnBuffer {
 
 impl DataFrameBuilder {
     pub fn new(metadata: &Metadata, capacity: usize) -> Self {
-        let columns_meta = metadata.columns.clone();
-        let buffers = columns_meta
-            .iter()
-            .map(|col| ColumnBuffer::with_capacity(kind_for_column(col), &col.name, capacity))
-            .collect();
-        Self {
-            columns_meta,
-            buffers,
-            str_scratch: String::new(),
-        }
+        let indices: Vec<usize> = (0..metadata.columns.len()).collect();
+        Self::new_with_columns(metadata, &indices, capacity)
     }
 
     pub fn new_with_columns(
@@ -113,10 +107,21 @@ impl DataFrameBuilder {
             .iter()
             .map(|col| ColumnBuffer::with_capacity(kind_for_column(col), &col.name, capacity))
             .collect();
+        let encoding = crate::encoding::get_encoding(metadata.encoding_byte);
+        let invalid_text = column_indices
+            .iter()
+            .zip(&columns_meta)
+            .map(|(&idx, col)| {
+                let is_text = matches!(kind_for_column(col), ColumnKind::Character);
+                let diagnostics = metadata.diagnostics.as_ref().filter(|_| is_text);
+                crate::diagnostics::InvalidTextTally::new(diagnostics, idx, &col.name, encoding)
+            })
+            .collect();
         Self {
             columns_meta,
             buffers,
             str_scratch: String::new(),
+            invalid_text,
         }
     }
 
@@ -215,12 +220,13 @@ impl DataFrameBuilder {
                         }
                     } else {
                         self.str_scratch.clear();
-                        crate::encoding::decode_string_into(
+                        let had_errors = crate::encoding::decode_string_into(
                             trimmed,
                             plan.encoding_byte,
                             plan.encoding,
                             &mut self.str_scratch,
                         );
+                        self.invalid_text[pos].record(had_errors);
                         if let ColumnBuffer::Character(b) = &mut self.buffers[pos] {
                             b.append_value(&self.str_scratch);
                         }

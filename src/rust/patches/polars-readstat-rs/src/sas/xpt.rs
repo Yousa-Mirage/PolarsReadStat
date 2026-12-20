@@ -1,3 +1,4 @@
+use crate::diagnostics::InvalidTextTally;
 use crate::sas::constants::{DATETIME_FORMATS, DATE_FORMATS, TIME_FORMATS};
 use crate::source::{LocalFileSource, ReadSeek, ReadSource};
 use polars::prelude::*;
@@ -605,10 +606,17 @@ struct XptBatchBuilder {
     columns: Vec<(XptColumn, ColKind)>,
     buffers: Vec<ColBuf>,
     missing_string_as_null: bool,
+    /// Character values with malformed bytes, a tally per column.
+    invalid_text: Vec<InvalidTextTally>,
 }
 
 impl XptBatchBuilder {
-    fn new(cols: &[(XptColumn, ColKind)], cap: usize, missing_string_as_null: bool) -> Self {
+    fn new(
+        cols: &[(XptColumn, ColKind)],
+        cap: usize,
+        missing_string_as_null: bool,
+        invalid_text: Vec<InvalidTextTally>,
+    ) -> Self {
         let columns: Vec<(XptColumn, ColKind)> = cols.to_vec();
         let buffers = columns
             .iter()
@@ -618,6 +626,7 @@ impl XptBatchBuilder {
             columns,
             buffers,
             missing_string_as_null,
+            invalid_text,
         }
     }
 
@@ -644,10 +653,16 @@ impl XptBatchBuilder {
                         } else {
                             match std::str::from_utf8(trimmed) {
                                 Ok(text) => b.append_value(text),
-                                Err(_) => b.append_value(crate::text_utils::decode_field(
-                                    trimmed,
-                                    encoding_rs::UTF_8,
-                                )),
+                                Err(_) => {
+                                    let mut text = String::new();
+                                    let had_errors = crate::text_utils::decode_field_into(
+                                        trimmed,
+                                        encoding_rs::UTF_8,
+                                        &mut text,
+                                    );
+                                    self.invalid_text[i].record(had_errors);
+                                    b.append_value(text);
+                                }
                             }
                         }
                     }
@@ -712,6 +727,10 @@ struct XptBatchIter {
     pending_blanks: usize,
     blank_row: Vec<u8>,
     done: bool,
+    /// Where to report character values with malformed bytes.
+    diagnostics: Option<Arc<crate::Diagnostics>>,
+    /// The columns' indices in the file.
+    col_indices: Vec<usize>,
 }
 
 impl XptBatchIter {
@@ -724,7 +743,17 @@ impl XptBatchIter {
         n_rows: Option<usize>,
         missing_string_as_null: bool,
         row_index_name: Option<String>,
+        diagnostics: Option<Arc<crate::Diagnostics>>,
     ) -> PolarsResult<Self> {
+        let col_indices = col_plan
+            .iter()
+            .map(|(col, _)| {
+                meta.columns
+                    .iter()
+                    .position(|c| c.row_offset == col.row_offset)
+                    .unwrap_or_default()
+            })
+            .collect();
         let file = source
             .open_reader()
             .map_err(|e| PolarsError::ComputeError(format!("XPT open: {e}").into()))?;
@@ -755,6 +784,8 @@ impl XptBatchIter {
             pending_blanks: 0,
             blank_row,
             done: false,
+            diagnostics,
+            col_indices,
         })
     }
 
@@ -764,7 +795,22 @@ impl XptBatchIter {
         }
 
         let take = self.batch_size.min(self.remaining);
-        let mut builder = XptBatchBuilder::new(&self.col_plan, take, self.missing_string_as_null);
+        let invalid_text = self
+            .col_plan
+            .iter()
+            .zip(&self.col_indices)
+            .map(|((col, kind), &idx)| {
+                let is_text = matches!(kind, ColKind::Character);
+                let diagnostics = self.diagnostics.as_ref().filter(|_| is_text);
+                InvalidTextTally::new(diagnostics, idx, &col.name, encoding_rs::UTF_8)
+            })
+            .collect();
+        let mut builder = XptBatchBuilder::new(
+            &self.col_plan,
+            take,
+            self.missing_string_as_null,
+            invalid_text,
+        );
         let mut row_buf = vec![0u8; self.row_length];
         let mut count = 0usize;
 
@@ -899,6 +945,7 @@ pub fn xpt_batch_iter(
     columns: Option<Vec<String>>,
     skip: usize,
     n_rows: Option<usize>,
+    diagnostics: Option<Arc<crate::Diagnostics>>,
 ) -> PolarsResult<Box<dyn Iterator<Item = PolarsResult<DataFrame>> + Send>> {
     let meta = read_xpt_metadata_from_source(source.as_ref())?;
     let col_plan = build_col_plan(&meta, columns.as_deref());
@@ -931,6 +978,7 @@ pub fn xpt_batch_iter(
                 Some(rows),
                 missing_string_as_null,
                 row_index_name.clone(),
+                diagnostics.clone(),
             )?
             .collect()
         };
@@ -953,6 +1001,7 @@ pub fn xpt_batch_iter(
         Some(total),
         missing_string_as_null,
         row_index_name,
+        diagnostics,
     )?;
     Ok(Box::new(iter))
 }
@@ -1002,7 +1051,8 @@ mod projection_tests {
 
     fn read(path: &Path, cols: Option<Vec<String>>) -> DataFrame {
         let src: Arc<dyn ReadSource> = Arc::new(crate::source::LocalFileSource::new(path));
-        let mut it = xpt_batch_iter(src, Some(1), true, None, true, None, cols, 0, None).unwrap();
+        let mut it =
+            xpt_batch_iter(src, Some(1), true, None, true, None, cols, 0, None, None).unwrap();
         it.next().unwrap().unwrap()
     }
 

@@ -24,7 +24,7 @@ pub fn read_metadata(
     encoding: Option<&str>,
 ) -> savvy::Result<ReadStatMetadata> {
     let opts = ScanOptions {
-        sas_catalog: options::read_catalog(catalog_file)?.map(Arc::new),
+        sas_catalog: options::read_catalog(catalog_file, None)?.map(Arc::new),
         stata_encoding: options::encoding(encoding)?,
         ..ScanOptions::default()
     };

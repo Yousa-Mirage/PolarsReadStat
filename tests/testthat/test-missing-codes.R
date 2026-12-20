@@ -17,10 +17,13 @@ test_that("missing_codes = TRUE adds the codes of the missing values haven keeps
 test_that("missing_codes = TRUE leaves the columns it adds codes for as they are", {
   for (file in intersect(differs_from_haven, haven_fixtures())) {
     path <- fixture(file)
-    without_codes <- read_ours(path)
+    # stata1_encoding_118.dta holds invalid text: see test-warnings.R.
+    without_codes <- without_invalid_text_warnings(read_ours(path))
 
     expect_equal(
-      read_ours(path, missing_codes = TRUE)[names(without_codes)],
+      without_invalid_text_warnings(
+        read_ours(path, missing_codes = TRUE)
+      )[names(without_codes)],
       without_codes
     )
   }

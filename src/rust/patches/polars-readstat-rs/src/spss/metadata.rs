@@ -300,6 +300,7 @@ pub fn read_metadata<R: Read + Seek>(reader: &mut R, header: &Header) -> Result<
         data_offset,
         encoding,
         value_labels: value_labels_out,
+        diagnostics: None,
     })
 }
 

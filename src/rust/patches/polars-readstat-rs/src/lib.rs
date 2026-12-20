@@ -18,7 +18,10 @@ pub use diagnostics::{Diagnostics, WarningKind, WarningReport};
 pub use source::{InMemorySource, LocalFileSource, ReadSeek, ReadSource};
 
 pub(crate) use sas::buffer;
-pub use sas::catalog::{read_sas7bcat, read_sas7bcat_from_source, CatalogKey, CatalogMap};
+pub use sas::catalog::{
+    read_sas7bcat, read_sas7bcat_from_source, read_sas7bcat_with_diagnostics, CatalogKey,
+    CatalogMap,
+};
 pub(crate) use sas::constants;
 pub(crate) use sas::data;
 pub(crate) use sas::decompressor;

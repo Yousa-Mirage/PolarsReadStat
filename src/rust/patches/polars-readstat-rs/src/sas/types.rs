@@ -143,4 +143,7 @@ pub struct Metadata {
     /// Where the data readers record the problems they work around; set by
     /// [`crate::Sas7bdatReader::set_diagnostics`].
     pub diagnostics: Option<std::sync::Arc<crate::Diagnostics>>,
+    /// What opening the file worked around, recorded in the reader's
+    /// diagnostics when it gets them.
+    pub opened: Vec<crate::WarningReport>,
 }
