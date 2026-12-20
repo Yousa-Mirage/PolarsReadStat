@@ -1,4 +1,4 @@
-# PolarsReadStat (development version)
+# PolarsReadStat 0.2.2
 
 - Reads warn when they can't be exact, once per kind of problem, where haven
   errors or reads silently (see "Warnings" in `?read_readstat`):
