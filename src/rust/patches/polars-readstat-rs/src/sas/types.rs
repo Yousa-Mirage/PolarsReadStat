@@ -140,4 +140,7 @@ pub struct Metadata {
     pub file_label: String,
     pub encoding_byte: u8,
     pub page_index: Vec<PageIndex>,
+    /// Where the data readers record the problems they work around; set by
+    /// [`crate::Sas7bdatReader::set_diagnostics`].
+    pub diagnostics: Option<std::sync::Arc<crate::Diagnostics>>,
 }

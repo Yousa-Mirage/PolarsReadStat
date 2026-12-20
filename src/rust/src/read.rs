@@ -1,7 +1,11 @@
 //! Decoding a file into batches with the schema they're exported with.
 
 use polars::prelude::{DataFrame, DataType, PolarsError, PolarsResult, Schema, TimeZone};
-use polars_readstat_rs::{ReadStatFormat, readstat_batch_iter_with_offset, readstat_schema};
+use std::sync::Arc;
+
+use polars_readstat_rs::{
+    Diagnostics, ReadStatFormat, ScanOptions, readstat_batch_iter_with_offset, readstat_schema,
+};
 
 use crate::error::ResultExt;
 use crate::options::{MISSING_CODES_SUFFIX, MissingCodes, ReadOptions};
@@ -10,13 +14,17 @@ use crate::options::{MISSING_CODES_SUFFIX, MissingCodes, ReadOptions};
 pub type Batches = Box<dyn Iterator<Item = PolarsResult<DataFrame>> + Send>;
 
 /// The batches of `path` and the schema of the selected columns, in the
-/// requested order.
+/// requested order. The read records its warnings in `diagnostics`.
 pub fn read_batches(
     path: &str,
     format: ReadStatFormat,
     opts: &ReadOptions,
+    diagnostics: Arc<Diagnostics>,
 ) -> savvy::Result<(Batches, Schema)> {
-    let scan = opts.scan_options()?;
+    let scan = ScanOptions {
+        diagnostics: Some(diagnostics),
+        ..opts.scan_options()?
+    };
     let mut batches = readstat_batch_iter_with_offset(
         path,
         Some(scan.clone()),

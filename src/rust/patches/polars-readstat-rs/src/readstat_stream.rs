@@ -99,8 +99,11 @@ pub fn readstat_batch_iter_with_offset(
     let preserve_order = opts.preserve_order.unwrap_or(false);
     let iter: BatchIter = match format {
         ReadStatFormat::Sas => {
-            let reader = crate::sas::reader::Sas7bdatReader::open(path)
+            let mut reader = crate::sas::reader::Sas7bdatReader::open(path)
                 .map_err(|e| PolarsError::ComputeError(e.to_string().into()))?;
+            if let Some(diagnostics) = &opts.diagnostics {
+                reader.set_diagnostics(diagnostics.clone());
+            }
             let col_indices = columns
                 .as_ref()
                 .map(|cols| resolve_sas_column_indices(&reader, cols))

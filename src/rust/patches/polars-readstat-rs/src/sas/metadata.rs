@@ -1023,6 +1023,7 @@ impl MetadataBuilder {
             file_label,
             encoding_byte: self.encoding_byte,
             page_index: Vec::new(),
+            diagnostics: None,
         })
     }
 }

@@ -451,3 +451,69 @@ set_sas_encoding <- function(path, code) {
   bytes[[71L]] <- as.raw(code)
   writeBin(bytes, path)
 }
+
+# Damage the compressed SAS file at `path` as a damaged file can be: the
+# subheader pointers of rows `rows` (1-based) record a length 0x3000 longer,
+# far longer than a row. Those with `cut` TRUE (recycled along `rows`) also
+# point at the page's last byte, so they can't be decoded. In the fixtures every row is a
+# compressed-row pointer, so the pointers in file order are the rows.
+corrupt_sas_row_lengths <- function(path, rows, cut = FALSE) {
+  bytes <- readBin(path, "raw", file.size(path))
+  little <- bytes[[38L]] == as.raw(1L)
+  int <- if (bytes[[33L]] == charToRaw("3")) 8L else 4L
+  align <- if (bytes[[36L]] == charToRaw("3")) 4L else 0L
+  # Integers of `n` bytes at 0-based offset `at`.
+  read_int <- function(at, n) {
+    b <- as.integer(bytes[at + seq_len(n)])
+    if (!little) {
+      b <- rev(b)
+    }
+    sum(b * 256^(seq_len(n) - 1L))
+  }
+  # `value` as the bytes of an integer of `n` bytes.
+  int_bytes <- function(n, value) {
+    b <- as.raw(value %/% 256^(seq_len(n) - 1L) %% 256)
+    if (little) b else rev(b)
+  }
+
+  header_length <- read_int(196L + align, 4L)
+  page_length <- read_int(200L + align, 4L)
+  pointers_at <- 4L * int + 8L
+  pointers <- numeric()
+  pages <- seq(header_length, length(bytes) - page_length, by = page_length)
+  for (page in pages) {
+    count <- read_int(page + pointers_at - 4L, 2L)
+    for (i in seq_len(count) - 1L) {
+      at <- page + pointers_at + i * 3L * int
+      flags <- bytes[at + 2L * int + 1:2]
+      if (identical(flags, as.raw(c(4L, 1L)))) {
+        pointers <- c(pointers, at)
+      }
+    }
+  }
+  stopifnot(length(pointers) == read_readstat_metadata(path)$n_rows)
+
+  cut <- rep_len(cut, length(rows))
+  for (i in seq_along(rows)) {
+    at <- pointers[[rows[[i]]]]
+    length_at <- at + int + seq_len(int)
+    bytes[length_at] <- int_bytes(int, read_int(at + int, int) + 0x3000)
+    if (cut[[i]]) {
+      bytes[at + seq_len(int)] <- int_bytes(int, page_length - 1L)
+    }
+  }
+  writeBin(bytes, path)
+  path
+}
+
+# Work in a temporary directory for the rest of the calling test, holding a
+# copy of the RLE-compressed SAS fixture whose rows `rows` have a corrupt
+# length (see `corrupt_sas_row_lengths()`), and return its name, relative to
+# that directory so that messages don't depend on where it is.
+local_corrupt_sas <- function(rows, cut = FALSE, env = parent.frame()) {
+  original <- normalizePath(fixture("sas", "data_pandas", "test2.sas7bdat"))
+  withr::local_dir(withr::local_tempdir(.local_envir = env), .local_envir = env)
+  path <- "corrupt.sas7bdat"
+  file.copy(original, path)
+  corrupt_sas_row_lengths(path, rows, cut = cut)
+}

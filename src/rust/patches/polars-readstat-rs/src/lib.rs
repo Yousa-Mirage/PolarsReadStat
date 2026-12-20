@@ -4,6 +4,7 @@
 //! It supports all format variants (32/64-bit, big/little endian) and
 //! all compression types (None, RLE, RDC).
 
+pub mod diagnostics;
 pub mod metadata_df;
 pub(crate) mod parallel;
 mod readstat_stream;
@@ -13,6 +14,7 @@ pub mod spss;
 pub mod stata;
 pub(crate) mod text_utils;
 
+pub use diagnostics::{Diagnostics, WarningKind, WarningReport};
 pub use source::{InMemorySource, LocalFileSource, ReadSeek, ReadSource};
 
 pub(crate) use sas::buffer;
@@ -167,6 +169,9 @@ pub struct ScanOptions {
     /// (UTF-8 from format 118, else Windows-1252, as formats before 118
     /// don't record theirs).
     pub stata_encoding: Option<&'static encoding_rs::Encoding>,
+    /// Where the read records the problems it works around (see
+    /// [`diagnostics`]); none are recorded without one.
+    pub diagnostics: Option<std::sync::Arc<Diagnostics>>,
 }
 
 impl Default for ScanOptions {
@@ -183,6 +188,7 @@ impl Default for ScanOptions {
             keep_user_missing: false,
             sas_catalog: None,
             stata_encoding: None,
+            diagnostics: None,
         }
     }
 }

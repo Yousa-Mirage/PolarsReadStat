@@ -401,3 +401,17 @@ Changes:
     `text_utils::tests` (UTF-8, GBK, GB18030, Big5, Shift_JIS, EUC-JP,
     EUC-KR); R tests: a cut-off GBK character in a Stata, SPSS and SAS file
     is read like haven.
+
+31. A warning channel (`src/diagnostics.rs`): `Diagnostics` collects
+    `WarningKind`s from any thread, keeping per kind the count and the first
+    5 locations (the smallest, so reports don't depend on threads), and
+    `take()` returns them as `WarningReport`s. A read gets one through
+    `ScanOptions::diagnostics` (default `None`: no warnings collected); the
+    SAS reader carries it in `Metadata::diagnostics`, so every `DataReader`,
+    parallel ones included, reports into it. The first kind is
+    `CorruptRowLength`: a compressed row read past its corrupt length
+    (patch 28), at its 1-based row in the file. Our crate passes it in from
+    R and raises the reports as classed cli warnings after the read (or
+    before the error when it fails). Unit tests in `diagnostics::tests` and
+    `sas::data::corrupt_length_tests` (row numbers, sequential and
+    parallel); R snapshot tests in `test-warnings.R`.

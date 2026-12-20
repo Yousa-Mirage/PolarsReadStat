@@ -237,7 +237,9 @@ read_impl <- function(
 
   stream <- nanoarrow::nanoarrow_allocate_array_stream()
 
-  rlang::try_fetch(
+  # The read's warnings, raised once its data is read (or failed to be).
+  read_warnings <- ReadWarnings$new()
+  df <- rlang::try_fetch(
     {
       readstat_to_arrow_stream(
         nanoarrow::nanoarrow_pointer_addr_chr(stream),
@@ -254,12 +256,16 @@ read_impl <- function(
           catalog_file = catalog_file,
           encoding = encoding,
           missing_codes = missing_codes
-        )
+        ),
+        read_warnings
       )
       polars::as_polars_series(stream)$struct$unnest()
     },
     error = function(cnd) {
+      warn_read(read_warnings$take(), path, call = call)
       cli::cli_abort("Can't read {.file {path}}.", parent = cnd, call = call)
     }
   )
+  warn_read(read_warnings$take(), path, call = call)
+  df
 }

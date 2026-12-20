@@ -258,6 +258,10 @@ impl<R: Read + Seek> DataReader<R> {
                      and the row's data decodes to only {written} bytes"
                 )));
             }
+            if let Some(diagnostics) = &self.metadata.diagnostics {
+                // `current_row` is this row's index in the file: it advances once it's read.
+                diagnostics.warn(crate::WarningKind::CorruptRowLength, self.current_row + 1);
+            }
         } else if length < row_length {
             // Truly compressed subheader: decompress into the reusable buffer.
             self.decompressor
@@ -1086,6 +1090,60 @@ mod corrupt_length_tests {
                 let df = df.unwrap_or_else(|e| panic!("{path:?} {mode}: {e}"));
                 assert!(df.equals_missing(&expected), "{path:?} {mode}");
             }
+        }
+    }
+
+    #[test]
+    fn compressed_row_with_a_corrupt_length_is_reported_with_its_row() {
+        let Some(files) = compressed_fixtures() else {
+            return;
+        };
+        for (path, compression) in files {
+            let (mut bytes, reader, ints) = open(&path, compression);
+            // Every row of the fixtures is a compressed row, so the pointers are the rows.
+            let pointers = row_pointers(&bytes, &reader, &ints);
+            assert_eq!(pointers.len(), reader.metadata().row_count, "{path:?}");
+            let index = pointers.len() / 2;
+            let row = &pointers[index];
+            ints.write(&mut bytes, row.length_at, row.length + 0x3000);
+
+            for parallel in [false, true] {
+                let mut reader = Sas7bdatReader::open_bytes(bytes.clone()).unwrap();
+                let diagnostics = std::sync::Arc::new(crate::Diagnostics::new());
+                reader.set_diagnostics(diagnostics.clone());
+                let read = reader.read();
+                let read = if parallel {
+                    read.with_n_threads(4)
+                        .with_chunk_size(3)
+                        .preserve_order(true)
+                } else {
+                    read.sequential()
+                };
+                read.finish().unwrap();
+                assert_eq!(
+                    diagnostics.take(),
+                    vec![crate::WarningReport {
+                        kind: crate::WarningKind::CorruptRowLength,
+                        count: 1,
+                        locations: vec![index + 1],
+                    }],
+                    "{path:?} parallel {parallel}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn intact_rows_report_nothing() {
+        let Some(files) = compressed_fixtures() else {
+            return;
+        };
+        for (path, compression) in files {
+            let (_, mut reader, _) = open(&path, compression);
+            let diagnostics = std::sync::Arc::new(crate::Diagnostics::new());
+            reader.set_diagnostics(diagnostics.clone());
+            reader.read().sequential().finish().unwrap();
+            assert_eq!(diagnostics.take(), Vec::new(), "{path:?}");
         }
     }
 

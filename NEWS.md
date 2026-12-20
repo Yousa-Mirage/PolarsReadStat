@@ -3,7 +3,9 @@
 - SAS formats from `.sas7bdat` files end in a period (`$6.`, `DATE.`,
   `BEST12.`) like haven 2.6.1 reports them now.
 - Compressed `.sas7bdat` files with a corrupt row length can now be read: the
-  row is decoded as SAS does, instead of the read failing.
+  row is decoded as SAS does, instead of the read failing, with a warning
+  (class `polarsreadstat_warning_corrupt_row_length`) naming the rows. All
+  read warnings have the class `polarsreadstat_warning`.
 - Invalid UTF-8 in SPSS strings becomes U+FFFD; the rest of the string is no
   longer dropped.
 - A multi-byte character cut off at the end of a string (as writers leave
