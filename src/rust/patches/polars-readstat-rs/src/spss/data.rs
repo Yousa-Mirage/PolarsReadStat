@@ -3,7 +3,7 @@ use crate::spss::error::{Error, Result};
 use crate::spss::types::{
     ColumnPlan as SpssColumnPlan, Endian, FormatClass, Header, Metadata, VarType,
 };
-use crate::text_utils::trim_trailing_pad;
+use crate::text_utils::{trim_trailing_pad, without_cut_off_char};
 use flate2::read::ZlibDecoder;
 use polars::prelude::*;
 use std::collections::HashSet;
@@ -1368,12 +1368,15 @@ fn append_value(
                 None
             };
             let s: &str = if encoding == encoding_rs::UTF_8 {
-                let slice = &raw[..end];
+                let slice = without_cut_off_char(&raw[..end]);
                 match std::str::from_utf8(slice) {
                     Ok(s) => s,
-                    Err(err) => {
-                        let valid = err.valid_up_to();
-                        std::str::from_utf8(&slice[..valid]).unwrap_or("")
+                    // Each other malformed sequence becomes U+FFFD and the rest is kept, as
+                    // with the other encodings below (and Stata and SAS text).
+                    Err(_) => {
+                        decode_buf.clear();
+                        decode_buf.push_str(&String::from_utf8_lossy(slice));
+                        decode_buf.as_str()
                     }
                 }
             } else {
@@ -1568,7 +1571,8 @@ fn compute_col_indicator(
             }
             let s: String = if encoding == encoding_rs::UTF_8 {
                 let filtered: Vec<u8> = buf[..end].iter().filter(|&&b| b != 0).copied().collect();
-                String::from_utf8_lossy(&filtered).into_owned()
+                // As the value itself is decoded, so it matches its missing values.
+                String::from_utf8_lossy(without_cut_off_char(&filtered)).into_owned()
             } else {
                 encoding
                     .decode_without_bom_handling(&buf[..end])

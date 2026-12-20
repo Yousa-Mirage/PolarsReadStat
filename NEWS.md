@@ -4,6 +4,8 @@
   `BEST12.`) like haven 2.6.1 reports them now.
 - Compressed `.sas7bdat` files with a corrupt row length can now be read: the
   row is decoded as SAS does, instead of the read failing.
+- Invalid UTF-8 in SPSS strings becomes U+FFFD; the rest of the string is no
+  longer dropped.
 
 # PolarsReadStat 0.2.1
 

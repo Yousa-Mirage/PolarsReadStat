@@ -374,3 +374,14 @@ Changes:
     at the page's last byte, so it can't fill the row, is an error.
 
     Verified: the corrupted files equal the originals; haven fails on both.
+
+29. Invalid UTF-8 in SPSS strings (`src/spss/data.rs`, the string decoder
+    of the data reader; `without_cut_off_char` in `src/text_utils.rs`): a
+    string was cut at its first malformed byte (`ab\xffdef` read as `ab`),
+    and one starting with a malformed byte became empty, so null. Now only a
+    character cut off at the end (a writer cutting a multi-byte character at
+    the field width, as in a fixture with Telugu text) is dropped, as
+    ReadStat (and so haven) does; each other malformed sequence becomes
+    U+FFFD and the rest is kept, as with the other SPSS encodings and with
+    Stata and SAS text (haven errors). Unit tests in `text_utils::tests`; R
+    tests in `test-spss.R`.

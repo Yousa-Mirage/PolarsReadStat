@@ -74,3 +74,37 @@ test_that("SPSS row counts the header doesn't record are counted for the metadat
     expect_identical(read_readstat_metadata(path)$n_rows, 5)
   }
 })
+
+test_that("invalid UTF-8 in SPSS strings becomes U+FFFD and the rest is kept", {
+  # haven errors ("Unable to convert string to the requested encoding").
+  path <- withr::local_tempfile(fileext = ".sav")
+  haven::write_sav(data.frame(text = c("abcdef", "QQxyz")), path)
+  # A byte that never starts a sequence, and a cut-off 3-byte sequence.
+  patch_file(path, "abcdef", as.raw(c(0x61, 0x62, 0xff, 0x64, 0x65, 0x66)))
+  patch_file(path, "QQxyz", as.raw(c(0xe4, 0xb8, 0x78, 0x79, 0x7a)))
+
+  expect_equal(
+    read_ours(path),
+    data.frame(text = c("ab\ufffddef", "\ufffdxyz"))
+  )
+})
+
+test_that("a UTF-8 character cut off at the end of an SPSS string is dropped like haven", {
+  # What a writer leaves when it cuts a multi-byte character at the field width.
+  path <- withr::local_tempfile(fileext = ".sav")
+  haven::write_sav(data.frame(text = c("abc\u4e2d", "xyz")), path)
+  patch_file(
+    path,
+    "abc\u4e2d",
+    as.raw(c(0x61, 0x62, 0x63, 0xe4, 0xb8, 0x20))
+  )
+
+  expect_equal(
+    read_haven(path),
+    data.frame(text = c("abc", "xyz"))
+  )
+  expect_equal(
+    read_ours(path),
+    read_haven(path)
+  )
+})
