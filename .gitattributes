@@ -1,5 +1,6 @@
-# Keep vendored and generated code out of GitHub's language statistics.
+# Keep vendored, generated and test code out of GitHub's language statistics.
 src/rust/patches/polars-readstat-rs/** linguist-vendored
 R/000-wrappers.R linguist-generated
 src/init.c linguist-generated
 src/rust/api.h linguist-generated
+tests/** linguist-detectable=false
