@@ -9,7 +9,7 @@ Authors@R:
 Description: Reads 'SAS', 'Stata' and 'SPSS' files into 'Polars' DataFrames
     using a multi-threaded Rust parser.
 License: MIT + file LICENSE
-URL: https://yousa-mirage.github.io/PolarsReadStat/,
+URL: https://polarsreadstat.yousa-mirage.com/,
     https://github.com/Yousa-Mirage/PolarsReadStat
 BugReports: https://github.com/Yousa-Mirage/PolarsReadStat/issues
 Config/roxygen2/version: 8.1.2
