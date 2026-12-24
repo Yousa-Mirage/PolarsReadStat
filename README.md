@@ -94,7 +94,7 @@ install.packages(
 You can also install from source with [pak](https://pak.r-lib.org/):
 
 ``` r
-pak::pak("Yousa-Mirage/jiebaRS")
+pak::pak("Yousa-Mirage/polarsreadstat")
 ```
 
 > **Note:** Building from source requires Rust tool chain to compile the
