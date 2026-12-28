@@ -453,7 +453,7 @@ fn read_por_header<R: Read>(stream: &mut PorStream<R>) -> Result<PorMetadata> {
     loop {
         let tag = stream.read_char()?;
         match tag {
-            b'1' | b'2' | b'3' => {
+            b'1'..=b'3' => {
                 // product/author/sub-product ID strings
                 let _ = stream.read_string_field()?;
             }
