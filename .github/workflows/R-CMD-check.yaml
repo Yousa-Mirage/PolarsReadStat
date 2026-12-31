@@ -1,5 +1,5 @@
 # R CMD check on macOS, Windows and Linux, with the test fixtures downloaded
-# once per fixtures commit and cached.
+# once per version of them and cached.
 on:
   push:
     branches: [main, master]
@@ -28,6 +28,7 @@ jobs:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
       NOT_CRAN: true
+      POLARSREADSTAT_REQUIRE_FIXTURES: true
 
     steps:
       - uses: actions/checkout@v7

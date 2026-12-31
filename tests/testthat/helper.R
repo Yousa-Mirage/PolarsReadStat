@@ -1,6 +1,13 @@
+# The path of the fixture `...`. Without it, the test is skipped, or fails if
+# the fixtures are required.
 fixture <- function(...) {
   path <- file.path(fixtures_dir(), ...)
-  skip_if_not(file.exists(path), "fixtures not available")
+  if (!file.exists(path)) {
+    if (fixtures_required()) {
+      stop("There is no fixture '", path, "'.", call. = FALSE)
+    }
+    skip("fixtures not available")
+  }
   path
 }
 

@@ -30,7 +30,7 @@ build:
 test:
     TESTTHAT_CPUS=4 Rscript -e "devtools::test(reporter = 'summary')"
 
-# Download the test fixtures from upstream
+# Download the test fixtures
 fixtures:
     @Rscript tools/download-fixtures.R
 
