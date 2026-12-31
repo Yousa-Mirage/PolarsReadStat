@@ -18,11 +18,12 @@ Breaking changes:
   | `read_sav()`, `read_por()`, `read_spss()` | `read_sav_polars()`, `read_por_polars()`, `read_spss_polars()` |
   | `read_readstat_metadata()` | `read_metadata()` |
 
-  Their arguments and defaults are the same. If you load `haven` or `ferry`, too,
+  Their arguments and defaults are the same, but those after `path` must be
+  named, such as `col_select = "id"`. If you load `haven` or `ferry`, too,
   the old names still work, but are theirs, which return tibbles.
 - `read_metadata()` and `read_dta_metadata()` etc. are the functions of `ferry`.
   They return `ferry_metadata` instead of `readstat_metadata` objects, with the
-  same contents, and their arguments after `path` must be named.
+  same contents. Their arguments after `path` must be named, too.
 - Warnings have the classes of `ferry`: `ferry_warning` and
   `ferry_warning_<problem>` instead of `polarsreadstat_warning` and
   `polarsreadstat_warning_<problem>`. `sas_encoding` is now

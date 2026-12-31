@@ -25,6 +25,19 @@ test_that("arguments are checked before reading, naming the function called", {
   )
 })
 
+test_that("arguments after path must be named", {
+  local_fixtures_dir()
+
+  expect_snapshot(
+    {
+      read_data_polars("stata/sample.dta", "col_1")
+      read_dta_polars("stata/sample.dta", "col_1")
+      read_data_polars("stata/sample.dta", nmax = 10)
+    },
+    error = TRUE
+  )
+})
+
 test_that("reader failures name the file and keep the cause", {
   withr::local_dir(withr::local_tempdir())
   file.create("empty.dta")

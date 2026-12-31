@@ -13,6 +13,7 @@
 \usage{
 read_data_polars(
   path,
+  ...,
   col_select = NULL,
   skip = 0,
   n_max = NULL,
@@ -42,6 +43,10 @@ read_spss_polars(path, ...)
 }
 \arguments{
 \item{path}{Path to the file.}
+
+\item{...}{The arguments after \code{path} must be named, such as \code{n_max = 10}.
+In \code{read_data_polars()}, \code{...} must be empty; the functions for one format
+take the other arguments of \code{read_data_polars()} here.}
 
 \item{col_select}{Character vector of column names to read, in the order
 they should appear. \code{NULL} (default) reads all columns.}
@@ -83,8 +88,6 @@ physical core.}
 \item{format}{One of \code{"sas"}, \code{"xpt"}, \code{"stata"}, \code{"spss"} (\code{.sav}, \code{.zsav})
 or \code{"por"} (SPSS portable). \code{NULL} (default) detects it from the
 extension.}
-
-\item{...}{Passed on to \code{read_data_polars()}.}
 }
 \value{
 A Polars DataFrame.

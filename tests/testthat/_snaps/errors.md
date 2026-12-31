@@ -80,6 +80,32 @@
       Error in `read_data_polars()`:
       ! `col_select` can't name a column more than once.
 
+# arguments after path must be named
+
+    Code
+      read_data_polars("stata/sample.dta", "col_1")
+    Condition
+      Error in `read_data_polars()`:
+      ! `...` must be empty.
+      x Problematic argument:
+      * ..1 = "col_1"
+      i Did you forget to name an argument?
+    Code
+      read_dta_polars("stata/sample.dta", "col_1")
+    Condition
+      Error in `read_dta_polars()`:
+      ! `...` must be empty.
+      x Problematic argument:
+      * ..1 = "col_1"
+      i Did you forget to name an argument?
+    Code
+      read_data_polars("stata/sample.dta", nmax = 10)
+    Condition
+      Error in `read_data_polars()`:
+      ! `...` must be empty.
+      x Problematic argument:
+      * nmax = 10
+
 # reader failures name the file and keep the cause
 
     Code

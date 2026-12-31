@@ -117,6 +117,9 @@
 #' `ferry_warning_times_out_of_range`, for times that Polars has no value for.
 #'
 #' @param path Path to the file.
+#' @param ... The arguments after `path` must be named, such as `n_max = 10`.
+#'   In `read_data_polars()`, `...` must be empty; the functions for one format
+#'   take the other arguments of `read_data_polars()` here.
 #' @param col_select Character vector of column names to read, in the order
 #'   they should appear. `NULL` (default) reads all columns.
 #' @param skip Number of rows to skip before reading.
@@ -151,6 +154,7 @@
 #' @export
 read_data_polars <- function(
   path,
+  ...,
   col_select = NULL,
   skip = 0,
   n_max = NULL,
@@ -165,6 +169,7 @@ read_data_polars <- function(
 ) {
   read_impl(
     path,
+    ...,
     col_select = col_select,
     skip = skip,
     n_max = n_max,
@@ -180,37 +185,30 @@ read_data_polars <- function(
 }
 
 #' @rdname read_data_polars
-#' @param ... Passed on to `read_data_polars()`.
 #' @export
 read_dta_polars <- function(path, ...) read_impl(path, ..., format = "stata")
 
 #' @rdname read_data_polars
-#' @param ... Passed on to `read_data_polars()`.
 #' @export
 read_sas_polars <- function(path, ...) read_impl(path, ..., format = "sas")
 
 #' @rdname read_data_polars
-#' @param ... Passed on to `read_data_polars()`.
 #' @export
 read_xpt_polars <- function(path, ...) read_impl(path, ..., format = "xpt")
 
 #' @rdname read_data_polars
-#' @param ... Passed on to `read_data_polars()`.
 #' @export
 read_sav_polars <- function(path, ...) read_impl(path, ..., format = "spss")
 
 #' @rdname read_data_polars
-#' @param ... Passed on to `read_data_polars()`.
 #' @export
 read_por_polars <- function(path, ...) read_impl(path, ..., format = "por")
 
 #' @rdname read_data_polars
-#' @param ... Passed on to `read_data_polars()`.
 #' @export
 read_stata_polars <- function(path, ...) read_impl(path, ..., format = "stata")
 
 #' @rdname read_data_polars
-#' @param ... Passed on to `read_data_polars()`.
 #' @export
 read_spss_polars <- function(path, ...) {
   # `spss_format()` is evaluated by ferry, after it has checked `path`.
@@ -222,6 +220,7 @@ read_spss_polars <- function(path, ...) {
 # called, so errors and warnings name it.
 read_impl <- function(
   path,
+  ...,
   col_select = NULL,
   skip = 0,
   n_max = NULL,
@@ -235,6 +234,8 @@ read_impl <- function(
   format = NULL,
   call = rlang::caller_env()
 ) {
+  rlang::check_dots_empty(call = call)
+
   check_col_select(col_select, call = call)
   check_bool(empty_string_as_null, call = call)
 
