@@ -32,7 +32,7 @@ knitr::opts_chunk$set(
 
 </div>
 
-`polarsreadstat` reads SAS, Stata and SPSS data files into [Polars](https://github.com/pola-rs/r-polars) DataFrames, typically **more than 10 times faster** than [`haven`](https://haven.tidyverse.org) reads them into tibbles.
+`polarsreadstat` reads SAS, Stata and SPSS data files into [Polars](https://github.com/pola-rs/r-polars) DataFrames, typically **more than 20 times faster** than [`haven`](https://haven.tidyverse.org) reads them into tibbles.
 
 The files are read by [`ferry`](https://ferry.yousa-mirage.com/), which parses them in Rust, on several threads, and is tested against `haven` on over 1,200 data files. If you want tibbles, use `ferry` itself.
 
@@ -58,7 +58,7 @@ read_data_polars(path)
 
 ### Install from R-universe or R-multiverse
 
-Install `polarsreadstat` from [R-universe](https://yousa-mirage.r-universe.dev) or [R-multiverse](https://community.r-multiverse.org), which have binaries of it, `ferry` and `polars` for Windows, macOS and Ubuntu:
+Install `polarsreadstat` from [R-universe](https://yousa-mirage.r-universe.dev) or [R-multiverse](https://community.r-multiverse.org), which have binaries of it, `ferry` and `polars` for Windows, macOS and Ubuntu 24.04:
 
 ``` r
 install.packages(
@@ -87,8 +87,6 @@ pak::pak("Yousa-Mirage/PolarsReadStat")
 ## Usage
 
 `read_data_polars()` picks the reader from the file extension automatically; `read_dta_polars()`, `read_sas_polars()`, `read_xpt_polars()`, `read_sav_polars()` and `read_por_polars()` read one format whatever the extension. As in `haven`, `read_stata_polars()` is `read_dta_polars()`, and `read_spss_polars()` reads `.sav`, `.zsav` and `.por` files automatically.
-
-As their names end in `_polars`, you can load `haven` or `ferry` as well without conflicts.
 
 ```{r}
 read_spss_polars(path)
@@ -263,7 +261,7 @@ knitr::kable(table, align = "lrrrrr")
 
 `randhrs1992_2022v1` is a real survey with thousands of labelled variables; the other files were written by `haven`. See [`bench/`](https://github.com/Yousa-Mirage/PolarsReadStat/tree/main/bench) for what is in them and how they were timed.
 
-Text takes more memory in Polars than in R, 16 bytes for each value instead of 8: reading `randhrs1992_2022v1` takes up to `r round(subset(first, startsWith(dataset, "randhrs") & reader == "polarsreadstat")$memory_mb / 1024)` GB, and `r round(subset(first, startsWith(dataset, "randhrs") & reader == "haven")$memory_mb / 1024)` GB with `haven`. If that is too much, select the columns you need with `col_select`, or use `value_labels = FALSE`.
+Text takes more memory in Polars than in R, so reading `randhrs1992_2022v1` takes up to `r round(subset(first, startsWith(dataset, "randhrs") & reader == "polarsreadstat")$memory_mb / 1024)` GB, and `r round(subset(first, startsWith(dataset, "randhrs") & reader == "haven")$memory_mb / 1024)` GB with `haven`. If that is too much, select the columns you need with `col_select`, or use `value_labels = FALSE`.
 
 ## Acknowledgements
 

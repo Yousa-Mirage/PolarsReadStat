@@ -22,7 +22,7 @@ MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.or
 
 `polarsreadstat` reads SAS, Stata and SPSS data files into
 [Polars](https://github.com/pola-rs/r-polars) DataFrames, typically
-**more than 10 times faster** than
+**more than 20 times faster** than
 [`haven`](https://haven.tidyverse.org) reads them into tibbles.
 
 The files are read by [`ferry`](https://ferry.yousa-mirage.com/), which
@@ -81,7 +81,7 @@ read_data_polars(path)
 Install `polarsreadstat` from
 [R-universe](https://yousa-mirage.r-universe.dev) or
 [R-multiverse](https://community.r-multiverse.org), which have binaries
-of it, `ferry` and `polars` for Windows, macOS and Ubuntu:
+of it, `ferry` and `polars` for Windows, macOS and Ubuntu 24.04:
 
 ``` r
 install.packages(
@@ -119,9 +119,6 @@ automatically; `read_dta_polars()`, `read_sas_polars()`,
 one format whatever the extension. As in `haven`, `read_stata_polars()`
 is `read_dta_polars()`, and `read_spss_polars()` reads `.sav`, `.zsav`
 and `.por` files automatically.
-
-As their names end in `_polars`, you can load `haven` or `ferry` as well
-without conflicts.
 
 ``` r
 read_spss_polars(path)
@@ -352,10 +349,10 @@ variables; the other files were written by `haven`. See
 [`bench/`](https://github.com/Yousa-Mirage/PolarsReadStat/tree/main/bench)
 for what is in them and how they were timed.
 
-Text takes more memory in Polars than in R, 16 bytes for each value
-instead of 8: reading `randhrs1992_2022v1` takes up to 12 GB, and 7 GB
-with `haven`. If that is too much, select the columns you need with
-`col_select`, or use `value_labels = FALSE`.
+Text takes more memory in Polars than in R, so reading
+`randhrs1992_2022v1` takes up to 12 GB, and 7 GB with `haven`. If that
+is too much, select the columns you need with `col_select`, or use
+`value_labels = FALSE`.
 
 ## Acknowledgements
 
