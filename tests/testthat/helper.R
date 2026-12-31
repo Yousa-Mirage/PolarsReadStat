@@ -337,7 +337,7 @@ differs_from_haven <- c(
 without_invalid_text_warnings <- function(expr) {
   withCallingHandlers(
     expr,
-    polarsreadstat_warning_invalid_text = function(w) {
+    ferry_warning_invalid_text = function(w) {
       invokeRestart("muffleWarning")
     }
   )

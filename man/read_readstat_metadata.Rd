@@ -50,12 +50,13 @@ or \code{NULL} (default), as for \code{\link[=read_readstat]{read_readstat()}}.}
 \item{...}{Passed on to \code{read_readstat_metadata()}.}
 }
 \value{
-A \code{readstat_metadata} object: a list with
+A \code{readstat_metadata} object, which is also a \code{ferry_metadata} one: a
+list with
 \itemize{
 \item \code{format}: the file format, as for the \code{format} argument.
 \item \code{n_rows}: the number of rows \code{\link[=read_readstat]{read_readstat()}} returns (for SAS, rows
 marked as deleted aren't counted), or \code{NA} if the file doesn't record it
-(SAS transport and SPSS portable files). For SPSS files whose header
+(SPSS portable and some SAS transport files). For SPSS files whose header
 doesn't record it, the rows are counted, which reads the whole file.
 \item \code{label}: the label of the whole dataset, or \code{NA}.
 \item \code{encoding}: the character encoding the file's text is read in (for
@@ -82,7 +83,7 @@ its missing range as \code{c(low, high)} (\code{-Inf} and \code{Inf} for \code{L
 \description{
 \code{read_readstat_metadata()} reads what a file says about its data (variable
 labels, display formats, value labels, user-defined missing values) without
-reading the data itself.
+reading the data itself, with \code{\link[ferry:read_metadata]{ferry::read_metadata()}}.
 }
 \details{
 \code{read_readstat_metadata()} will detect the format from the file extension,

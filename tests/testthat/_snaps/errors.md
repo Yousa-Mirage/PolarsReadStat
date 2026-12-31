@@ -39,11 +39,6 @@
       Error in `read_readstat()`:
       ! `n_max` must be a non-negative whole number, not 1.5.
     Code
-      read_readstat("data.dta", n_max = Inf)
-    Condition
-      Error in `read_readstat()`:
-      ! `n_max` must be a non-negative whole number, not Inf.
-    Code
       read_readstat("data.dta", value_labels = NA)
     Condition
       Error in `read_readstat()`:
@@ -91,9 +86,8 @@
       read_sav("empty.dta")
     Condition
       Error in `read_sav()`:
-      ! Can't read 'empty.dta'.
-      Caused by error:
-      ! IO error: failed to fill whole buffer
+      ! 'empty.dta' ends too early.
+      i It may be damaged, or not have been copied or downloaded completely.
 
 # an unknown column in col_select is an R error naming it
 
@@ -101,9 +95,8 @@
       read_readstat("stata/sample.dta", col_select = "no_such_column")
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'stata/sample.dta'.
-      Caused by error:
-      ! not found: no_such_column
+      ! `col_select` names a column that isn't in 'stata/sample.dta': "no_such_column".
+      i The file has 173 columns: "col_1", "col_2", "ser_year", ..., "col_171", and "col_172".
 
 # a corrupt file is an R error, not a crash
 
@@ -111,9 +104,8 @@
       read_readstat("sas/data/invalid_magic_number.err", format = "sas")
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'sas/data/invalid_magic_number.err'.
-      Caused by error:
-      ! Invalid magic number in file header
+      ! 'sas/data/invalid_magic_number.err' isn't a SAS data file.
+      i It may have the wrong extension, or be damaged.
 
 # metadata reader failures name the file and keep the cause
 
@@ -132,9 +124,8 @@
       read_readstat_metadata("empty.dta")
     Condition
       Error in `read_readstat_metadata()`:
-      ! Can't read 'empty.dta'.
-      Caused by error:
-      ! IO error: failed to fill whole buffer
+      ! 'empty.dta' ends too early.
+      i It may be damaged, or not have been copied or downloaded completely.
 
 # metadata errors name the metadata reader called and suggest the others
 
@@ -149,9 +140,8 @@
       read_sav_metadata("empty.dta")
     Condition
       Error in `read_sav_metadata()`:
-      ! Can't read 'empty.dta'.
-      Caused by error:
-      ! IO error: failed to fill whole buffer
+      ! 'empty.dta' ends too early.
+      i It may be damaged, or not have been copied or downloaded completely.
     Code
       read_stata_metadata("missing.dta")
     Condition
@@ -201,16 +191,14 @@
       read_readstat(data, catalog_file = not_catalog)
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'sas/haven/hadley.sas7bdat'.
-      Caused by error:
-      ! can't read the SAS format catalog: Invalid magic number in file header
+      ! 'stata/sample.dta' isn't a SAS format catalog.
+      i It may have the wrong extension, or be damaged.
     Code
       read_readstat_metadata(data, catalog_file = not_catalog)
     Condition
       Error in `read_readstat_metadata()`:
-      ! Can't read 'sas/haven/hadley.sas7bdat'.
-      Caused by error:
-      ! can't read the SAS format catalog: Invalid magic number in file header
+      ! 'stata/sample.dta' isn't a SAS format catalog.
+      i It may have the wrong extension, or be damaged.
 
 # encoding must be a known encoding and go with a Stata file
 
@@ -271,11 +259,15 @@
     Condition
       Error in `read_readstat()`:
       ! `missing_codes` can't name a column more than once.
+
+# missing_codes can only name columns in col_select
+
     Code
-      read_readstat("data.dta", col_select = "a", missing_codes = c("b", "c"))
+      read_readstat("stata/missing_test.dta", col_select = "var1", missing_codes = c(
+        "var2", "var3"))
     Condition
       Error in `read_readstat()`:
-      ! `missing_codes` names columns not in `col_select`: "b" and "c".
+      ! `missing_codes` names columns not in `col_select`: "var2" and "var3".
 
 # missing_codes doesn't go with transport and portable files or user_na
 
@@ -294,7 +286,7 @@
     Condition
       Error in `read_sav()`:
       ! `missing_codes` can't be used with `user_na = TRUE`.
-      i With `user_na = TRUE`, user-defined missing values are kept as values, not null.
+      i With `user_na = TRUE`, user-defined missing values are values, not `NA`.
 
 # missing_codes naming a column that isn't in the file is an R error naming it
 
@@ -302,9 +294,8 @@
       read_readstat("stata/missing_test.dta", missing_codes = "no_such_column")
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'stata/missing_test.dta'.
-      Caused by error:
-      ! `missing_codes` names column "no_such_column", which doesn't exist
+      ! `missing_codes` names a column that isn't in 'stata/missing_test.dta': "no_such_column".
+      i The file has 9 columns: "var1", "var2", "var3", ..., "var8", and "var9".
 
 # missing_codes naming a column that can't have missing values is an R error
 
@@ -312,9 +303,8 @@
       read_readstat("stata/sample.dta", missing_codes = "col_21")
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'stata/sample.dta'.
-      Caused by error:
-      ! `missing_codes` names column "col_21", which can't have special or user-defined missing values: only numeric Stata and SAS columns and SPSS columns with user-defined missing values can
+      ! `missing_codes` names a column that can't have codes of missing values: "col_21".
+      i Only numeric columns can.
 
 # missing_codes is an R error when the file has a column named like a codes column
 
@@ -322,7 +312,6 @@
       read_readstat("data.dta", missing_codes = TRUE)
     Condition
       Error in `read_readstat()`:
-      ! Can't read 'data.dta'.
-      Caused by error:
-      ! can't add column 'x_missing' for the missing values of 'x': the file already has a column of that name
+      ! `missing_codes` can't add a column "x_missing" for "x": 'data.dta' already has one of that name.
+      i Name the columns to add codes for, without "x".
 

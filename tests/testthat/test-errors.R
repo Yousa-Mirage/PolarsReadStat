@@ -12,7 +12,6 @@ test_that("arguments are checked before reading, naming the function called", {
       read_readstat("data.dta", format = "stat")
       read_readstat("data.dta", skip = -1)
       read_readstat("data.dta", n_max = 1.5)
-      read_readstat("data.dta", n_max = Inf)
       read_readstat("data.dta", value_labels = NA)
       read_readstat("data.dta", empty_string_as_null = "yes")
       read_readstat("data.dta", user_na = NA)
@@ -139,8 +138,20 @@ test_that("missing_codes must be TRUE, FALSE or selected column names", {
       read_readstat("data.dta", missing_codes = character())
       read_readstat("data.dta", missing_codes = c("a", NA))
       read_readstat("data.dta", missing_codes = c("a", "a"))
-      read_readstat("data.dta", col_select = "a", missing_codes = c("b", "c"))
     },
+    error = TRUE
+  )
+})
+
+test_that("missing_codes can only name columns in col_select", {
+  local_fixtures_dir()
+
+  expect_snapshot(
+    read_readstat(
+      "stata/missing_test.dta",
+      col_select = "var1",
+      missing_codes = c("var2", "var3")
+    ),
     error = TRUE
   )
 })

@@ -2,7 +2,7 @@
 #'
 #' `read_readstat_metadata()` reads what a file says about its data (variable
 #' labels, display formats, value labels, user-defined missing values) without
-#' reading the data itself.
+#' reading the data itself, with [ferry::read_metadata()].
 #'
 #' `read_readstat_metadata()` will detect the format from the file extension,
 #' while `read_dta_metadata()`, `read_sas_metadata()`, `read_xpt_metadata()`,
@@ -15,12 +15,13 @@
 #'   display format the catalog defines.
 #' @param encoding ***Only for Stata files.*** The text encoding of a Stata file,
 #'   or `NULL` (default), as for [read_readstat()].
-#' @returns A `readstat_metadata` object: a list with
+#' @returns A `readstat_metadata` object, which is also a `ferry_metadata` one: a
+#'   list with
 #'
 #'   * `format`: the file format, as for the `format` argument.
 #'   * `n_rows`: the number of rows [read_readstat()] returns (for SAS, rows
 #'     marked as deleted aren't counted), or `NA` if the file doesn't record it
-#'     (SAS transport and SPSS portable files). For SPSS files whose header
+#'     (SPSS portable and some SAS transport files). For SPSS files whose header
 #'     doesn't record it, the rows are counted, which reads the whole file.
 #'   * `label`: the label of the whole dataset, or `NA`.
 #'   * `encoding`: the character encoding the file's text is read in (for
@@ -111,12 +112,13 @@ read_stata_metadata <- function(path, ...) {
 #' @param ... Passed on to `read_readstat_metadata()`.
 #' @export
 read_spss_metadata <- function(path, ...) {
-  check_path(path)
-  metadata_impl(path, ..., format = spss_format(path, suffix = "_metadata"))
+  # As in `read_spss()`.
+  metadata_impl(path, ..., format = spss_format(path, "_metadata"))
 }
 
-# Shared body of the exported metadata readers. `call` is the exported
-# function the user called, so errors name it.
+# Shared body of the exported metadata readers. `call` is the exported function
+# the user called. `ferry::read_metadata()` can't be told it, so its errors and
+# warnings are raised again as coming from there.
 metadata_impl <- function(
   path,
   format = NULL,
@@ -124,85 +126,25 @@ metadata_impl <- function(
   encoding = NULL,
   call = rlang::caller_env()
 ) {
-  file <- check_path(path, call = call)
-  format <- resolve_format(format, path, suffix = "_metadata", call = call)
-  catalog_file <- check_catalog_file(catalog_file, format, call = call)
-  encoding <- check_encoding(encoding, format, call = call)
-
+  signal_from_call <- function(cnd) {
+    cnd$call <- rlang::error_call(call)
+    rlang::cnd_signal(cnd)
+  }
   meta <- rlang::try_fetch(
-    readstat_metadata(file, format, catalog_file, encoding),
-    error = function(cnd) {
-      cli::cli_abort("Can't read {.file {path}}.", parent = cnd, call = call)
-    }
-  )
-
-  variables <- list2DF(meta$variables)
-  if (!anyDuplicated(variables$name)) {
-    rownames(variables) <- variables$name
-  }
-  structure(
-    list(
+    ferry::read_metadata(
+      path,
       format = format,
-      n_rows = meta$n_rows,
-      label = meta$label,
-      encoding = meta$encoding,
-      variables = variables,
-      value_labels = meta$value_labels,
-      missing_labels = meta$missing_labels,
-      na_values = meta$na_values,
-      na_range = meta$na_range
+      catalog_file = catalog_file,
+      encoding = encoding
     ),
-    class = "readstat_metadata"
-  )
-}
-
-format_names <- c(
-  sas = "SAS",
-  xpt = "SAS transport",
-  stata = "Stata",
-  spss = "SPSS",
-  por = "SPSS portable"
-)
-
-#' @export
-print.readstat_metadata <- function(x, ..., n = 10) {
-  vars <- x$variables
-  rows <- if (is.na(x$n_rows)) {
-    "unknown"
-  } else {
-    format(x$n_rows, big.mark = ",", scientific = FALSE)
-  }
-  n_labelled <- length(union(names(x$value_labels), names(x$missing_labels)))
-  n_missing <- length(union(names(x$na_values), names(x$na_range)))
-
-  cat("<readstat_metadata> ", format_names[[x$format]], " file\n", sep = "")
-  if (!is.na(x$label)) {
-    cat("Label: ", x$label, "\n", sep = "")
-  }
-  cat("Rows: ", rows, "\n", sep = "")
-  encoding <- if (is.na(x$encoding)) "unknown" else x$encoding
-  cat("Encoding: ", encoding, "\n", sep = "")
-  cat(
-    "Variables: ",
-    nrow(vars),
-    ", ",
-    n_labelled,
-    " with value labels, ",
-    n_missing,
-    " with user-defined missing values\n",
-    sep = ""
-  )
-  if (nrow(vars) > 0L) {
-    cat("\n")
-    shown <- vars[seq_len(min(n, nrow(vars))), , drop = FALSE]
-    print(
-      shown[c("name", "type", "format", "label")],
-      row.names = FALSE,
-      right = FALSE
-    )
-    if (nrow(vars) > n) {
-      cat("# ", nrow(vars) - n, " more variables\n", sep = "")
+    error = signal_from_call,
+    ferry_warning = function(cnd) {
+      signal_from_call(cnd)
+      rlang::cnd_muffle(cnd)
     }
-  }
-  invisible(x)
+  )
+  # The class this package had before it used ferry. ferry's print method
+  # still applies.
+  class(meta) <- c("readstat_metadata", class(meta))
+  meta
 }

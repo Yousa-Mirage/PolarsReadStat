@@ -19,6 +19,15 @@ test_that("skip and n_max read a slice of rows", {
   )
 })
 
+test_that("n_max = Inf reads all rows", {
+  path <- fixture("stata", "sample.dta")
+
+  expect_equal(
+    read_ours(path, n_max = Inf),
+    read_haven(path)
+  )
+})
+
 test_that("n_max = 0 reads no rows but every column with its type", {
   path <- fixture("stata", "sample.dta")
 

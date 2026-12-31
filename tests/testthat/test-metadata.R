@@ -74,13 +74,20 @@ test_that("n_rows is the number of rows haven reads", {
   }
 })
 
-test_that("n_rows is NA for SAS transport and SPSS portable files, which don't record it", {
-  for (file in haven_fixtures(c("xpt", "por"))) {
+test_that("n_rows is NA for SAS transport v5 and SPSS portable files, which don't record it", {
+  for (file in c("sas/xpt/sample.xpt", "spss/sample.por")) {
     expect_identical(
       read_readstat_metadata(fixture(file))$n_rows,
       NA_real_
     )
   }
+})
+
+test_that("n_rows is the number of rows a SAS transport v8 file records", {
+  path <- withr::local_tempfile(fileext = ".xpt")
+  haven::write_xpt(data.frame(x = 1:12), path, version = 8, name = "rows")
+
+  expect_identical(read_readstat_metadata(path)$n_rows, 12)
 })
 
 test_that("SPSS user-defined missing values match haven's na_values and na_range", {
@@ -142,7 +149,7 @@ test_that("a SAS file with no variables has empty metadata (haven errors)", {
         na_values = named_list(),
         na_range = named_list()
       ),
-      class = "readstat_metadata"
+      class = c("readstat_metadata", "ferry_metadata")
     )
   )
 })

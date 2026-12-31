@@ -3,7 +3,6 @@ select = ["ALL"]
 fixable = ["ALL"]
 ignore = ["DPLYR", "nested_pipe"]
 default-exclude = true
-exclude = ["R/000-wrappers.R"]
 
 fix-roxygen = true
 

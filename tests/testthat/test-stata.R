@@ -1,3 +1,21 @@
+# The columns of `path` with a %tC format (also left-aligned), whose values
+# count leap seconds.
+stata_leap_second_columns <- function(path) {
+  formats <- vapply(
+    haven::read_dta(path, n_max = 0),
+    haven_format,
+    character(1)
+  )
+  names(formats)[grepl("^%-?tC", formats)]
+}
+
+# The datetimes that `x`, which count the leap seconds since 1972, are on a
+# clock without them, by R's own list of leap seconds: as Stata's cofC() does.
+without_leap_seconds <- function(x) {
+  ends <- as.numeric(.leap.seconds) + seq_along(.leap.seconds)
+  x - findInterval(as.numeric(x), ends)
+}
+
 test_that("Stata period formats are dates (haven returns the period count)", {
   files <- c(
     "stata13_dates",
@@ -21,6 +39,10 @@ test_that("Stata period formats are dates (haven returns the period count)", {
     units <- stata_period_units(path)
     for (col in names(units)) {
       expected[[col]] <- stata_period_start(expected[[col]], units[[col]])
+    }
+
+    for (col in stata_leap_second_columns(path)) {
+      expected[[col]] <- without_leap_seconds(expected[[col]])
     }
 
     expect_equal(
@@ -132,7 +154,7 @@ test_that("invalid bytes in Stata strings become U+FFFD (haven keeps the raw byt
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_invalid_text"
+    class = "ferry_warning_invalid_text"
   )
   expect_not_equal(df, expected)
 

@@ -22,7 +22,9 @@ MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.or
 
 `polarsreadstat` reads SAS, Stata and SPSS data files into
 [Polars](https://github.com/pola-rs/r-polars) DataFrames, like
-[`haven`](https://haven.tidyverse.org) reads them into tibbles.
+[`haven`](https://haven.tidyverse.org) reads them into tibbles. The
+files are read by [`ferry`](https://ferry.yousa-mirage.com/), the
+package to use if you want tibbles.
 
 ``` r
 library(polarsreadstat)
@@ -97,9 +99,10 @@ You can also install from source with [pak](https://pak.r-lib.org/):
 pak::pak("Yousa-Mirage/polarsreadstat")
 ```
 
-> **Note:** Building from source requires Rust tool chain to compile the
-> Rust backend. And it will cost much more time to compile than using
-> the pre-compiled binaries.
+`polarsreadstat` itself has no compiled code, but
+[`ferry`](https://ferry.yousa-mirage.com/) and `polars`, which it needs,
+are written in Rust: installing them from source requires a Rust
+toolchain.
 
 ## Usage
 
@@ -210,7 +213,7 @@ so on.
 ``` r
 meta <- read_readstat_metadata(path)
 meta
-#> <readstat_metadata> SPSS file
+#> <ferry_metadata> SPSS file
 #> Rows: 150
 #> Encoding: UTF-8
 #> Variables: 5, 1 with value labels, 0 with user-defined missing values
@@ -311,7 +314,9 @@ Where `polarsreadstat` and `haven` differ, it is on purpose:
 | Stata `%tw`, `%tm`, `%tq`, `%th`, `%ty` | period counts | dates (start of the period) |
 | SAS `MONNAME` formats | day counts | dates |
 | Stata formats 102 and 103 | error | read |
+| Stata `%tC` | off by the leap seconds | clock time |
 | SAS files with no variables | error | empty DataFrame |
+| Times of day over 24 hours | kept | null, with a warning |
 | Empty strings | `""` | null (`empty_string_as_null = FALSE` keeps `""`) |
 
 ## Benchmark
@@ -346,12 +351,12 @@ text columns. For more information about the benchmark, see
 
 ## Acknowledgements
 
-- The underlying file parsers come from [Jon
-  Rothbaum](https://github.com/jrothbaum)’s [`polars-readstat-rs`
+- [`ferry`](https://github.com/Yousa-Mirage/ferry) reads the files. Its
+  parsers come from [Jon Rothbaum](https://github.com/jrothbaum)’s
+  [`polars-readstat-rs`
   crate](https://crates.io/crates/polars-readstat-rs), a pure-Rust
-  reimplementation of `ReadStat`. `polarsreadstat` vendors a modified
-  copy of the crate with many bug fixes and additions (see
-  [`src/rust/patches/`](src/rust/patches/)), along with its test suite.
+  reimplementation of `ReadStat`, whose test files `polarsreadstat` uses
+  too.
 - [`ReadStat`](https://github.com/WizardMac/ReadStat) by Evan Miller,
   the C library behind `haven`, `pandas` and `pyreadstat`, documents
   these file formats.
@@ -359,9 +364,7 @@ text columns. For more information about the benchmark, see
   of reading these files in R, and is what `polarsreadstat` is tested
   against.
 - [`r-polars`](https://github.com/pola-rs/r-polars) and
-  [`nanoarrow`](https://arrow.apache.org/nanoarrow/) receive the data;
-  [`savvy`](https://github.com/yutannihilation/savvy) connects R and
-  Rust.
+  [`nanoarrow`](https://arrow.apache.org/nanoarrow/) receive the data.
 
 The logo of `polarsreadstat` is inspired by the logos of `haven` and
 [`tidypolars`](https://github.com/etiennebacher/tidypolars) and was made
@@ -369,4 +372,4 @@ with [`hexSticker`](https://github.com/GuangchuangYu/hexSticker).
 
 ## License
 
-MIT. The vendored `polars-readstat-rs` crate is also MIT-licensed.
+MIT.

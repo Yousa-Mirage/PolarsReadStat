@@ -1,7 +1,3 @@
-^src/rust/\.cargo$
-^src/rust/target$
-^src/Makevars$
-^src/Makevars\.win$
 ^\.vscode$
 ^README\.qmd$
 ^LICENSE\.md$
@@ -19,7 +15,6 @@
 ^jarl\.toml$
 ^justfile$
 ^tools$
-^polars_readstat\.xml$
 ^tests/testthat/fixtures$
 ^tests/testthat/fixtures\.lock$
 ^\.github$

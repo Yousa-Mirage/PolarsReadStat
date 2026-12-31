@@ -6,10 +6,26 @@ test_that("SPSS datetimes are Datetime in UTC", {
     dtypes(file),
     c(
       date = "Date",
-      date.posix = "Datetime(time_unit='ms', time_zone='UTC')",
+      date.posix = "Datetime(time_unit='us', time_zone='UTC')",
       time = "Time"
     )
   )
+})
+
+test_that("times of day over 24 hours, which Polars has no value for, are null, with a warning", {
+  path <- withr::local_tempfile(fileext = ".sav")
+  hours <- structure(
+    c(1, 30) * 3600,
+    units = "secs",
+    class = c("hms", "difftime")
+  )
+  haven::write_sav(data.frame(time = hours), path)
+
+  expect_warning(
+    df <- read_ours(path),
+    class = "ferry_warning_times_out_of_range"
+  )
+  expect_equal(df, slice_rows(read_haven(path), c(1, NA)))
 })
 
 test_that("SPSS portable files read a slice of rows and columns", {
@@ -85,7 +101,7 @@ test_that("invalid UTF-8 in SPSS strings becomes U+FFFD and the rest is kept", {
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_invalid_text"
+    class = "ferry_warning_invalid_text"
   )
   expect_equal(df, data.frame(text = c("ab\ufffddef", "\ufffdxyz")))
 })

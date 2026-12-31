@@ -4,17 +4,17 @@ test_that("compressed SAS rows with a corrupt length are read as SAS does, with 
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_corrupt_row_length"
+    class = "ferry_warning_corrupt_row_length"
   )
   expect_equal(df, expected)
 })
 
-test_that("read warnings share the class polarsreadstat_warning", {
+test_that("read warnings have ferry's class ferry_warning", {
   path <- local_corrupt_sas(2)
 
   expect_warning(
     read_sas(path),
-    class = "polarsreadstat_warning"
+    class = "ferry_warning"
   )
 })
 
@@ -51,7 +51,7 @@ test_that("SAS column names past the column text are read from its last block, w
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_column_text_out_of_range"
+    class = "ferry_warning_column_text_out_of_range"
   )
   expect_equal(df, expected)
 })
@@ -67,6 +67,14 @@ test_that("the column text warning names the columns", {
   expect_snapshot(df <- read_sas("names.sas7bdat"))
 })
 
+test_that("a warning about metadata names the function called", {
+  withr::local_dir(withr::local_tempdir())
+  haven::write_sas(data.frame(a = 1:2, b = 3:4), "names.sas7bdat")
+  corrupt_sas_column_names("names.sas7bdat", 1)
+
+  expect_snapshot(meta <- read_sas_metadata("names.sas7bdat"))
+})
+
 test_that("a SAS catalog block that can't be read in full keeps the labels read, with a warning", {
   # haven errors.
   path <- fixture("sas", "haven", "hadley.sas7bdat")
@@ -77,7 +85,7 @@ test_that("a SAS catalog block that can't be read in full keeps the labels read,
 
   expect_warning(
     df <- read_ours(path, value_labels = TRUE, catalog_file = corrupt),
-    class = "polarsreadstat_warning_unreadable_catalog_blocks"
+    class = "ferry_warning_unreadable_catalog_blocks"
   )
   expect_equal(
     df,
@@ -153,7 +161,7 @@ test_that("invalid text in a SAS file is read as U+FFFD, with a warning", {
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_invalid_text"
+    class = "ferry_warning_invalid_text"
   )
   expect_equal(df, data.frame(x = c("D\ufffdsseldorf", "ok")))
 })
@@ -165,7 +173,7 @@ test_that("invalid text in an xpt file is read as U+FFFD, with a warning", {
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_invalid_text"
+    class = "ferry_warning_invalid_text"
   )
   expect_equal(df, data.frame(x = c("D\ufffdsseldorf", "ok")))
 })

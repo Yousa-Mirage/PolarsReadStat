@@ -7,7 +7,7 @@ Authors@R:
              role = c("aut", "cre", "cph"),
              email = "Yousa-Mirage@foxmail.com"))
 Description: Reads 'SAS', 'Stata' and 'SPSS' files into 'Polars' DataFrames
-    using a multi-threaded Rust parser.
+    with the multi-threaded parser of the 'ferry' package.
 License: MIT + file LICENSE
 URL: https://polarsreadstat.yousa-mirage.com/,
     https://github.com/Yousa-Mirage/PolarsReadStat
@@ -15,12 +15,12 @@ BugReports: https://github.com/Yousa-Mirage/PolarsReadStat/issues
 Config/roxygen2/version: 8.1.2
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-SystemRequirements: Cargo (Rust's package manager), rustc (>= 1.95)
 Depends:
     polars
 Imports:
     cli,
-    nanoarrow,
+    ferry (>= 0.1.0),
+    nanoarrow (>= 0.6.0),
     rlang
 Suggests:
     bench,

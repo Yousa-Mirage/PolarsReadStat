@@ -92,7 +92,7 @@
     Code
       meta
     Output
-      <readstat_metadata> SPSS file
+      <ferry_metadata> SPSS file
       Rows: 5
       Encoding: windows-1252
       Variables: 7, 2 with value labels, 0 with user-defined missing values
@@ -108,7 +108,7 @@
     Code
       print(meta, n = 3)
     Output
-      <readstat_metadata> SPSS file
+      <ferry_metadata> SPSS file
       Rows: 5
       Encoding: windows-1252
       Variables: 7, 2 with value labels, 0 with user-defined missing values
@@ -121,7 +121,7 @@
     Code
       read_readstat_metadata(fixture("sas", "xpt", "sample.xpt"))
     Output
-      <readstat_metadata> SAS transport file
+      <ferry_metadata> SAS transport file
       Rows: unknown
       Encoding: unknown
       Variables: 7, 0 with value labels, 0 with user-defined missing values

@@ -11,6 +11,9 @@
 #' `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()` and `read_por()` read
 #' the specified format.
 #'
+#' The files are read by the \pkg{ferry} package: these functions are
+#' [ferry::read_data_arrow()] with a Polars DataFrame as the result.
+#'
 #' @details
 #' ## Column types
 #'
@@ -29,9 +32,12 @@
 #'
 #' Datetimes are stored as clock times without a time zone. They are returned
 #' in UTC, like \pkg{haven}, so the clock time stays the same whatever R's time
-#' zone is. Their unit is milliseconds, or microseconds for SAS. Fractional
-#' seconds are kept. A Stata `%tc` column is a datetime even when its display
-#' format shows only the time of day.
+#' zone is. Their unit is microseconds. A Stata `%tc` column is a datetime even
+#' when its display format shows only the time of day. Stata's `%tC` datetimes
+#' count leap seconds, which are left out, as Stata's `cofC()` does.
+#'
+#' A `Time` can only be from 0 to 24 hours. Others, which SAS and SPSS files can
+#' have, become null, with a warning.
 #'
 #' In Stata files older than format 113, `long` -2147483648 is a valid value,
 #' not a missing one. R uses that number for `NA_integer_`, so these columns
@@ -93,31 +99,30 @@
 #' Rows that SAS marked as deleted are dropped, as SAS itself (and
 #' \pkg{haven}) does.
 #'
-#' ## Warnings
+#' ## Warnings and errors
 #'
-#' Where \pkg{haven} errors on a damaged file, or a file can't be read
-#' exactly, the read works around it and warns once per kind of problem.
-#' Each warning has the class `polarsreadstat_warning` and one naming the
-#' problem, `polarsreadstat_warning_<problem>`:
+#' Where a file is damaged or can't be read exactly, what can be read is
+#' returned, with one warning per kind of problem. The warnings and errors are
+#' those of \pkg{ferry}: all warnings have the class `ferry_warning`, and one
+#' naming the problem, such as `ferry_warning_invalid_text`; errors about a file
+#' have the class `ferry_error`. The article
+#' [Details and edge cases](https://ferry.yousa-mirage.com/articles/details.html)
+#' of \pkg{ferry} lists them. Reading into Polars has one more:
+#' `ferry_warning_times_out_of_range`, for times that Polars has no value for.
 #'
-#' * `invalid_text`: text with bytes that aren't valid in the file's
-#'   encoding, read as U+FFFD.
-#' * `sas_encoding`: a SAS file in an encoding that can't be decoded exactly
-#'   (e.g. MacArabic), or an unknown one, decoded as a similar encoding.
-#' * `column_text_out_of_range`: SAS column names, formats or labels that
-#'   point past the file's column text, read from its last block as ReadStat
-#'   does.
-#' * `unreadable_catalog_blocks`: blocks of a SAS catalog that couldn't be
-#'   read in full, so some value labels may be missing.
-#' * `corrupt_row_length`: compressed SAS rows that record a length longer
-#'   than a row, read as SAS reads them.
+#' ## Other packages with the same function names
+#'
+#' \pkg{haven} and \pkg{ferry} also have functions such as `read_dta()`, which
+#' return tibbles. If you load one of them too, the package loaded last masks
+#' the functions of the others: write `polarsreadstat::read_dta()` to be sure, or
+#' use `read_readstat()`, whose name only this package has.
 #'
 #' @param path Path to the file.
 #' @param col_select Character vector of column names to read, in the order
 #'   they should appear. `NULL` (default) reads all columns.
 #' @param skip Number of rows to skip before reading.
-#' @param n_max Maximum number of rows to read. `NULL` (default) reads all
-#'   rows.
+#' @param n_max Maximum number of rows to read. `NULL` (default) or `Inf`
+#'   reads all rows.
 #' @param value_labels If `TRUE` (default), labelled values are returned as
 #'   their labels; if `FALSE`, the stored codes are kept. See Details.
 #' @param empty_string_as_null If `TRUE` (default), empty strings are read as
@@ -209,12 +214,13 @@ read_stata <- function(path, ...) read_impl(path, ..., format = "stata")
 #' @param ... Passed on to `read_readstat()`.
 #' @export
 read_spss <- function(path, ...) {
-  check_path(path)
+  # `spss_format()` is evaluated by ferry, after it has checked `path`.
   read_impl(path, ..., format = spss_format(path))
 }
 
-# Shared body of the exported readers. `call` is the exported function the
-# user called, so errors name it.
+# Shared body of the exported readers: ferry reads the file, and checks the
+# arguments that it calls the same. `call` is the exported function the user
+# called, so errors and warnings name it.
 read_impl <- function(
   path,
   col_select = NULL,
@@ -230,62 +236,35 @@ read_impl <- function(
   format = NULL,
   call = rlang::caller_env()
 ) {
-  file <- check_path(path, call = call)
-
   check_col_select(col_select, call = call)
-  check_whole_number(skip, call = call)
-  if (!is.null(n_max)) {
-    check_whole_number(n_max, call = call)
-  }
-  check_bool(value_labels, call = call)
   check_bool(empty_string_as_null, call = call)
-  check_bool(user_na, call = call)
-  if (!is.null(threads)) {
-    check_whole_number(threads, min = 1, call = call)
+
+  # ferry takes a tidyselect expression: `c("a", "b")` for these names.
+  columns <- if (!is.null(col_select)) {
+    rlang::call2("c", !!!unname(col_select))
   }
-  format <- resolve_format(format, path, call = call)
-  catalog_path <- catalog_file
-  catalog_file <- check_catalog_file(catalog_file, format, call = call)
-  encoding <- check_encoding(encoding, format, call = call)
-  missing_codes <- check_missing_codes(
-    missing_codes,
-    format,
-    user_na,
-    col_select,
+
+  stream <- ferry::read_data_arrow(
+    path,
+    col_select = !!columns,
+    skip = skip,
+    n_max = n_max,
+    value_labels = value_labels,
+    empty_as_na = empty_string_as_null,
+    user_na = user_na,
+    missing_codes = missing_codes,
+    catalog_file = catalog_file,
+    encoding = encoding,
+    threads = threads,
+    format = format,
     call = call
   )
-
-  stream <- nanoarrow::nanoarrow_allocate_array_stream()
-
-  # The read's warnings, raised once its data is read (or failed to be).
-  read_warnings <- ReadWarnings$new()
-  df <- rlang::try_fetch(
-    {
-      readstat_to_arrow_stream(
-        nanoarrow::nanoarrow_pointer_addr_chr(stream),
-        file,
-        format,
-        list(
-          columns = col_select,
-          skip = skip,
-          n_max = n_max,
-          threads = threads,
-          value_labels = value_labels,
-          empty_string_as_null = empty_string_as_null,
-          user_na = user_na,
-          catalog_file = catalog_file,
-          encoding = encoding,
-          missing_codes = missing_codes
-        ),
-        read_warnings
-      )
-      polars::as_polars_series(stream)$struct$unnest()
-    },
-    error = function(cnd) {
-      warn_read(read_warnings$take(), path, format, catalog_path, call = call)
-      cli::cli_abort("Can't read {.file {path}}.", parent = cnd, call = call)
-    }
-  )
-  warn_read(read_warnings$take(), path, format, catalog_path, call = call)
-  df
+  polars::as_polars_df(stream)
 }
+
+# ferry is loaded with this package for its print method of metadata. It only
+# suggests nanoarrow, which `ferry::read_data_arrow()` needs.
+#' @importFrom ferry read_data_arrow read_metadata
+#' @importFrom nanoarrow nanoarrow_allocate_array_stream
+#' @importFrom polars as_polars_df
+NULL

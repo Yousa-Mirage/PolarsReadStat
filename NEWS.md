@@ -1,3 +1,30 @@
+# PolarsReadStat (development version)
+
+`polarsreadstat` now reads files with the
+[`ferry`](https://ferry.yousa-mirage.com/) package, which its parser has moved
+to, and has no Rust code of its own. Functions, arguments and their defaults
+are the same, and reading is faster.
+
+Changes that may affect your code:
+
+- Warnings have the classes of `ferry`: `ferry_warning` and
+  `ferry_warning_<problem>` instead of `polarsreadstat_warning` and
+  `polarsreadstat_warning_<problem>`. `sas_encoding` is now
+  `unsupported_encoding`. Errors about a file have the class `ferry_error`.
+- Datetimes are always in microseconds; those of Stata and SPSS files were in
+  milliseconds.
+
+Improvements:
+
+- Errors say what is wrong with a file or an argument, and suggest what to do.
+- Times that Polars has no value for, such as times of day over 24 hours, are
+  null with a warning; there was none.
+- Stata `%tC` datetimes no longer count leap seconds, so they are the clock time.
+- Blank rows at the end of a SAS transport file are kept, like haven.
+- `n_max = Inf` reads all rows.
+- `read_readstat_metadata()` returns the number of rows of SAS transport files
+  that record it (version 8).
+
 # PolarsReadStat 0.2.2
 
 - Reads warn when they can't be exact, once per kind of problem, where haven

@@ -1,7 +1,7 @@
 # Compare polarsreadstat with haven on the files bench/make-data.R writes.
 #
-# Usage, from the package root, against a release build (a `load_all()`
-# build is unoptimised):
+# Usage, from the package root, against installed packages, with
+# ferry built in release mode (as `just install` in its repository does):
 #   R CMD INSTALL -l /tmp/prs-lib .
 #   R_LIBS=/tmp/prs-lib Rscript bench/bench.R [data_dir] [out_dir]
 #

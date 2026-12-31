@@ -1,6 +1,6 @@
-Sys.setenv(NOT_CRAN = "true", DEBUG = "true")
+Sys.setenv(NOT_CRAN = "true")
 
-# polars lives on r-multiverse. devtools::build_readme() resolves dependencies
+# ferry and polars live on r-multiverse. devtools::build_readme() resolves dependencies
 # with pak, which ignores DESCRIPTION's Additional_repositories, so add them
 # to `repos` explicitly (no-op if the user's profile already has them).
 local({

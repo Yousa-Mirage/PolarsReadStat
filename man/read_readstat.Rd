@@ -48,8 +48,8 @@ they should appear. \code{NULL} (default) reads all columns.}
 
 \item{skip}{Number of rows to skip before reading.}
 
-\item{n_max}{Maximum number of rows to read. \code{NULL} (default) reads all
-rows.}
+\item{n_max}{Maximum number of rows to read. \code{NULL} (default) or \code{Inf}
+reads all rows.}
 
 \item{value_labels}{If \code{TRUE} (default), labelled values are returned as
 their labels; if \code{FALSE}, the stored codes are kept. See Details.}
@@ -99,6 +99,9 @@ codes.
 \code{read_readstat()} will detect the format from the file extension, while
 \code{read_dta()}, \code{read_sas()}, \code{read_xpt()}, \code{read_sav()} and \code{read_por()} read
 the specified format.
+
+The files are read by the \pkg{ferry} package: these functions are
+\code{\link[ferry:read_data_arrow]{ferry::read_data_arrow()}} with a Polars DataFrame as the result.
 }
 \details{
 \subsection{Column types}{\tabular{ll}{
@@ -118,9 +121,12 @@ the specified format.
 
 Datetimes are stored as clock times without a time zone. They are returned
 in UTC, like \pkg{haven}, so the clock time stays the same whatever R's time
-zone is. Their unit is milliseconds, or microseconds for SAS. Fractional
-seconds are kept. A Stata \verb{\%tc} column is a datetime even when its display
-format shows only the time of day.
+zone is. Their unit is microseconds. A Stata \verb{\%tc} column is a datetime even
+when its display format shows only the time of day. Stata's \verb{\%tC} datetimes
+count leap seconds, which are left out, as Stata's \code{cofC()} does.
+
+A \code{Time} can only be from 0 to 24 hours. Others, which SAS and SPSS files can
+have, become null, with a warning.
 
 In Stata files older than format 113, \code{long} -2147483648 is a valid value,
 not a missing one. R uses that number for \code{NA_integer_}, so these columns
@@ -185,24 +191,23 @@ Rows that SAS marked as deleted are dropped, as SAS itself (and
 \pkg{haven}) does.
 }
 
-\subsection{Warnings}{
+\subsection{Warnings and errors}{
 
-Where \pkg{haven} errors on a damaged file, or a file can't be read
-exactly, the read works around it and warns once per kind of problem.
-Each warning has the class \code{polarsreadstat_warning} and one naming the
-problem, \verb{polarsreadstat_warning_<problem>}:
-\itemize{
-\item \code{invalid_text}: text with bytes that aren't valid in the file's
-encoding, read as U+FFFD.
-\item \code{sas_encoding}: a SAS file in an encoding that can't be decoded exactly
-(e.g. MacArabic), or an unknown one, decoded as a similar encoding.
-\item \code{column_text_out_of_range}: SAS column names, formats or labels that
-point past the file's column text, read from its last block as ReadStat
-does.
-\item \code{unreadable_catalog_blocks}: blocks of a SAS catalog that couldn't be
-read in full, so some value labels may be missing.
-\item \code{corrupt_row_length}: compressed SAS rows that record a length longer
-than a row, read as SAS reads them.
+Where a file is damaged or can't be read exactly, what can be read is
+returned, with one warning per kind of problem. The warnings and errors are
+those of \pkg{ferry}: all warnings have the class \code{ferry_warning}, and one
+naming the problem, such as \code{ferry_warning_invalid_text}; errors about a file
+have the class \code{ferry_error}. The article
+\href{https://ferry.yousa-mirage.com/articles/details.html}{Details and edge cases}
+of \pkg{ferry} lists them. Reading into Polars has one more:
+\code{ferry_warning_times_out_of_range}, for times that Polars has no value for.
 }
+
+\subsection{Other packages with the same function names}{
+
+\pkg{haven} and \pkg{ferry} also have functions such as \code{read_dta()}, which
+return tibbles. If you load one of them too, the package loaded last masks
+the functions of the others: write \code{polarsreadstat::read_dta()} to be sure, or
+use \code{read_readstat()}, whose name only this package has.
 }
 }
