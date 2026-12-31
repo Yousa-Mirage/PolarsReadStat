@@ -7,12 +7,18 @@
 #' choose whether labelled values come back as their labels or as the stored
 #' codes.
 #'
-#' `read_readstat()` will detect the format from the file extension, while
-#' `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()` and `read_por()` read
-#' the specified format.
+#' `read_data_polars()` detects the format from the file extension. The other
+#' functions read one format:
 #'
-#' The files are read by the \pkg{ferry} package: these functions are
-#' [ferry::read_data_arrow()] with a Polars DataFrame as the result.
+#' * `read_dta_polars()` and `read_stata_polars()`: Stata (`.dta`).
+#' * `read_sas_polars()`: SAS (`.sas7bdat`), and `read_xpt_polars()`: SAS
+#'   transport files (`.xpt`).
+#' * `read_sav_polars()`: SPSS (`.sav`, `.zsav`), and `read_por_polars()`: SPSS
+#'   portable files (`.por`). `read_spss_polars()` reads all three.
+#'
+#' The files are read by the \pkg{ferry} package: these functions are like its
+#' [ferry::read_data()] and `read_dta()` etc., with a Polars DataFrame instead of
+#' a tibble as the result.
 #'
 #' @details
 #' ## Column types
@@ -60,7 +66,7 @@
 #' Stata, `".A"` in SAS, and the value itself in SPSS (e.g. `"-99"`). It is
 #' null where the value isn't missing or is a system missing value. This is
 #' what \pkg{haven} keeps in tagged `NA`s (Stata, SAS) and with `user_na =
-#' TRUE` (SPSS). [read_readstat_metadata()] lists each variable's missing
+#' TRUE` (SPSS). [ferry::read_metadata()] lists each variable's missing
 #' values and the labels of their codes (`missing_labels` for Stata and SAS,
 #' `value_labels` for SPSS).
 #'
@@ -110,13 +116,6 @@
 #' of \pkg{ferry} lists them. Reading into Polars has one more:
 #' `ferry_warning_times_out_of_range`, for times that Polars has no value for.
 #'
-#' ## Other packages with the same function names
-#'
-#' \pkg{haven} and \pkg{ferry} also have functions such as `read_dta()`, which
-#' return tibbles. If you load one of them too, the package loaded last masks
-#' the functions of the others: write `polarsreadstat::read_dta()` to be sure, or
-#' use `read_readstat()`, whose name only this package has.
-#'
 #' @param path Path to the file.
 #' @param col_select Character vector of column names to read, in the order
 #'   they should appear. `NULL` (default) reads all columns.
@@ -150,7 +149,7 @@
 #'   extension.
 #' @returns A Polars DataFrame.
 #' @export
-read_readstat <- function(
+read_data_polars <- function(
   path,
   col_select = NULL,
   skip = 0,
@@ -180,40 +179,40 @@ read_readstat <- function(
   )
 }
 
-#' @rdname read_readstat
-#' @param ... Passed on to `read_readstat()`.
+#' @rdname read_data_polars
+#' @param ... Passed on to `read_data_polars()`.
 #' @export
-read_dta <- function(path, ...) read_impl(path, ..., format = "stata")
+read_dta_polars <- function(path, ...) read_impl(path, ..., format = "stata")
 
-#' @rdname read_readstat
-#' @param ... Passed on to `read_readstat()`.
+#' @rdname read_data_polars
+#' @param ... Passed on to `read_data_polars()`.
 #' @export
-read_sas <- function(path, ...) read_impl(path, ..., format = "sas")
+read_sas_polars <- function(path, ...) read_impl(path, ..., format = "sas")
 
-#' @rdname read_readstat
-#' @param ... Passed on to `read_readstat()`.
+#' @rdname read_data_polars
+#' @param ... Passed on to `read_data_polars()`.
 #' @export
-read_xpt <- function(path, ...) read_impl(path, ..., format = "xpt")
+read_xpt_polars <- function(path, ...) read_impl(path, ..., format = "xpt")
 
-#' @rdname read_readstat
-#' @param ... Passed on to `read_readstat()`.
+#' @rdname read_data_polars
+#' @param ... Passed on to `read_data_polars()`.
 #' @export
-read_sav <- function(path, ...) read_impl(path, ..., format = "spss")
+read_sav_polars <- function(path, ...) read_impl(path, ..., format = "spss")
 
-#' @rdname read_readstat
-#' @param ... Passed on to `read_readstat()`.
+#' @rdname read_data_polars
+#' @param ... Passed on to `read_data_polars()`.
 #' @export
-read_por <- function(path, ...) read_impl(path, ..., format = "por")
+read_por_polars <- function(path, ...) read_impl(path, ..., format = "por")
 
-#' @rdname read_readstat
-#' @param ... Passed on to `read_readstat()`.
+#' @rdname read_data_polars
+#' @param ... Passed on to `read_data_polars()`.
 #' @export
-read_stata <- function(path, ...) read_impl(path, ..., format = "stata")
+read_stata_polars <- function(path, ...) read_impl(path, ..., format = "stata")
 
-#' @rdname read_readstat
-#' @param ... Passed on to `read_readstat()`.
+#' @rdname read_data_polars
+#' @param ... Passed on to `read_data_polars()`.
 #' @export
-read_spss <- function(path, ...) {
+read_spss_polars <- function(path, ...) {
   # `spss_format()` is evaluated by ferry, after it has checked `path`.
   read_impl(path, ..., format = spss_format(path))
 }
@@ -262,9 +261,8 @@ read_impl <- function(
   polars::as_polars_df(stream)
 }
 
-# ferry is loaded with this package for its print method of metadata. It only
-# suggests nanoarrow, which `ferry::read_data_arrow()` needs.
-#' @importFrom ferry read_data_arrow read_metadata
+# ferry only suggests nanoarrow, which `ferry::read_data_arrow()` needs.
+#' @importFrom ferry read_data_arrow
 #' @importFrom nanoarrow nanoarrow_allocate_array_stream
 #' @importFrom polars as_polars_df
 NULL

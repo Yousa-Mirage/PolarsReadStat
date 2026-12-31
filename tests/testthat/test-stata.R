@@ -126,15 +126,15 @@ test_that("Stata long is Int64 before format 113 and Int32 from it, also with no
   old <- fixture("stata", "stata_int_validranges_104.dta")
   new <- fixture("stata", "stata_int_validranges_113.dta")
 
-  old_types <- read_readstat(old) |> dtypes()
-  new_types <- read_readstat(new) |> dtypes()
+  old_types <- read_data_polars(old) |> dtypes()
+  new_types <- read_data_polars(new) |> dtypes()
 
   expect_identical(
     old_types,
     c(byte = "Int8", int = "Int16", long = "Int64")
   )
   expect_identical(
-    read_readstat(old, n_max = 0) |> dtypes(),
+    read_data_polars(old, n_max = 0) |> dtypes(),
     old_types
   )
 
@@ -143,7 +143,7 @@ test_that("Stata long is Int64 before format 113 and Int32 from it, also with no
     c(byte = "Int8", int = "Int16", long = "Int32")
   )
   expect_identical(
-    read_readstat(new, n_max = 0) |> dtypes(),
+    read_data_polars(new, n_max = 0) |> dtypes(),
     new_types
   )
 })
@@ -328,19 +328,6 @@ test_that("a Stata 119 file with more variables than 118 allows is read like hav
   expect_equal(
     read_ours(path),
     read_haven(path)
-  )
-})
-
-test_that("a Stata 119 file with more variables than 118 allows has haven's variables", {
-  path <- local_gunzipped_fixture(
-    "stata",
-    "stata1_119.dta.gz",
-    fileext = ".dta"
-  )
-
-  expect_equal(
-    read_readstat_metadata(path)$variables,
-    haven_variables(path)
   )
 })
 

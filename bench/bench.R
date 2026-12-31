@@ -62,26 +62,28 @@ results <- list()
 for (path in files) {
   ext <- tools::file_ext(path)
   haven_read <- haven_readers[[ext]]
-  meta <- read_readstat_metadata(path)
+  meta <- read_metadata(path)
   cols <- utils::head(meta$variables$name, 3)
   message("Timing ", basename(path))
 
   full <- time_median(
     haven = haven_read(path),
-    polarsreadstat = read_readstat(path),
-    `polarsreadstat + as.data.frame()` = as.data.frame(read_readstat(path))
+    polarsreadstat = read_data_polars(path),
+    `polarsreadstat + as.data.frame()` = as.data.frame(read_data_polars(path))
   )
   subset <- time_median(
     haven = haven_read(path, col_select = tidyselect::all_of(cols)),
-    polarsreadstat = read_readstat(path, col_select = cols)
+    polarsreadstat = read_data_polars(path, col_select = cols)
   )
-  one_thread <- time_median(polarsreadstat = read_readstat(path, threads = 1))
+  one_thread <- time_median(
+    polarsreadstat = read_data_polars(path, threads = 1)
+  )
 
   results[[path]] <- data.frame(
     dataset = sub("[.].*$", "", basename(path)),
     format = ext,
     # Counted from the data: transport files don't record it.
-    rows = read_readstat(path, col_select = cols[[1L]])$height,
+    rows = read_data_polars(path, col_select = cols[[1L]])$height,
     columns = nrow(meta$variables),
     size_mb = round(file.size(path) / 2^20),
     task = rep(

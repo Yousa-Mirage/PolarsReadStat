@@ -53,9 +53,8 @@ check_col_select <- function(
 
 # The format of SPSS file `path` from its extension: `"spss"` for `.sav` and
 # `.zsav`, `"por"` for `.por`. `path` must have been checked.
-spss_format <- function(path, suffix = "", call = rlang::caller_env()) {
+spss_format <- function(path, call = rlang::caller_env()) {
   ext <- tolower(tools::file_ext(path))
-  readers <- paste0("read_", c("sav", "por"), suffix)
   switch(
     ext,
     sav = ,
@@ -65,7 +64,7 @@ spss_format <- function(path, suffix = "", call = rlang::caller_env()) {
       c(
         "Can't tell whether {.file {path}} is an SPSS data or portable file from its extension.",
         "i" = "SPSS extensions: {.val {c('sav', 'zsav', 'por')}}.",
-        "i" = "Use {.or {.fn {readers}}} instead."
+        "i" = "Use {.fn read_sav_polars} or {.fn read_por_polars} instead."
       ),
       call = call
     )

@@ -1,6 +1,6 @@
 test_that("SPSS datetimes are Datetime in UTC", {
   file <- fixture("spss", "datetime.sav") |>
-    read_readstat()
+    read_data_polars()
 
   expect_identical(
     dtypes(file),
@@ -51,12 +51,12 @@ test_that("SPSS portable files with no rows read keep every column with its type
   )
 })
 
-test_that("read_por() reads like read_readstat()", {
+test_that("read_por_polars() reads like read_data_polars()", {
   path <- fixture("spss", "sample.por")
 
   expect_equal(
     read_ours(path),
-    read_por(path, value_labels = FALSE)
+    read_por_polars(path, value_labels = FALSE)
   )
 })
 
@@ -77,17 +77,6 @@ test_that("SPSS files that don't record their row count are read whole, like hav
       read_ours(path, skip = 1, n_max = 2),
       slice_rows(expected, 2:3)
     )
-  }
-})
-
-test_that("SPSS row counts the header doesn't record are counted for the metadata", {
-  for (compress in c("none", "byte", "zsav")) {
-    ext <- if (compress == "zsav") ".zsav" else ".sav"
-    path <- withr::local_tempfile(fileext = ext)
-    haven::write_sav(data.frame(x = 1:5), path, compress = compress)
-    set_sav_row_count(path, -1L)
-
-    expect_identical(read_readstat_metadata(path)$n_rows, 5)
   }
 })
 

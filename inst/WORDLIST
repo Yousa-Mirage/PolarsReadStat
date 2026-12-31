@@ -25,7 +25,6 @@ labelled
 pak
 parsers
 polars
-pre
 pushdown
 readstat
 reimplementation
@@ -35,7 +34,6 @@ strLs
 tibble
 tibbles
 toolchain
-vendored
 xpt
 zsav
 ’s

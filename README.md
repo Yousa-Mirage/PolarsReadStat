@@ -31,7 +31,7 @@ library(polarsreadstat)
 #> Loading required package: polars
 
 path <- system.file("examples", "iris.sav", package = "haven")
-read_readstat(path)
+read_data_polars(path)
 #> shape: (150, 5)
 #> ┌──────────────┬─────────────┬──────────────┬─────────────┬───────────┐
 #> │ Sepal.Length ┆ Sepal.Width ┆ Petal.Length ┆ Petal.Width ┆ Species   │
@@ -74,7 +74,7 @@ read_readstat(path)
   (before Stata 14) can be read in any code page (`encoding`).
 - **Metadata** without reading the data: variable labels, display
   formats, value labels, user-defined missing values, SPSS measures
-  (`read_readstat_metadata()`).
+  (`read_metadata()`).
 
 ## Installation
 
@@ -106,14 +106,16 @@ toolchain.
 
 ## Usage
 
-`read_readstat()` picks the reader from the file extension;
-`read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()` and `read_por()`
-read one format whatever the extension. As in `haven`, `read_stata()` is
-`read_dta()`, and `read_spss()` reads `.sav`, `.zsav` and `.por` files
-automatically.
+`read_data_polars()` picks the reader from the file extension;
+`read_dta_polars()`, `read_sas_polars()`, `read_xpt_polars()`,
+`read_sav_polars()` and `read_por_polars()` read one format whatever the
+extension. `read_stata_polars()` is the same as `read_dta_polars()`, and
+`read_spss_polars()` reads `.sav`, `.zsav` and `.por` files. All names
+end in `_polars`, so you can load `haven` or `ferry` too without
+conflicts.
 
 ``` r
-read_spss(path)
+read_spss_polars(path)
 #> shape: (150, 5)
 #> ┌──────────────┬─────────────┬──────────────┬─────────────┬───────────┐
 #> │ Sepal.Length ┆ Sepal.Width ┆ Petal.Length ┆ Petal.Width ┆ Species   │
@@ -139,7 +141,7 @@ keep the codes, and use `col_select`, `skip` and `n_max` to read part of
 a file:
 
 ``` r
-read_sav(
+read_sav_polars(
   path,
   col_select = c("Species", "Petal.Width"),
   value_labels = FALSE,
@@ -161,7 +163,7 @@ read_sav(
 The result is a Polars DataFrame, so the whole Polars API applies:
 
 ``` r
-read_readstat(path)$group_by(
+read_data_polars(path)$group_by(
   "Species",
   .maintain_order = TRUE
 )$agg(
@@ -186,7 +188,7 @@ dplyr-like interface to Polars and it works with `polarsreadstat`:
 library(dplyr)
 library(tidypolars)
 
-read_readstat(path) |>
+read_data_polars(path) |>
   group_by(Species, maintain_order = TRUE) |>
   summarize(mean_petal_width = mean(Petal.Width))
 #> shape: (3, 2)
@@ -205,13 +207,14 @@ Use `as.data.frame()` (or `tibble::as_tibble()`) to get an R data frame.
 
 ### Read Metadata
 
-`read_readstat_metadata()` reads what the file says about its variables
-without reading the data. Each reader has a metadata counterpart:
+`read_metadata()` reads what the file says about its variables without
+reading the data. Each reader has a metadata counterpart:
 `read_dta_metadata()`, `read_sav_metadata()`, `read_spss_metadata()` and
-so on.
+so on. These are the functions of
+[`ferry`](https://ferry.yousa-mirage.com/reference/read_metadata.html).
 
 ``` r
-meta <- read_readstat_metadata(path)
+meta <- read_metadata(path)
 meta
 #> <ferry_metadata> SPSS file
 #> Rows: 150
@@ -245,14 +248,14 @@ For SAS, value labels live in a separate format catalog and you can
 specify it with `catalog_file` to read.
 
 ``` r
-read_sas("data.sas7bdat", catalog_file = "formats.sas7bcat")
+read_sas_polars("data.sas7bdat", catalog_file = "formats.sas7bcat")
 ```
 
 For SPSS, you can keep user-defined missing values (e.g. 99 = “refused”)
 as values with `user_na = TRUE`.
 
 ``` r
-read_sav("survey.sav", user_na = TRUE)
+read_sav_polars("survey.sav", user_na = TRUE)
 ```
 
 Or keep them null and add a column `<name>_missing` with the code of
@@ -260,7 +263,7 @@ each missing value: the value itself in SPSS, `".a"` to `".z"` for
 Stata’s special missing values and `".A"` to `".Z"` or `"._"` for SAS’s.
 
 ``` r
-read_dta("survey.dta", missing_codes = TRUE)
+read_dta_polars("survey.dta", missing_codes = TRUE)
 ```
 
 For Stata, files from before Stata 14 don’t record their text encoding
@@ -269,7 +272,7 @@ files written elsewhere, e.g. on a Chinese system, you can specify it
 with `encoding`.
 
 ``` r
-read_dta("old_chinese.dta", encoding = "GBK")
+read_dta_polars("old_chinese.dta", encoding = "GBK")
 ```
 
 ### Why there are no `scan_*()` functions
@@ -288,7 +291,7 @@ arguments: choose the columns with `col_select` and the rows with `skip`
 and `n_max`, then call `$lazy()` on the result if you want a lazy query:
 
 ``` r
-lf <- read_dta("data.dta", col_select = c("id", "income"))$lazy()
+lf <- read_dta_polars("data.dta", col_select = c("id", "income"))$lazy()
 lf$filter(pl$col("income") > 0)$collect()
 ```
 

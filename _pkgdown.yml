@@ -48,10 +48,10 @@ reference:
     desc: >
       Read a SAS, Stata or SPSS file, or part of it, into a Polars DataFrame.
     contents:
-      - read_readstat
+      - read_data_polars
   - title: Read metadata
     desc: >
       Read variable labels, display formats, value labels and user-defined
       missing values without reading the data.
     contents:
-      - read_readstat_metadata
+      - reexports
