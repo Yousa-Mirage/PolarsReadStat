@@ -46,7 +46,7 @@ read_data_polars(path)
 - **Formats**: SAS (`.sas7bdat`, transport `.xpt` v5/v8), Stata (`.dta` formats 102 to 119) and SPSS (`.sav`, compressed `.zsav`, portable `.por`).
 - **Reading only what you need**: a subset of columns (`col_select`) or a range of rows (`skip`, `n_max`).
 - **Proper types**: dates, datetimes and times become Polars `Date`, `Datetime` (UTC) and `Time`, including Stata's weekly to yearly periods and SPSS durations; Stata `byte`/`int`/`long` keep their integer widths.
-- **Value labels** become text (`value_labels = TRUE`, the default) or keep their codes. SAS value labels are read from a format catalog (`catalog_file`).
+- **Value labels** become text (`value_labels = TRUE`, the default) or keep their codes. Numbers of which only missing values have labels stay numbers. SAS value labels are read from a format catalog (`catalog_file`).
 - **Missing values**: system and extended missing values (`.a`–`.z`) are null; SPSS user-defined missing values are null or kept (`user_na`). A column of codes tells which missing value each null was (`missing_codes`).
 - **Text encodings**: SAS and SPSS files declare theirs; old Stata files (before Stata 14) can be read in any code page (`encoding`).
 - **Metadata** without reading the data: variable labels, display formats, value labels, user-defined missing values, SPSS measures (`read_metadata()`).
@@ -255,7 +255,7 @@ knitr::kable(table, align = "lrrrrr")
 
 `randhrs1992_2022v1` is a real survey with thousands of labelled variables; the other files were written by `haven`. `mixed` is typical survey data (numbers, integer codes, short strings, a date, a labelled column); `wide` has 2,000 columns; `strings` has 3 long text columns; `clinical` is like laboratory data of clinical trials, with short text in wide columns. See [`bench/`](bench/) for how they were made and timed.
 
-A very wide file with many labelled columns takes a lot of memory, as Polars needs 16 bytes for each text value: up to `r round(subset(first, startsWith(dataset, "randhrs") & reader == "polarsreadstat")$memory_mb / 1024)` GB for `randhrs1992_2022v1`. Select the columns you need with `col_select`, or use `value_labels = FALSE`.
+A file with many labelled columns takes more memory than in R, as Polars needs 16 bytes for each text value and R 8: up to `r round(subset(first, startsWith(dataset, "randhrs") & reader == "polarsreadstat")$memory_mb / 1024)` GB for `randhrs1992_2022v1`, where `haven` needs `r round(subset(first, startsWith(dataset, "randhrs") & reader == "haven")$memory_mb / 1024)` GB. If that is too much, select the columns you need with `col_select`, or use `value_labels = FALSE`.
 
 ## Acknowledgements
 

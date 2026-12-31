@@ -64,7 +64,8 @@ read_data_polars(path)
   periods and SPSS durations; Stata `byte`/`int`/`long` keep their
   integer widths.
 - **Value labels** become text (`value_labels = TRUE`, the default) or
-  keep their codes. SAS value labels are read from a format catalog
+  keep their codes. Numbers of which only missing values have labels
+  stay numbers. SAS value labels are read from a format catalog
   (`catalog_file`).
 - **Missing values**: system and extended missing values (`.a`–`.z`) are
   null; SPSS user-defined missing values are null or kept (`user_na`). A
@@ -326,29 +327,29 @@ Where `polarsreadstat` and `haven` differ, it is on purpose:
 
 Mean time of 3 runs in seconds to read whole files, as the first read of
 an R session (loading the package isn’t timed), on Apple M5, with R
-version 4.6.2 (2026-10-29), `polarsreadstat` 0.3.0, `ferry` 0.1.0,
+version 4.6.2 (2026-10-29), `polarsreadstat` 0.3.0, `ferry` 0.1.1,
 `polars` 2.2.0 and `haven` 2.6.1:
 
 | File | Size (MB) | Rows × columns | haven (s) | polarsreadstat (s) | Speedup |
 |:---|---:|---:|---:|---:|---:|
-| randhrs1992_2022v1.sav | 1026 | 45,234 × 19,880 | 66.40 | 8.45 | 8× |
-| clinical.sas7bdat | 452 | 600,000 × 10 | 1.29 | 0.05 | 25× |
-| clinical.xpt | 446 | 600,000 × 10 | 1.45 | 0.03 | 44× |
-| clinical-binary.sas7bdat | 61 | 600,000 × 10 | 1.26 | 0.03 | 40× |
+| randhrs1992_2022v1.sav | 1026 | 45,234 × 19,880 | 66.40 | 4.01 | 17× |
+| clinical.sas7bdat | 452 | 600,000 × 10 | 1.29 | 0.03 | 48× |
+| clinical.xpt | 446 | 600,000 × 10 | 1.45 | 0.03 | 58× |
+| clinical-binary.sas7bdat | 61 | 600,000 × 10 | 1.26 | 0.03 | 43× |
 | clinical-char.sas7bdat | 57 | 600,000 × 10 | 1.28 | 0.03 | 43× |
 | mixed.dta | 179 | 2,000,000 × 18 | 2.76 | 0.04 | 64× |
 | mixed.sas7bdat | 260 | 2,000,000 × 18 | 2.70 | 0.06 | 43× |
 | mixed.sav | 287 | 2,000,000 × 18 | 2.86 | 0.07 | 39× |
 | mixed.xpt | 257 | 2,000,000 × 18 | 3.37 | 0.04 | 86× |
 | mixed.zsav | 169 | 2,000,000 × 18 | 3.11 | 0.16 | 20× |
-| strings.dta | 549 | 1,000,000 × 4 | 1.34 | 0.07 | 19× |
-| strings.sas7bdat | 558 | 1,000,000 × 4 | 1.39 | 0.07 | 21× |
-| strings.sav | 538 | 1,000,000 × 4 | 2.64 | 0.10 | 26× |
-| wide.dta | 297 | 20,000 × 2,000 | 2.09 | 0.06 | 32× |
-| wide.sas7bdat | 313 | 20,000 × 2,000 | 2.06 | 0.08 | 27× |
-| wide.sav | 333 | 20,000 × 2,000 | 2.14 | 0.11 | 20× |
+| strings.dta | 549 | 1,000,000 × 4 | 1.34 | 0.07 | 20× |
+| strings.sas7bdat | 558 | 1,000,000 × 4 | 1.39 | 0.06 | 23× |
+| strings.sav | 538 | 1,000,000 × 4 | 2.64 | 0.09 | 30× |
+| wide.dta | 297 | 20,000 × 2,000 | 2.09 | 0.06 | 33× |
+| wide.sas7bdat | 313 | 20,000 × 2,000 | 2.06 | 0.07 | 29× |
+| wide.sav | 333 | 20,000 × 2,000 | 2.14 | 0.10 | 21× |
 
-`polarsreadstat` is 8 to 86 times faster than `haven` at reading a file
+`polarsreadstat` is 17 to 86 times faster than `haven` at reading a file
 into a DataFrame, and 6 to 67 times faster at reading 3 of its columns.
 If you want an R data frame, read the file with
 [`ferry`](https://ferry.yousa-mirage.com/): that is faster than
@@ -362,10 +363,11 @@ column); `wide` has 2,000 columns; `strings` has 3 long text columns;
 in wide columns. See [`bench/`](bench/) for how they were made and
 timed.
 
-A very wide file with many labelled columns takes a lot of memory, as
-Polars needs 16 bytes for each text value: up to 21 GB for
-`randhrs1992_2022v1`. Select the columns you need with `col_select`, or
-use `value_labels = FALSE`.
+A file with many labelled columns takes more memory than in R, as Polars
+needs 16 bytes for each text value and R 8: up to 12 GB for
+`randhrs1992_2022v1`, where `haven` needs 7 GB. If that is too much,
+select the columns you need with `col_select`, or use
+`value_labels = FALSE`.
 
 ## Acknowledgements
 
