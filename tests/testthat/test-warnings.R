@@ -4,42 +4,42 @@ test_that("compressed SAS rows with a corrupt length are read as SAS does, with 
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_corrupt_row_length"
+    class = "ferry_warning_corrupt_row_length"
   )
   expect_equal(df, expected)
 })
 
-test_that("read warnings share the class polarsreadstat_warning", {
+test_that("read warnings have ferry's class ferry_warning", {
   path <- local_corrupt_sas(2)
 
   expect_warning(
-    read_sas(path),
-    class = "polarsreadstat_warning"
+    read_sas_polars(path),
+    class = "ferry_warning"
   )
 })
 
 test_that("the corrupt row length warning names the row", {
   path <- local_corrupt_sas(2)
 
-  expect_snapshot(df <- read_sas(path))
+  expect_snapshot(df <- read_sas_polars(path))
 })
 
 test_that("the corrupt row length warning lists only the first five rows", {
   path <- local_corrupt_sas(1:10)
 
-  expect_snapshot(df <- read_sas(path))
+  expect_snapshot(df <- read_sas_polars(path))
 })
 
 test_that("rows worked around before a read fails are warned about before the error", {
   path <- local_corrupt_sas(c(2, 6), cut = c(FALSE, TRUE))
 
-  expect_snapshot(read_sas(path), error = TRUE)
+  expect_snapshot(read_sas_polars(path), error = TRUE)
 })
 
 test_that("an intact compressed SAS file reads without a warning", {
   path <- fixture("sas", "data_pandas", "test2.sas7bdat")
 
-  expect_no_warning(read_sas(path))
+  expect_no_warning(read_sas_polars(path))
 })
 
 test_that("SAS column names past the column text are read from its last block, with a warning", {
@@ -51,7 +51,7 @@ test_that("SAS column names past the column text are read from its last block, w
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_column_text_out_of_range"
+    class = "ferry_warning_column_text_out_of_range"
   )
   expect_equal(df, expected)
 })
@@ -64,7 +64,7 @@ test_that("the column text warning names the columns", {
   )
   corrupt_sas_column_names("names.sas7bdat", c(1, 3))
 
-  expect_snapshot(df <- read_sas("names.sas7bdat"))
+  expect_snapshot(df <- read_sas_polars("names.sas7bdat"))
 })
 
 test_that("a SAS catalog block that can't be read in full keeps the labels read, with a warning", {
@@ -77,7 +77,7 @@ test_that("a SAS catalog block that can't be read in full keeps the labels read,
 
   expect_warning(
     df <- read_ours(path, value_labels = TRUE, catalog_file = corrupt),
-    class = "polarsreadstat_warning_unreadable_catalog_blocks"
+    class = "ferry_warning_unreadable_catalog_blocks"
   )
   expect_equal(
     df,
@@ -92,7 +92,9 @@ test_that("the catalog warning names the catalog", {
   file.copy(catalog, "formats.sas7bcat")
   corrupt_catalog_label_count("formats.sas7bcat", "$GENDER")
 
-  expect_snapshot(df <- read_sas(path, catalog_file = "formats.sas7bcat"))
+  expect_snapshot(
+    df <- read_sas_polars(path, catalog_file = "formats.sas7bcat")
+  )
 })
 
 test_that("a SAS encoding decoded as another is warned about", {
@@ -100,7 +102,7 @@ test_that("a SAS encoding decoded as another is warned about", {
   haven::write_sas(data.frame(x = "abc"), "arabic.sas7bdat")
   set_sas_encoding("arabic.sas7bdat", 70)
 
-  expect_snapshot(df <- read_sas("arabic.sas7bdat"))
+  expect_snapshot(df <- read_sas_polars("arabic.sas7bdat"))
 })
 
 test_that("an unknown SAS encoding is warned about", {
@@ -108,7 +110,7 @@ test_that("an unknown SAS encoding is warned about", {
   haven::write_sas(data.frame(x = "abc"), "unknown.sas7bdat")
   set_sas_encoding("unknown.sas7bdat", 99)
 
-  expect_snapshot(df <- read_sas("unknown.sas7bdat"))
+  expect_snapshot(df <- read_sas_polars("unknown.sas7bdat"))
 })
 
 test_that("a SAS file with no recorded encoding reads without a warning", {
@@ -116,14 +118,14 @@ test_that("a SAS file with no recorded encoding reads without a warning", {
   haven::write_sas(data.frame(x = "abc"), path)
   set_sas_encoding(path, 0)
 
-  expect_no_warning(read_sas(path))
+  expect_no_warning(read_sas_polars(path))
 })
 
 test_that("the invalid text warning counts the values and suggests encoding for Stata", {
   # A Stata 118 file holding Latin-1 text, which haven reads as U+FFFD too.
   local_fixtures_dir()
 
-  expect_snapshot(df <- read_dta("stata/stata1_encoding_118.dta"))
+  expect_snapshot(df <- read_dta_polars("stata/stata1_encoding_118.dta"))
 })
 
 test_that("text read in the encoding it's in has no invalid text warning", {
@@ -143,7 +145,7 @@ test_that("the invalid text warning lists only the first five columns", {
   )
   patch_file("latin1.sav", "Dxss", charToRaw("D\xfcss"))
 
-  expect_snapshot(df <- read_sav("latin1.sav"))
+  expect_snapshot(df <- read_sav_polars("latin1.sav"))
 })
 
 test_that("invalid text in a SAS file is read as U+FFFD, with a warning", {
@@ -153,7 +155,7 @@ test_that("invalid text in a SAS file is read as U+FFFD, with a warning", {
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_invalid_text"
+    class = "ferry_warning_invalid_text"
   )
   expect_equal(df, data.frame(x = c("D\ufffdsseldorf", "ok")))
 })
@@ -165,7 +167,7 @@ test_that("invalid text in an xpt file is read as U+FFFD, with a warning", {
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_invalid_text"
+    class = "ferry_warning_invalid_text"
   )
   expect_equal(df, data.frame(x = c("D\ufffdsseldorf", "ok")))
 })

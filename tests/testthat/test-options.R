@@ -19,6 +19,15 @@ test_that("skip and n_max read a slice of rows", {
   )
 })
 
+test_that("n_max = Inf reads all rows", {
+  path <- fixture("stata", "sample.dta")
+
+  expect_equal(
+    read_ours(path, n_max = Inf),
+    read_haven(path)
+  )
+})
+
 test_that("n_max = 0 reads no rows but every column with its type", {
   path <- fixture("stata", "sample.dta")
 
@@ -28,14 +37,14 @@ test_that("n_max = 0 reads no rows but every column with its type", {
   )
 })
 
-test_that("format-specific readers read like read_readstat()", {
+test_that("format-specific readers read like read_data_polars()", {
   files <- c(
-    read_dta = "stata/sample.dta",
-    read_stata = "stata/sample.dta",
-    read_sas = "sas/haven/hadley.sas7bdat",
-    read_xpt = "sas/xpt/sample.xpt",
-    read_sav = "spss/sample.sav",
-    read_por = "spss/sample.por"
+    read_dta_polars = "stata/sample.dta",
+    read_stata_polars = "stata/sample.dta",
+    read_sas_polars = "sas/haven/hadley.sas7bdat",
+    read_xpt_polars = "sas/xpt/sample.xpt",
+    read_sav_polars = "spss/sample.sav",
+    read_por_polars = "spss/sample.por"
   )
   for (reader in names(files)) {
     path <- fixture(files[[reader]])
@@ -52,17 +61,17 @@ test_that("format-specific readers ignore the extension", {
   file.copy(fixture("stata", "sample.dta"), path)
 
   expect_equal(
-    read_dta(path, value_labels = FALSE),
+    read_dta_polars(path, value_labels = FALSE),
     read_ours(fixture("stata", "sample.dta"))
   )
 })
 
-test_that("read_spss() reads .sav, .zsav and .por files", {
+test_that("read_spss_polars() reads .sav, .zsav and .por files", {
   for (file in c("sample.sav", "sample.zsav", "sample.por")) {
     path <- fixture("spss", file)
 
     expect_equal(
-      read_spss(path, value_labels = FALSE),
+      read_spss_polars(path, value_labels = FALSE),
       read_ours(path)
     )
   }

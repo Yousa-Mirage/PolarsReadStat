@@ -1,3 +1,51 @@
+# PolarsReadStat 0.3.0
+
+`polarsreadstat` now reads files with the
+[`ferry`](https://ferry.yousa-mirage.com/) package, which its parser has moved
+to, and has no Rust code of its own. Reading is faster, and the functions have
+new names, which say that they return Polars DataFrames and don't conflict with
+those of `haven` and `ferry`.
+
+Breaking changes:
+
+- The functions are renamed, and the old names are gone:
+
+  | Old | New |
+  |---|---|
+  | `read_readstat()` | `read_data_polars()` |
+  | `read_dta()`, `read_stata()` | `read_dta_polars()`, `read_stata_polars()` |
+  | `read_sas()`, `read_xpt()` | `read_sas_polars()`, `read_xpt_polars()` |
+  | `read_sav()`, `read_por()`, `read_spss()` | `read_sav_polars()`, `read_por_polars()`, `read_spss_polars()` |
+  | `read_readstat_metadata()` | `read_metadata()` |
+
+  Their arguments and defaults are the same, but those after `path` must be
+  named, such as `col_select = "id"`. If you load `haven` or `ferry`, too,
+  the old names still work, but are theirs, which return tibbles.
+- `read_metadata()` and `read_dta_metadata()` etc. are the functions of `ferry`.
+  They return `ferry_metadata` instead of `readstat_metadata` objects, with the
+  same contents. Their arguments after `path` must be named, too.
+- Warnings have the classes of `ferry`: `ferry_warning` and
+  `ferry_warning_<problem>` instead of `polarsreadstat_warning` and
+  `polarsreadstat_warning_<problem>`. `sas_encoding` is now
+  `unsupported_encoding`. Errors about a file have the class `ferry_error`.
+- Datetimes are always in microseconds; those of Stata and SPSS files were in
+  milliseconds.
+- Numeric and date columns in which only missing values have labels, such as
+  `-99` for "refused", keep their type instead of becoming `String` columns.
+
+Improvements:
+
+- Files with many thousands of columns are read much faster and with less
+  memory.
+- Errors say what is wrong with a file or an argument, and suggest what to do.
+- Times that Polars has no value for, such as times of day over 24 hours, are
+  null with a warning; there was none.
+- Stata `%tC` datetimes no longer count leap seconds, so they are the clock time.
+- Blank rows at the end of a SAS transport file are kept, like haven.
+- `n_max = Inf` reads all rows.
+- The metadata has the number of rows of SAS transport files that record it
+  (version 8).
+
 # PolarsReadStat 0.2.2
 
 - Reads warn when they can't be exact, once per kind of problem, where haven

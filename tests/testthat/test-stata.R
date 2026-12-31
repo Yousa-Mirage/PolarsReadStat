@@ -1,3 +1,21 @@
+# The columns of `path` with a %tC format (also left-aligned), whose values
+# count leap seconds.
+stata_leap_second_columns <- function(path) {
+  formats <- vapply(
+    haven::read_dta(path, n_max = 0),
+    haven_format,
+    character(1)
+  )
+  names(formats)[grepl("^%-?tC", formats)]
+}
+
+# The datetimes that `x`, which count the leap seconds since 1972, are on a
+# clock without them, by R's own list of leap seconds: as Stata's cofC() does.
+without_leap_seconds <- function(x) {
+  ends <- as.numeric(.leap.seconds) + seq_along(.leap.seconds)
+  x - findInterval(as.numeric(x), ends)
+}
+
 test_that("Stata period formats are dates (haven returns the period count)", {
   files <- c(
     "stata13_dates",
@@ -21,6 +39,10 @@ test_that("Stata period formats are dates (haven returns the period count)", {
     units <- stata_period_units(path)
     for (col in names(units)) {
       expected[[col]] <- stata_period_start(expected[[col]], units[[col]])
+    }
+
+    for (col in stata_leap_second_columns(path)) {
+      expected[[col]] <- without_leap_seconds(expected[[col]])
     }
 
     expect_equal(
@@ -104,15 +126,15 @@ test_that("Stata long is Int64 before format 113 and Int32 from it, also with no
   old <- fixture("stata", "stata_int_validranges_104.dta")
   new <- fixture("stata", "stata_int_validranges_113.dta")
 
-  old_types <- read_readstat(old) |> dtypes()
-  new_types <- read_readstat(new) |> dtypes()
+  old_types <- read_data_polars(old) |> dtypes()
+  new_types <- read_data_polars(new) |> dtypes()
 
   expect_identical(
     old_types,
     c(byte = "Int8", int = "Int16", long = "Int64")
   )
   expect_identical(
-    read_readstat(old, n_max = 0) |> dtypes(),
+    read_data_polars(old, n_max = 0) |> dtypes(),
     old_types
   )
 
@@ -121,7 +143,7 @@ test_that("Stata long is Int64 before format 113 and Int32 from it, also with no
     c(byte = "Int8", int = "Int16", long = "Int32")
   )
   expect_identical(
-    read_readstat(new, n_max = 0) |> dtypes(),
+    read_data_polars(new, n_max = 0) |> dtypes(),
     new_types
   )
 })
@@ -132,7 +154,7 @@ test_that("invalid bytes in Stata strings become U+FFFD (haven keeps the raw byt
 
   expect_warning(
     df <- read_ours(path),
-    class = "polarsreadstat_warning_invalid_text"
+    class = "ferry_warning_invalid_text"
   )
   expect_not_equal(df, expected)
 
@@ -176,19 +198,31 @@ test_that("value labels of old Stata files are applied like haven::as_factor()",
 })
 
 test_that("labels of Stata special missing values don't apply: the values are null (haven labels them)", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  x <- c(1, 2, haven::tagged_na("a"))
+  labels <- c(yes = 1, refused = haven::tagged_na("a"))
+  haven::write_dta(data.frame(x = haven::labelled(x, labels)), path)
+
+  expect_equal(
+    read_haven(path, value_labels = TRUE),
+    data.frame(x = c("yes", "2", "refused"))
+  )
+  expect_equal(
+    read_ours(path, value_labels = TRUE),
+    data.frame(x = c("yes", "2", NA))
+  )
+})
+
+test_that("Stata columns stay numbers if only special missing values have labels (haven labels them)", {
   path <- fixture("stata", "missing_test.dta")
-  expected <- read_haven(path, value_labels = TRUE)
 
   expect_not_equal(
     read_ours(path, value_labels = TRUE),
-    expected
+    read_haven(path, value_labels = TRUE)
   )
-
-  expected$var1[expected$var1 %in% "missing"] <- NA
-
   expect_equal(
     read_ours(path, value_labels = TRUE),
-    expected
+    read_haven(path)
   )
 })
 
@@ -306,19 +340,6 @@ test_that("a Stata 119 file with more variables than 118 allows is read like hav
   expect_equal(
     read_ours(path),
     read_haven(path)
-  )
-})
-
-test_that("a Stata 119 file with more variables than 118 allows has haven's variables", {
-  path <- local_gunzipped_fixture(
-    "stata",
-    "stata1_119.dta.gz",
-    fileext = ".dta"
-  )
-
-  expect_equal(
-    read_readstat_metadata(path)$variables,
-    haven_variables(path)
   )
 })
 

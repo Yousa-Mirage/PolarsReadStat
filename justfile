@@ -10,36 +10,27 @@ alias icon := logo
 default:
     @just --list
 
-# Format all R and Rust source files
+# Format all R source files
 format:
     @air format .
-    @cargo fmt --manifest-path src/rust/Cargo.toml
     @echo "✅ All files formatted!"
 
-# Check all source files with jarl and clippy
+# Check all source files with jarl
 check:
     @jarl check .
     @Rscript -e "devtools::spell_check()"
-    @cargo clippy --manifest-path src/rust/Cargo.toml --workspace --all-targets -- -D warnings
     @echo "✅ All checks passed!"
 
-# Clean up build artifacts
-clean:
-    cargo clean --manifest-path src/rust/Cargo.toml
-    @echo "✅ Cleaned up!"
-
-# Update the bindings and build the package
+# Update NAMESPACE and the help pages
 build:
-    @savvy-cli update .
     @Rscript -e "devtools::document()"
     @echo "✅ Package built successfully!"
 
-# Run all tests for R and Rust
+# Run all tests
 test:
     TESTTHAT_CPUS=4 Rscript -e "devtools::test(reporter = 'summary')"
-    cargo test --quiet --manifest-path src/rust/Cargo.toml --workspace
 
-# Download the test fixtures from upstream
+# Download the test fixtures
 fixtures:
     @Rscript tools/download-fixtures.R
 

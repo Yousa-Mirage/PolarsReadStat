@@ -1,13 +1,14 @@
 Package: polarsreadstat
-Title: Fast Reading of SAS, Stata and SPSS Files into a Polars DataFrame
-Version: 0.2.2
+Title: Fast Reading of 'SAS', 'Stata' and 'SPSS' Files into a 'Polars' DataFrame
+Version: 0.3.0
 Authors@R: 
     c(person(given = "Hao",
              family = "Cheng",
              role = c("aut", "cre", "cph"),
              email = "Yousa-Mirage@foxmail.com"))
-Description: Reads 'SAS', 'Stata' and 'SPSS' files into 'Polars' DataFrames
-    using a multi-threaded Rust parser.
+Description: Reads 'SAS' ('.sas7bdat', '.xpt'), 'Stata' ('.dta') and 'SPSS'
+    ('.sav', '.zsav', '.por') files into 'Polars' DataFrames with the
+    multi-threaded parser of the 'ferry' package.
 License: MIT + file LICENSE
 URL: https://polarsreadstat.yousa-mirage.com/,
     https://github.com/Yousa-Mirage/PolarsReadStat
@@ -15,15 +16,14 @@ BugReports: https://github.com/Yousa-Mirage/PolarsReadStat/issues
 Config/roxygen2/version: 8.1.2
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-SystemRequirements: Cargo (Rust's package manager), rustc (>= 1.95)
 Depends:
     polars
 Imports:
     cli,
-    nanoarrow,
+    ferry (>= 0.1.1),
+    nanoarrow (>= 0.6.0),
     rlang
 Suggests:
-    bench,
     dplyr,
     haven (>= 2.6.1),
     spelling,
@@ -31,7 +31,8 @@ Suggests:
     tidypolars,
     vctrs,
     withr
-Additional_repositories: https://community.r-multiverse.org
+Additional_repositories: https://yousa-mirage.r-universe.dev,
+    https://community.r-multiverse.org
 Config/testthat/edition: 3
 Config/testthat/parallel: true
 Language: en-US

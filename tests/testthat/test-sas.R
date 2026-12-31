@@ -69,26 +69,22 @@ test_that("catalog_file labels SAS columns with no rows too", {
   catalog <- fixture("sas", "haven", "formats.sas7bcat")
 
   expect_identical(
-    read_readstat(path, catalog_file = catalog, n_max = 0) |> dtypes(),
-    read_readstat(path, catalog_file = catalog) |> dtypes()
+    read_data_polars(path, catalog_file = catalog, n_max = 0) |> dtypes(),
+    read_data_polars(path, catalog_file = catalog) |> dtypes()
   )
 })
 
-test_that("labels of SAS special missing values don't apply: the values are null (haven labels them)", {
+test_that("SAS columns stay numbers if only special missing values have labels (haven labels them)", {
   path <- fixture("sas", "haven", "tagged-na.sas7bdat")
   catalog <- fixture("sas", "haven", "tagged-na.sas7bcat")
-  expected <- read_haven(path, value_labels = TRUE, catalog_file = catalog)
 
   expect_not_equal(
     read_ours(path, value_labels = TRUE, catalog_file = catalog),
-    expected
+    read_haven(path, value_labels = TRUE, catalog_file = catalog)
   )
-
-  expected$x[expected$x %in% c("Apple", "Zebra")] <- NA
-
   expect_equal(
     read_ours(path, value_labels = TRUE, catalog_file = catalog),
-    expected
+    read_haven(path)
   )
 })
 

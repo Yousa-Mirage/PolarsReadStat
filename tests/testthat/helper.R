@@ -1,6 +1,13 @@
+# The path of the fixture `...`. Without it, the test is skipped, or fails if
+# the fixtures are required.
 fixture <- function(...) {
   path <- file.path(fixtures_dir(), ...)
-  skip_if_not(file.exists(path), "fixtures not available")
+  if (!file.exists(path)) {
+    if (fixtures_required()) {
+      stop("There is no fixture '", path, "'.", call. = FALSE)
+    }
+    skip("fixtures not available")
+  }
   path
 }
 
@@ -62,7 +69,7 @@ as_plain_df <- function(x) {
 # Read `path` with polarsreadstat. Value-label codes are kept by default, as
 # haven does.
 read_ours <- function(path, value_labels = FALSE, ...) {
-  as_plain_df(read_readstat(path, value_labels = value_labels, ...))
+  as_plain_df(read_data_polars(path, value_labels = value_labels, ...))
 }
 
 # haven's reader for `path`'s format.
@@ -159,95 +166,8 @@ haven_fixtures <- function(
   setdiff(files, haven_cannot_read)
 }
 
-# The variables of `path` as haven reports them (`...` goes to its reader), in
-# the shape of read_readstat_metadata()'s `variables` without its row names:
-# name, label, display format, type, and haven's SPSS display settings.
-haven_variables <- function(path, ...) {
-  df <- haven_reader(path)(path, n_max = 0, ...)
-  column_text <- function(f) {
-    vapply(df, function(col) f(col) %||% NA_character_, character(1))
-  }
-  # `get()` of haven's SPSS metadata (meta_var_spss), or NULL for other
-  # formats.
-  spss_meta <- function(col, get) {
-    meta <- haven::meta(col)
-    if (inherits(meta, "haven::meta_var_spss")) get(meta)
-  }
-  is_string <- vapply(df, is.character, logical(1))
-
-  out <- data.frame(
-    name = names(df),
-    label = column_text(function(col) attr(col, "label", exact = TRUE)),
-    format = vapply(df, haven_format, character(1)),
-    type = ifelse(is_string, "character", "numeric"),
-    measure = column_text(function(col) spss_meta(col, \(meta) meta@measure)),
-    display_width = vapply(
-      df,
-      function(col) {
-        as.integer(spss_meta(col, \(meta) meta@display_width) %||% NA)
-      },
-      integer(1)
-    ),
-    alignment = column_text(function(col) {
-      spss_meta(col, \(meta) meta@alignment)
-    })
-  )
-  rownames(out) <- NULL
-  out
-}
-
-# Attribute `which` ("labels", "na_values" or "na_range") of each column haven
-# reads from `path`, as a list named by column, without the columns that don't
-# have it: the shape of read_readstat_metadata()'s list of the same name.
-haven_attribute <- function(path, which, ...) {
-  df <- haven_reader(path)(path, n_max = 0, ...)
-  attrs <- lapply(df, attr, which, exact = TRUE)
-  attrs[!vapply(attrs, is.null, logical(1))]
-}
-
-# haven's value labels of `path` (`...` goes to its reader), split as
-# read_readstat_metadata() splits them: `values`, the labels of values (numbers
-# as doubles), and `missing`, the codes of the labelled Stata and SAS missing
-# values haven puts on NAs: "." for a plain NA, else "." and the NA's tag (in
-# upper case for SAS, as SAS writes them).
-haven_labels <- function(path, ...) {
-  sas <- tolower(tools::file_ext(path)) %in% c("sas7bdat", "xpt")
-  parts <- lapply(haven_attribute(path, "labels", ...), function(labels) {
-    if (!is.numeric(labels)) {
-      return(list(values = labels))
-    }
-    labels <- stats::setNames(as.double(labels), names(labels))
-    tags <- haven::na_tag(labels)
-    if (sas) {
-      tags <- toupper(tags)
-    }
-    codes <- stats::setNames(
-      ifelse(is.na(tags), ".", paste0(".", tags)),
-      names(labels)
-    )
-    missing <- is.na(labels)
-    list(
-      values = if (!all(missing)) labels[!missing],
-      missing = if (any(missing)) codes[missing]
-    )
-  })
-  part <- function(name) {
-    out <- lapply(parts, `[[`, name)
-    out[!vapply(out, is.null, logical(1))]
-  }
-  list(values = part("values"), missing = part("missing"))
-}
-
-haven_value_labels <- function(path, ...) {
-  haven_labels(path, ...)$values
-}
-
-haven_missing_labels <- function(path, ...) {
-  haven_labels(path, ...)$missing
-}
-
 # The code of each missing value haven keeps when it reads `path`, as
-# read_readstat(missing_codes = TRUE) reports them: a list of character vectors
+# read_data_polars(missing_codes = TRUE) reports them: a list of character vectors
 # named by column, one for each column that can have them. In Stata and SAS
 # files, that is every numeric column, and the codes are the tags of its tagged
 # NAs (".a", in upper case for SAS, as SAS writes them). In SPSS files, it is
@@ -286,12 +206,6 @@ add_missing_codes <- function(df, codes) {
     column
   })
   do.call(cbind, columns)
-}
-
-# A list with no elements but names, as read_readstat_metadata() returns for
-# a file without value labels or missing values.
-named_list <- function() {
-  stats::setNames(list(), character())
 }
 
 # Old Stata files haven can't parse, each with a newer version of the same file
@@ -337,7 +251,7 @@ differs_from_haven <- c(
 without_invalid_text_warnings <- function(expr) {
   withCallingHandlers(
     expr,
-    polarsreadstat_warning_invalid_text = function(w) {
+    ferry_warning_invalid_text = function(w) {
       invokeRestart("muffleWarning")
     }
   )
@@ -527,7 +441,7 @@ corrupt_sas_row_lengths <- function(path, rows, cut = FALSE) {
   int <- layout$int
   pointers <- layout$pointers
   pointers <- pointers$at[pointers$compression == 4L & pointers$type == 1L]
-  stopifnot(length(pointers) == read_readstat_metadata(path)$n_rows)
+  stopifnot(length(pointers) == read_metadata(path)$n_rows)
 
   cut <- rep_len(cut, length(rows))
   for (i in seq_along(rows)) {
