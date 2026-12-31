@@ -1,2 +1,12 @@
-# Keep test code out of GitHub's language statistics.
-tests/** linguist-detectable=false
+# Text has LF line ends on every system, or snapshots could differ.
+* text=auto eol=lf
+
+# Generated files: hidden in diffs on GitHub, and not in its language
+# statistics.
+/NAMESPACE linguist-generated
+/README.md linguist-generated
+/man/*.Rd linguist-generated
+
+# Not in the language statistics either: tests and the site's style.
+/tests/** linguist-detectable=false
+/pkgdown/** linguist-detectable=false
