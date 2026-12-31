@@ -48,56 +48,51 @@ read_spss_polars(path, ...)
 In \code{read_data_polars()}, \code{...} must be empty; the functions for one format
 take the other arguments of \code{read_data_polars()} here.}
 
-\item{col_select}{Character vector of column names to read, in the order
-they should appear. \code{NULL} (default) reads all columns.}
+\item{col_select}{A character vector of the names of the columns to read, in
+the order you want them. \code{NULL} (default) reads all columns.}
 
 \item{skip}{Number of rows to skip before reading.}
 
-\item{n_max}{Maximum number of rows to read. \code{NULL} (default) or \code{Inf}
-reads all rows.}
+\item{n_max}{Maximum number of rows to read. \code{NULL} (default) or \code{Inf} reads
+all rows.}
 
-\item{value_labels}{If \code{TRUE} (default), labelled values are returned as
-their labels; if \code{FALSE}, the stored codes are kept. See Details.}
+\item{value_labels}{If \code{TRUE} (default), replace labelled values by their
+labels; if \code{FALSE}, keep the stored values.}
 
-\item{empty_string_as_null}{If \code{TRUE} (default), empty strings are read as
-null; if \code{FALSE}, they are kept as \code{""}. See Details.}
+\item{empty_string_as_null}{If \code{TRUE} (default), read empty strings as null,
+unless they are replaced by a value label; if \code{FALSE}, keep them as \code{""}.}
 
-\item{user_na}{\emph{\strong{Only for SPSS files.}} If \code{TRUE}, SPSS user-defined
-missing values are kept as values; if \code{FALSE} (default), they are read as
-null. See Details.}
+\item{user_na}{\emph{\strong{Only for SPSS files.}} If \code{TRUE}, keep user-defined missing
+values as values; if \code{FALSE} (default), read them as null.}
 
 \item{missing_codes}{\emph{\strong{Not for SAS transport and SPSS portable files.}}
-\code{TRUE} to add a column of missing value codes after each column that can
-have special or user-defined missing values (numeric Stata and SAS
-columns, SPSS columns with user-defined missing values), a character
-vector of column names to add one after those columns only, or \code{FALSE}
-(default) for none. Can't be used with \code{user_na = TRUE}. See Details.}
+If \code{TRUE}, add a column with the codes of the missing values after each
+column that can have special or user-defined ones; or a character vector of
+the names of the columns to do this for. The default is \code{FALSE}. Can't be
+combined with \code{user_na = TRUE}.}
 
-\item{catalog_file}{\emph{\strong{Only for SAS files.}} Path to a SAS format catalog
-(\code{.sas7bcat}) holding the value labels of a SAS data file, or \code{NULL}
-(default). See Details.}
+\item{catalog_file}{\emph{\strong{Only for SAS files.}} Path to the SAS format catalog
+(\code{.sas7bcat}) that has the value labels of the file. The default, \code{NULL},
+is to read no value labels.}
 
-\item{encoding}{\emph{\strong{Only for Stata files.}} The text encoding of a Stata
-file, as a label such as \code{"latin1"}, \code{"GBK"} or \code{"UTF-8"}, or \code{NULL}
-(default) to use the format's: UTF-8 from Stata 14 on, Windows-1252
-before. See Details.}
+\item{encoding}{\emph{\strong{Only for Stata files.}} The encoding of the file's text,
+such as \code{"GBK"}, \code{"Shift_JIS"} or \code{"UTF-8"}. Files from before Stata 14
+don't record it, so set this if their text comes out wrong. \code{NULL}
+(default) means Windows-1252 for these files, and UTF-8 for newer ones.}
 
-\item{threads}{Number of decoding threads. \code{NULL} (default) picks one per
+\item{threads}{Number of threads to use. \code{NULL} (default) uses one for each
 physical core.}
 
-\item{format}{One of \code{"sas"}, \code{"xpt"}, \code{"stata"}, \code{"spss"} (\code{.sav}, \code{.zsav})
-or \code{"por"} (SPSS portable). \code{NULL} (default) detects it from the
+\item{format}{The format of the file: \code{"sas"}, \code{"xpt"}, \code{"stata"}, \code{"spss"}
+(\code{.sav}, \code{.zsav}) or \code{"por"}. \code{NULL} (default) detects it from the file
 extension.}
 }
 \value{
 A Polars DataFrame.
 }
 \description{
-Read data files from SAS (\code{.sas7bdat}, \code{.xpt}), Stata (\code{.dta}) and SPSS
-(\code{.sav}, \code{.zsav}, \code{.por}) into a Polars DataFrame, like \pkg{haven} reads
-them into tibbles. You can read only some columns or a range of rows, and
-choose whether labelled values come back as their labels or as the stored
-codes.
+Read a SAS, Stata or SPSS data file, or some of its columns and rows, into a
+Polars DataFrame.
 
 \code{read_data_polars()} detects the format from the file extension. The other
 functions read one format:
@@ -109,111 +104,82 @@ transport files (\code{.xpt}).
 portable files (\code{.por}). \code{read_spss_polars()} reads all three.
 }
 
-The files are read by the \pkg{ferry} package: these functions are like its
-\code{\link[ferry:read_data]{ferry::read_data()}} and \code{read_dta()} etc., with a Polars DataFrame instead of
-a tibble as the result.
+The files are read by the \pkg{ferry} package. To read them into tibbles, use
+its \code{\link[ferry:read_data]{ferry::read_data()}}.
 }
 \details{
 \subsection{Column types}{\tabular{ll}{
-   Stored in the file \tab Polars type \cr
-   Stata \code{byte} / \code{int} / \code{long} \tab \code{Int8} / \code{Int16} / \code{Int32} \cr
+   In the file \tab In Polars \cr
+   Stata \code{byte}, \code{int}, \code{long} \tab \code{Int8}, \code{Int16}, \code{Int32} \cr
    Stata \code{long} in files older than format 113 \tab \code{Int64} \cr
-   Stata \code{float} / \code{double} \tab \code{Float32} / \code{Float64} \cr
-   SAS and SPSS numbers \tab \code{Float64} \cr
-   Strings, including Stata strLs \tab \code{String} \cr
-   Dates: SAS date formats, Stata \verb{\%td}, SPSS date formats \tab \code{Date} \cr
-   Stata \verb{\%tw}, \verb{\%tm}, \verb{\%tq}, \verb{\%th}, \verb{\%ty} \tab \code{Date}, the first day of the period \cr
-   Datetimes: SAS datetime formats, Stata \verb{\%tc}/\verb{\%tC}, SPSS \code{DATETIME} \tab \code{Datetime} in UTC \cr
-   Times of day: SAS time formats, SPSS \code{TIME} \tab \code{Time} \cr
-   SPSS \code{DTIME} \tab \code{Duration} \cr
+   Stata \code{float} \tab \code{Float32} \cr
+   Other numbers \tab \code{Float64} \cr
+   Strings \tab \code{String} \cr
+   Dates \tab \code{Date} \cr
+   Stata weeks, months, quarters, half-years and years \tab \code{Date} of the first day \cr
+   Datetimes \tab \code{Datetime} in UTC \cr
+   Times of day \tab \code{Time} \cr
+   SPSS durations (\code{DTIME}) \tab \code{Duration} \cr
 }
 
 
-Datetimes are stored as clock times without a time zone. They are returned
-in UTC, like \pkg{haven}, so the clock time stays the same whatever R's time
-zone is. Their unit is microseconds. A Stata \verb{\%tc} column is a datetime even
-when its display format shows only the time of day. Stata's \verb{\%tC} datetimes
-count leap seconds, which are left out, as Stata's \code{cofC()} does.
+Times are in microseconds. Those that Polars has no value for, such as a time
+of day of more than 24 hours, are null, with a warning.
 
-A \code{Time} can only be from 0 to 24 hours. Others, which SAS and SPSS files can
-have, become null, with a warning.
-
-In Stata files older than format 113, \code{long} -2147483648 is a valid value,
-not a missing one. R uses that number for \code{NA_integer_}, so these columns
-are \code{Int64}, which keeps the value when converted to R.
-}
-
-\subsection{Missing values}{
-
-Numeric missing values become null: system missing values, and the
-special missing values \code{.a} to \code{.z} in Stata and \code{.A} to \code{.Z} and \code{._} in
-SAS.
-
-SPSS user-defined missing values (discrete values and ranges, for numbers
-and strings) also become null by default. Set \code{user_na = TRUE} to keep them
-as values, like \code{haven::read_sav(user_na = TRUE)}; with \code{value_labels = TRUE}, a kept missing value that has a label becomes its label.
-
-Set \code{missing_codes} to also learn which missing value each null was. Each
-column it names gets a \code{String} column \verb{<name>_missing} right after it,
-holding the code of each special or user-defined missing value: \code{".a"} in
-Stata, \code{".A"} in SAS, and the value itself in SPSS (e.g. \code{"-99"}). It is
-null where the value isn't missing or is a system missing value. This is
-what \pkg{haven} keeps in tagged \code{NA}s (Stata, SAS) and with \code{user_na = TRUE} (SPSS). \code{\link[ferry:read_metadata]{ferry::read_metadata()}} lists each variable's missing
-values and the labels of their codes (\code{missing_labels} for Stata and SAS,
-\code{value_labels} for SPSS).
-
-These formats have no missing value for strings and store an empty string
-instead, so empty strings are read as null by default. Set
-\code{empty_string_as_null = FALSE} to keep them as \code{""}, like \pkg{haven} does.
-Strings of spaces are data and are always kept.
+Polars columns can't have the label of their variable. For labels, display
+formats and other metadata, use \code{\link[=read_metadata]{read_metadata()}}.
 }
 
 \subsection{Value labels}{
 
-With \code{value_labels = TRUE}, a column that has value labels becomes a
-\code{String} column. Labelled values are replaced by their labels, and values
-without a label are written out as text (\code{2} becomes \code{"2"}), like
-\code{\link[haven:as_factor]{haven::as_factor()}}.
+By default, labelled values are replaced by their labels, which makes the
+column a \code{String} column. Values without a label become text: \code{2} becomes
+\code{"2"}. Use \code{value_labels = FALSE} to get the stored values instead.
 
 Numbers and dates of which only missing values have labels, such as \code{-99} for
-"refused", keep their type, as these values are read as null. With \code{user_na = TRUE}, the user-defined ones of SPSS are kept, so such a column becomes a
-\code{String} column, too.
+"refused", keep their type, as these values are read as null. With
+\code{user_na = TRUE}, the user-defined ones of SPSS are kept, so such a column
+becomes a \code{String} column, too.
 
-SAS keeps value labels in a separate format catalog (\code{.sas7bcat}). Pass it
-as \code{catalog_file} to label SAS columns: a column is labelled when the
-catalog has a format of the same name as the column's display format, as in
-\code{\link[haven:read_sas]{haven::read_sas()}}. Without a catalog, SAS columns keep their codes.
+SAS stores value labels in a separate file, a format catalog. To use them,
+pass its path as \code{catalog_file}.
 }
 
-\subsection{Text encoding}{
+\subsection{Missing values}{
 
-Text is returned as UTF-8. SAS and SPSS files, and Stata files from Stata 14
-on (format 118 and later), record their encoding. Older Stata files don't:
-they hold text in the code page of the system that wrote them, read as
-Windows-1252 (Latin-1, the code page of Western Windows systems) as in
-\pkg{haven}, ReadStat and pandas. For a file written elsewhere, e.g. on a
-Chinese or Japanese system, set \code{encoding} to its code page (\code{"GBK"},
-\code{"Big5"}, \code{"Shift_JIS"}, ...). Some programs write UTF-8 into old formats
-(e.g. \code{haven::write_dta(version = 13)}): if accented letters come out as
-pairs of odd characters, use \code{encoding = "UTF-8"}. Bytes that aren't valid
-in the encoding become the replacement character (U+FFFD), with a warning.
+All missing values are read as null, including the special ones of Stata
+(\code{.a} to \code{.z}) and SAS (\code{.A} to \code{.Z}, \code{._}) and the user-defined ones of SPSS.
+There are two ways to tell them apart:
+\itemize{
+\item \code{missing_codes = TRUE} adds a column \verb{<name>_missing} after each column that
+can have such values. It has their codes, such as \code{".a"}, or \code{"-99"} in
+SPSS.
+\item \code{user_na = TRUE} keeps the user-defined missing values of SPSS as values.
 }
 
-\subsection{Deleted SAS rows}{
-
-Rows that SAS marked as deleted are dropped, as SAS itself (and
-\pkg{haven}) does.
+Empty strings are also read as null, as the files have no other missing value
+for strings, unless they have a value label. Use
+\code{empty_string_as_null = FALSE} to keep them.
 }
 
-\subsection{Warnings and errors}{
+\subsection{Problems with a file}{
 
-Where a file is damaged or can't be read exactly, what can be read is
-returned, with one warning per kind of problem. The warnings and errors are
-those of \pkg{ferry}: all warnings have the class \code{ferry_warning}, and one
-naming the problem, such as \code{ferry_warning_invalid_text}; errors about a file
-have the class \code{ferry_error}. The article
-\href{https://ferry.yousa-mirage.com/articles/details.html}{Details and edge cases}
-of \pkg{ferry} lists them. Reading into Polars has one more:
-\code{ferry_warning_times_out_of_range}, for times that Polars has no value for.
+If a file is damaged or has invalid text, you get what can be read, with a
+warning of class \code{ferry_warning}, or an error of class \code{ferry_error}. The
+article \href{https://ferry.yousa-mirage.com/articles/details.html}{Details and edge cases} of \pkg{ferry}
+lists the warnings, and explains how rarer kinds of data are read.
+}
+}
+\examples{
+path <- system.file("examples", "iris.sav", package = "haven")
+if (nzchar(path)) {
+  read_data_polars(path)
+
+  read_sav_polars(
+    path,
+    col_select = c("Species", "Petal.Width"),
+    value_labels = FALSE,
+    n_max = 3
+  )
 }
 }

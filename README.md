@@ -21,10 +21,13 @@ MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.or
 </div>
 
 `polarsreadstat` reads SAS, Stata and SPSS data files into
-[Polars](https://github.com/pola-rs/r-polars) DataFrames, like
-[`haven`](https://haven.tidyverse.org) reads them into tibbles. The
-files are read by [`ferry`](https://ferry.yousa-mirage.com/), the
-package to use if you want tibbles.
+[Polars](https://github.com/pola-rs/r-polars) DataFrames, typically
+**more than 10 times faster** than
+[`haven`](https://haven.tidyverse.org) reads them into tibbles.
+
+The files are read by [`ferry`](https://ferry.yousa-mirage.com/), which
+parses them in Rust, on several threads, and is tested against `haven`
+on over 1,200 data files. If you want tibbles, use `ferry` itself.
 
 ``` r
 library(polarsreadstat)
@@ -54,35 +57,31 @@ read_data_polars(path)
 
 ## Features
 
-- **Formats**: SAS (`.sas7bdat`, transport `.xpt` v5/v8), Stata (`.dta`
-  formats 102 to 119) and SPSS (`.sav`, compressed `.zsav`, portable
-  `.por`).
-- **Reading only what you need**: a subset of columns (`col_select`) or
-  a range of rows (`skip`, `n_max`).
-- **Proper types**: dates, datetimes and times become Polars `Date`,
-  `Datetime` (UTC) and `Time`, including Stata’s weekly to yearly
-  periods and SPSS durations; Stata `byte`/`int`/`long` keep their
-  integer widths.
-- **Value labels** become text (`value_labels = TRUE`, the default) or
-  keep their codes. Numbers of which only missing values have labels
-  stay numbers. SAS value labels are read from a format catalog
-  (`catalog_file`).
-- **Missing values**: system and extended missing values (`.a`–`.z`) are
-  null; SPSS user-defined missing values are null or kept (`user_na`). A
-  column of codes tells which missing value each null was
-  (`missing_codes`).
-- **Text encodings**: SAS and SPSS files declare theirs; old Stata files
-  (before Stata 14) can be read in any code page (`encoding`).
-- **Metadata** without reading the data: variable labels, display
-  formats, value labels, user-defined missing values, SPSS measures
-  (`read_metadata()`).
+- **Accurate**: reads the same values as `haven`, apart from a few
+  [deliberate differences](#differences-from-haven).
+- **Extremely fast**: typically [20 to 60 times faster](#benchmark) than
+  `haven`.
+- **Various formats**: SAS (`.sas7bdat`, transport `.xpt` v5/v8), Stata
+  (`.dta` formats 102 to 119) and SPSS (`.sav`, compressed `.zsav`,
+  portable `.por`).
+- **Partial reading**: read only the columns and rows you need.
+- **Proper types**: dates, datetimes, times and durations come as the
+  right Polars types.
+- **Value labels** become text, or keep their codes. SAS format catalogs
+  are supported.
+- **Missing values** of every kind are handled properly, and their
+  original values can be kept.
+- **Metadata** can be read without the data: labels, display formats,
+  missing values and more.
 
 ## Installation
 
-`polarsreadstat` is distributed through
-[R-universe](https://yousa-mirage.r-universe.dev) and
-[R-multiverse](https://community.r-multiverse.org), like `polars`.
-R-universe and R-multiverse have binaries for Windows, macOS and Ubuntu.
+### Install from R-universe or R-multiverse
+
+Install `polarsreadstat` from
+[R-universe](https://yousa-mirage.r-universe.dev) or
+[R-multiverse](https://community.r-multiverse.org), which have binaries
+of it, `ferry` and `polars` for Windows, macOS and Ubuntu:
 
 ``` r
 install.packages(
@@ -94,26 +93,35 @@ install.packages(
 )
 ```
 
-You can also install from source with [pak](https://pak.r-lib.org/):
+### Install from source
+
+Install the development version from GitHub with
+[pak](https://pak.r-lib.org/), which needs to know where `ferry` and
+`polars` are:
 
 ``` r
-pak::pak("Yousa-Mirage/polarsreadstat")
+pak::repo_add(
+  yousa_mirage = "https://yousa-mirage.r-universe.dev",
+  multiverse = "https://community.r-multiverse.org"
+)
+pak::pak("Yousa-Mirage/PolarsReadStat")
 ```
 
-`polarsreadstat` itself has no compiled code, but
-[`ferry`](https://ferry.yousa-mirage.com/) and `polars`, which it needs,
-are written in Rust: installing them from source requires a Rust
-toolchain.
+`polarsreadstat` has no compiled code, but `ferry` and `polars` are
+written in Rust: where there are no binaries of them, they need the
+[Rust toolchain](https://rustup.rs).
 
 ## Usage
 
-`read_data_polars()` picks the reader from the file extension;
-`read_dta_polars()`, `read_sas_polars()`, `read_xpt_polars()`,
-`read_sav_polars()` and `read_por_polars()` read one format whatever the
-extension. `read_stata_polars()` is the same as `read_dta_polars()`, and
-`read_spss_polars()` reads `.sav`, `.zsav` and `.por` files. All names
-end in `_polars`, so you can load `haven` or `ferry` too without
-conflicts.
+`read_data_polars()` picks the reader from the file extension
+automatically; `read_dta_polars()`, `read_sas_polars()`,
+`read_xpt_polars()`, `read_sav_polars()` and `read_por_polars()` read
+one format whatever the extension. As in `haven`, `read_stata_polars()`
+is `read_dta_polars()`, and `read_spss_polars()` reads `.sav`, `.zsav`
+and `.por` files automatically.
+
+As their names end in `_polars`, you can load `haven` or `ferry` as well
+without conflicts.
 
 ``` r
 read_spss_polars(path)
@@ -161,7 +169,7 @@ read_sav_polars(
 #> └─────────┴─────────────┘
 ```
 
-The result is a Polars DataFrame, so the whole Polars API applies:
+The result is a Polars DataFrame, with all its methods:
 
 ``` r
 read_data_polars(path)$group_by(
@@ -182,8 +190,8 @@ read_data_polars(path)$group_by(
 #> └────────────┴─────────────┘
 ```
 
-[`tidypolars`](https://tidypolars.etiennebacher.com) provides a
-dplyr-like interface to Polars and it works with `polarsreadstat`:
+You can also use it with `dplyr` verbs, through
+[`tidypolars`](https://tidypolars.etiennebacher.com):
 
 ``` r
 library(dplyr)
@@ -203,8 +211,6 @@ read_data_polars(path) |>
 #> │ virginica  ┆ 2.026            │
 #> └────────────┴──────────────────┘
 ```
-
-Use `as.data.frame()` (or `tibble::as_tibble()`) to get an R data frame.
 
 ### Read Metadata
 
@@ -259,7 +265,7 @@ as values with `user_na = TRUE`.
 read_sav_polars("survey.sav", user_na = TRUE)
 ```
 
-Or keep them null and add a column `<name>_missing` with the code of
+Or read them as null and add a column `<name>_missing` with the code of
 each missing value: the value itself in SPSS, `".a"` to `".z"` for
 Stata’s special missing values and `".A"` to `".Z"` or `"._"` for SAS’s.
 
@@ -276,20 +282,12 @@ with `encoding`.
 read_dta_polars("old_chinese.dta", encoding = "GBK")
 ```
 
-### Why there are no `scan_*()` functions
+### Lazy queries
 
-The Python package
-[polars_readstat](https://github.com/jrothbaum/polars_readstat) has lazy
-`scan_*()` functions. They are built on Python Polars’ IO plugins. But
-`r-polars` has no such interface because Polars’ IO plugins rely on
-Python callbacks, so one is unlikely to come (see
-[r-polars#1402](https://github.com/pola-rs/r-polars/issues/1402)).
-
-Without it, a `scan_*()` function in `polarsreadstat` could only read
-the whole file and wrap it in a LazyFrame, which would look lazy while
-giving none of the savings. Instead, the readers take the pushdown as
-arguments: choose the columns with `col_select` and the rows with `skip`
-and `n_max`, then call `$lazy()` on the result if you want a lazy query:
+There are no `scan_*()` functions, as r-polars has no interface for them
+yet ([r-polars#1402](https://github.com/pola-rs/r-polars/issues/1402)):
+they would have to read the whole file first. Choose the columns and
+rows in the reader instead, and call `$lazy()` on the result:
 
 ``` r
 lf <- read_dta_polars("data.dta", col_select = c("id", "income"))$lazy()
@@ -298,30 +296,27 @@ lf$filter(pl$col("income") > 0)$collect()
 
 ## Differences from `haven`
 
-`polarsreadstat` aims to read the same data as `haven`, and the tests
-confirm this. The test files are 572 SAS, Stata and SPSS files, from
-[polars_readstat](https://github.com/jrothbaum/polars_readstat/tree/master/crates/polars_readstat_rs/tests),
-written by many programs and versions, from Stata 104 to 119 and from
-32-bit SAS to compressed SPSS files.
-
-After converting both into R data frames, 563 files read the identical
-values column by column as `haven`. The other 9 differ only in the ways
-listed below, and their tests check that the rest of the file still
-matches. And the metadata of all files is the same too.
-
-Where `polarsreadstat` and `haven` differ, it is on purpose:
+`polarsreadstat` reads the same values as `haven`. These differences are
+on purpose:
 
 |  | `haven` | `polarsreadstat` |
 |----|----|----|
 | Result | tibble | Polars DataFrame |
-| Labelled values | `labelled` vectors (codes + labels) | labels as text, or codes |
+| Stata integers | double | `Int8`, `Int16` or `Int32` |
+| Labelled values | `labelled` vectors (codes + labels) | labels as text, or codes (`value_labels = FALSE`) |
+| Special missing values | tagged `NA`s | null, and a column of codes with `missing_codes` |
+| Variable labels and display formats | attributes of the columns | in `read_metadata()` |
 | Stata `%tw`, `%tm`, `%tq`, `%th`, `%ty` | period counts | dates (start of the period) |
-| SAS `MONNAME` formats | day counts | dates |
-| Stata formats 102 and 103 | error | read |
-| Stata `%tC` | off by the leap seconds | clock time |
-| SAS files with no variables | error | empty DataFrame |
+| Stata `%tC` datetimes | off by the leap seconds they count | the clock time |
+| SPSS `DTIME` durations | `hms` | `Duration` |
 | Times of day over 24 hours | kept | null, with a warning |
-| Empty strings | `""` | null (`empty_string_as_null = FALSE` keeps `""`) |
+| Empty strings | `""` | null, or their value label (`empty_string_as_null = FALSE` keeps `""`) |
+
+The other differences, in rarer kinds of data and damaged files, are
+[those of
+`ferry`](https://ferry.yousa-mirage.com/#differences-from-haven). See
+also its article [Details and edge
+cases](https://ferry.yousa-mirage.com/articles/details.html).
 
 ## Benchmark
 
@@ -349,25 +344,18 @@ version 4.6.2 (2026-10-29), `polarsreadstat` 0.3.0, `ferry` 0.1.1,
 | wide.sas7bdat | 313 | 20,000 × 2,000 | 2.06 | 0.07 | 29× |
 | wide.sav | 333 | 20,000 × 2,000 | 2.14 | 0.10 | 21× |
 
-`polarsreadstat` is 17 to 86 times faster than `haven` at reading a file
-into a DataFrame, and 6 to 67 times faster at reading 3 of its columns.
-If you want an R data frame, read the file with
-[`ferry`](https://ferry.yousa-mirage.com/): that is faster than
-converting a Polars DataFrame.
+`polarsreadstat` is 17 to 86 times faster than `haven` at reading a
+whole file, and 6 to 67 times faster at reading 3 of its columns.
 
 `randhrs1992_2022v1` is a real survey with thousands of labelled
-variables; the other files were written by `haven`. `mixed` is typical
-survey data (numbers, integer codes, short strings, a date, a labelled
-column); `wide` has 2,000 columns; `strings` has 3 long text columns;
-`clinical` is like laboratory data of clinical trials, with short text
-in wide columns. See [`bench/`](bench/) for how they were made and
-timed.
+variables; the other files were written by `haven`. See
+[`bench/`](https://github.com/Yousa-Mirage/PolarsReadStat/tree/main/bench)
+for what is in them and how they were timed.
 
-A file with many labelled columns takes more memory than in R, as Polars
-needs 16 bytes for each text value and R 8: up to 12 GB for
-`randhrs1992_2022v1`, where `haven` needs 7 GB. If that is too much,
-select the columns you need with `col_select`, or use
-`value_labels = FALSE`.
+Text takes more memory in Polars than in R, 16 bytes for each value
+instead of 8: reading `randhrs1992_2022v1` takes up to 12 GB, and 7 GB
+with `haven`. If that is too much, select the columns you need with
+`col_select`, or use `value_labels = FALSE`.
 
 ## Acknowledgements
 
