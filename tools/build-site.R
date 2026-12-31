@@ -1,8 +1,9 @@
 Sys.setenv(NOT_CRAN = "true")
 
-# ferry and polars live on r-multiverse. devtools::build_readme() resolves dependencies
-# with pak, which ignores DESCRIPTION's Additional_repositories, so add them
-# to `repos` explicitly (no-op if the user's profile already has them).
+# ferry lives on R-universe and polars on R-multiverse. devtools::build_readme()
+# resolves dependencies with pak, which ignores DESCRIPTION's
+# Additional_repositories, so add them to `repos` explicitly (no-op if the
+# user's profile already has them).
 local({
   extra <- read.dcf("DESCRIPTION", fields = "Additional_repositories")[[1]]
   extra <- if (is.na(extra)) character() else trimws(strsplit(extra, ",")[[1]])

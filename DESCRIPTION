@@ -31,7 +31,8 @@ Suggests:
     tidypolars,
     vctrs,
     withr
-Additional_repositories: https://community.r-multiverse.org
+Additional_repositories: https://yousa-mirage.r-universe.dev,
+    https://community.r-multiverse.org
 Config/testthat/edition: 3
 Config/testthat/parallel: true
 Language: en-US

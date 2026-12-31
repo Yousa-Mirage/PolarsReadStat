@@ -39,8 +39,10 @@ jobs:
         with:
           r-version: ${{ matrix.config.r }}
           use-public-rspm: true
-          # ferry and polars are on R-multiverse, not CRAN.
-          extra-repositories: https://community.r-multiverse.org
+          # ferry is on R-universe and polars on R-multiverse, not on CRAN.
+          extra-repositories: |
+            https://yousa-mirage.r-universe.dev
+            https://community.r-multiverse.org
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
