@@ -21,7 +21,7 @@
       Error in `read_data_polars()`:
       ! Can't tell the format of 'data.bin' from its extension.
       i Known extensions: "sas7bdat", "xpt", "xpt5", "xpt8", "dta", "sav", "zsav", and "por".
-      i Set `format`, or use `read_dta()`, `read_sas()`, `read_xpt()`, `read_sav()`, or `read_por()`.
+      i Set `format` to "sas", "xpt", "stata", "spss", or "por".
     Code
       read_data_polars("data.dta", format = "stat")
     Condition
