@@ -175,6 +175,10 @@ With \code{value_labels = TRUE}, a column that has value labels becomes a
 without a label are written out as text (\code{2} becomes \code{"2"}), like
 \code{\link[haven:as_factor]{haven::as_factor()}}.
 
+Numbers and dates of which only missing values have labels, such as \code{-99} for
+"refused", keep their type, as these values are read as null. With \code{user_na = TRUE}, the user-defined ones of SPSS are kept, so such a column becomes a
+\code{String} column, too.
+
 SAS keeps value labels in a separate format catalog (\code{.sas7bcat}). Pass it
 as \code{catalog_file} to label SAS columns: a column is labelled when the
 catalog has a format of the same name as the column's display format, as in

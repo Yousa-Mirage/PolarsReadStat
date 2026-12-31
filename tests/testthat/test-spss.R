@@ -129,3 +129,33 @@ test_that("a GBK character cut off at the end of an SPSS string is dropped like 
     read_haven(path)
   )
 })
+
+test_that("SPSS columns stay numbers if only user-defined missing values have labels", {
+  path <- withr::local_tempfile(fileext = ".sav")
+  income <- haven::labelled_spss(
+    c(52000, 61000.5, -99, NA),
+    c(refused = -99),
+    na_values = -99
+  )
+  haven::write_sav(data.frame(income = income), path)
+
+  expect_equal(
+    read_ours(path, value_labels = TRUE),
+    data.frame(income = c(52000, 61000.5, NA, NA))
+  )
+})
+
+test_that("SPSS columns with labels of only missing values become text with user_na = TRUE, like haven", {
+  path <- withr::local_tempfile(fileext = ".sav")
+  income <- haven::labelled_spss(
+    c(52000, 61000.5, -99, NA),
+    c(refused = -99),
+    na_values = -99
+  )
+  haven::write_sav(data.frame(income = income), path)
+
+  expect_equal(
+    read_ours(path, value_labels = TRUE, user_na = TRUE),
+    read_haven(path, value_labels = TRUE, user_na = TRUE)
+  )
+})

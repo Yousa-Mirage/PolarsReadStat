@@ -30,9 +30,13 @@ Breaking changes:
   `unsupported_encoding`. Errors about a file have the class `ferry_error`.
 - Datetimes are always in microseconds; those of Stata and SPSS files were in
   milliseconds.
+- Numeric and date columns in which only missing values have labels, such as
+  `-99` for "refused", keep their type instead of becoming `String` columns.
 
 Improvements:
 
+- Files with many thousands of columns are read much faster and with less
+  memory.
 - Errors say what is wrong with a file or an argument, and suggest what to do.
 - Times that Polars has no value for, such as times of day over 24 hours, are
   null with a warning; there was none.

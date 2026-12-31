@@ -198,19 +198,31 @@ test_that("value labels of old Stata files are applied like haven::as_factor()",
 })
 
 test_that("labels of Stata special missing values don't apply: the values are null (haven labels them)", {
+  path <- withr::local_tempfile(fileext = ".dta")
+  x <- c(1, 2, haven::tagged_na("a"))
+  labels <- c(yes = 1, refused = haven::tagged_na("a"))
+  haven::write_dta(data.frame(x = haven::labelled(x, labels)), path)
+
+  expect_equal(
+    read_haven(path, value_labels = TRUE),
+    data.frame(x = c("yes", "2", "refused"))
+  )
+  expect_equal(
+    read_ours(path, value_labels = TRUE),
+    data.frame(x = c("yes", "2", NA))
+  )
+})
+
+test_that("Stata columns stay numbers if only special missing values have labels (haven labels them)", {
   path <- fixture("stata", "missing_test.dta")
-  expected <- read_haven(path, value_labels = TRUE)
 
   expect_not_equal(
     read_ours(path, value_labels = TRUE),
-    expected
+    read_haven(path, value_labels = TRUE)
   )
-
-  expected$var1[expected$var1 %in% "missing"] <- NA
-
   expect_equal(
     read_ours(path, value_labels = TRUE),
-    expected
+    read_haven(path)
   )
 })
 
