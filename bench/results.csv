@@ -1,67 +1,113 @@
-"dataset","format","rows","columns","size_mb","task","reader","seconds"
-"mixed","dta",2000000,18,179,"full","haven",2.82
-"mixed","dta",2000000,18,179,"full","polarsreadstat",0.0807
-"mixed","dta",2000000,18,179,"full","polarsreadstat + as.data.frame()",1.94
-"mixed","dta",2000000,18,179,"3 columns","haven",0.273
-"mixed","dta",2000000,18,179,"3 columns","polarsreadstat",0.00867
-"mixed","dta",2000000,18,179,"1 thread","polarsreadstat",0.339
-"mixed","sas7bdat",2000000,18,260,"full","haven",2.69
-"mixed","sas7bdat",2000000,18,260,"full","polarsreadstat",0.0438
-"mixed","sas7bdat",2000000,18,260,"full","polarsreadstat + as.data.frame()",1.45
-"mixed","sas7bdat",2000000,18,260,"3 columns","haven",0.261
-"mixed","sas7bdat",2000000,18,260,"3 columns","polarsreadstat",0.0103
-"mixed","sas7bdat",2000000,18,260,"1 thread","polarsreadstat",0.181
-"mixed","sav",2000000,18,287,"full","haven",2.86
-"mixed","sav",2000000,18,287,"full","polarsreadstat",0.108
-"mixed","sav",2000000,18,287,"full","polarsreadstat + as.data.frame()",1.93
-"mixed","sav",2000000,18,287,"3 columns","haven",0.336
-"mixed","sav",2000000,18,287,"3 columns","polarsreadstat",0.082
-"mixed","sav",2000000,18,287,"1 thread","polarsreadstat",0.426
-"mixed","xpt",2000000,18,257,"full","haven",3.34
-"mixed","xpt",2000000,18,257,"full","polarsreadstat",0.0654
-"mixed","xpt",2000000,18,257,"full","polarsreadstat + as.data.frame()",1.42
-"mixed","xpt",2000000,18,257,"3 columns","haven",0.707
-"mixed","xpt",2000000,18,257,"3 columns","polarsreadstat",0.0284
-"mixed","xpt",2000000,18,257,"1 thread","polarsreadstat",0.227
-"mixed","zsav",2000000,18,169,"full","haven",3.11
-"mixed","zsav",2000000,18,169,"full","polarsreadstat",0.191
-"mixed","zsav",2000000,18,169,"full","polarsreadstat + as.data.frame()",2.05
-"mixed","zsav",2000000,18,169,"3 columns","haven",0.673
-"mixed","zsav",2000000,18,169,"3 columns","polarsreadstat",0.198
-"mixed","zsav",2000000,18,169,"1 thread","polarsreadstat",0.902
-"strings","dta",1000000,4,549,"full","haven",1.46
-"strings","dta",1000000,4,549,"full","polarsreadstat",0.111
-"strings","dta",1000000,4,549,"full","polarsreadstat + as.data.frame()",1.3
-"strings","dta",1000000,4,549,"3 columns","haven",0.976
-"strings","dta",1000000,4,549,"3 columns","polarsreadstat",0.0813
-"strings","dta",1000000,4,549,"1 thread","polarsreadstat",0.454
-"strings","sas7bdat",1000000,4,558,"full","haven",1.43
-"strings","sas7bdat",1000000,4,558,"full","polarsreadstat",0.0576
-"strings","sas7bdat",1000000,4,558,"full","polarsreadstat + as.data.frame()",1.17
-"strings","sas7bdat",1000000,4,558,"3 columns","haven",1.01
-"strings","sas7bdat",1000000,4,558,"3 columns","polarsreadstat",0.0672
-"strings","sas7bdat",1000000,4,558,"1 thread","polarsreadstat",0.415
-"strings","sav",1000000,4,538,"full","haven",2.89
-"strings","sav",1000000,4,538,"full","polarsreadstat",0.17
-"strings","sav",1000000,4,538,"full","polarsreadstat + as.data.frame()",1.43
-"strings","sav",1000000,4,538,"3 columns","haven",1.98
-"strings","sav",1000000,4,538,"3 columns","polarsreadstat",0.148
-"strings","sav",1000000,4,538,"1 thread","polarsreadstat",0.721
-"wide","dta",20000,2000,297,"full","haven",2.1
-"wide","dta",20000,2000,297,"full","polarsreadstat",0.123
-"wide","dta",20000,2000,297,"full","polarsreadstat + as.data.frame()",0.878
-"wide","dta",20000,2000,297,"3 columns","haven",0.154
-"wide","dta",20000,2000,297,"3 columns","polarsreadstat",0.0172
-"wide","dta",20000,2000,297,"1 thread","polarsreadstat",0.436
-"wide","sas7bdat",20000,2000,313,"full","haven",2.23
-"wide","sas7bdat",20000,2000,313,"full","polarsreadstat",0.077
-"wide","sas7bdat",20000,2000,313,"full","polarsreadstat + as.data.frame()",0.573
-"wide","sas7bdat",20000,2000,313,"3 columns","haven",0.135
-"wide","sas7bdat",20000,2000,313,"3 columns","polarsreadstat",0.011
-"wide","sas7bdat",20000,2000,313,"1 thread","polarsreadstat",0.222
-"wide","sav",20000,2000,333,"full","haven",2.41
-"wide","sav",20000,2000,333,"full","polarsreadstat",0.208
-"wide","sav",20000,2000,333,"full","polarsreadstat + as.data.frame()",0.921
-"wide","sav",20000,2000,333,"3 columns","haven",0.34
-"wide","sav",20000,2000,333,"3 columns","polarsreadstat",0.063
-"wide","sav",20000,2000,333,"1 thread","polarsreadstat",0.457
+"dataset","format","rows","columns","size_mb","task","reader","seconds","memory_mb"
+"clinical","sas7bdat",600000,10,452,"first read","haven",1.29,159
+"clinical","sas7bdat",600000,10,452,"first read","polarsreadstat",0.0522,230
+"clinical","sas7bdat",600000,10,452,"full","haven",1.31,NA
+"clinical","sas7bdat",600000,10,452,"full","polarsreadstat",0.022,NA
+"clinical","sas7bdat",600000,10,452,"3 columns","haven",0.505,NA
+"clinical","sas7bdat",600000,10,452,"3 columns","polarsreadstat",0.0164,NA
+"clinical","sas7bdat",600000,10,452,"1 thread","polarsreadstat",0.0816,NA
+"clinical","xpt",600000,10,446,"first read","haven",1.45,254
+"clinical","xpt",600000,10,446,"first read","polarsreadstat",0.033,228
+"clinical","xpt",600000,10,446,"full","haven",1.45,NA
+"clinical","xpt",600000,10,446,"full","polarsreadstat",0.02,NA
+"clinical","xpt",600000,10,446,"3 columns","haven",0.797,NA
+"clinical","xpt",600000,10,446,"3 columns","polarsreadstat",0.0146,NA
+"clinical","xpt",600000,10,446,"1 thread","polarsreadstat",0.0767,NA
+"clinical-binary","sas7bdat",600000,10,61,"first read","haven",1.26,159
+"clinical-binary","sas7bdat",600000,10,61,"first read","polarsreadstat",0.0312,230
+"clinical-binary","sas7bdat",600000,10,61,"full","haven",1.28,NA
+"clinical-binary","sas7bdat",600000,10,61,"full","polarsreadstat",0.0214,NA
+"clinical-binary","sas7bdat",600000,10,61,"3 columns","haven",0.492,NA
+"clinical-binary","sas7bdat",600000,10,61,"3 columns","polarsreadstat",0.0163,NA
+"clinical-binary","sas7bdat",600000,10,61,"1 thread","polarsreadstat",0.108,NA
+"clinical-char","sas7bdat",600000,10,57,"first read","haven",1.28,159
+"clinical-char","sas7bdat",600000,10,57,"first read","polarsreadstat",0.0296,231
+"clinical-char","sas7bdat",600000,10,57,"full","haven",1.26,NA
+"clinical-char","sas7bdat",600000,10,57,"full","polarsreadstat",0.0205,NA
+"clinical-char","sas7bdat",600000,10,57,"3 columns","haven",0.474,NA
+"clinical-char","sas7bdat",600000,10,57,"3 columns","polarsreadstat",0.0155,NA
+"clinical-char","sas7bdat",600000,10,57,"1 thread","polarsreadstat",0.099,NA
+"mixed","dta",2000000,18,179,"first read","haven",2.76,387
+"mixed","dta",2000000,18,179,"first read","polarsreadstat",0.0428,417
+"mixed","dta",2000000,18,179,"full","haven",2.65,NA
+"mixed","dta",2000000,18,179,"full","polarsreadstat",0.0272,NA
+"mixed","dta",2000000,18,179,"3 columns","haven",0.272,NA
+"mixed","dta",2000000,18,179,"3 columns","polarsreadstat",0.00744,NA
+"mixed","dta",2000000,18,179,"1 thread","polarsreadstat",0.117,NA
+"mixed","sas7bdat",2000000,18,260,"first read","haven",2.7,387
+"mixed","sas7bdat",2000000,18,260,"first read","polarsreadstat",0.0621,464
+"mixed","sas7bdat",2000000,18,260,"full","haven",2.62,NA
+"mixed","sas7bdat",2000000,18,260,"full","polarsreadstat",0.0263,NA
+"mixed","sas7bdat",2000000,18,260,"3 columns","haven",0.255,NA
+"mixed","sas7bdat",2000000,18,260,"3 columns","polarsreadstat",0.0101,NA
+"mixed","sas7bdat",2000000,18,260,"1 thread","polarsreadstat",0.12,NA
+"mixed","sav",2000000,18,287,"first read","haven",2.86,387
+"mixed","sav",2000000,18,287,"first read","polarsreadstat",0.0737,591
+"mixed","sav",2000000,18,287,"full","haven",2.72,NA
+"mixed","sav",2000000,18,287,"full","polarsreadstat",0.0472,NA
+"mixed","sav",2000000,18,287,"3 columns","haven",0.332,NA
+"mixed","sav",2000000,18,287,"3 columns","polarsreadstat",0.0308,NA
+"mixed","sav",2000000,18,287,"1 thread","polarsreadstat",0.175,NA
+"mixed","xpt",2000000,18,257,"first read","haven",3.37,1146
+"mixed","xpt",2000000,18,257,"first read","polarsreadstat",0.0392,463
+"mixed","xpt",2000000,18,257,"full","haven",3.29,NA
+"mixed","xpt",2000000,18,257,"full","polarsreadstat",0.0308,NA
+"mixed","xpt",2000000,18,257,"3 columns","haven",0.679,NA
+"mixed","xpt",2000000,18,257,"3 columns","polarsreadstat",0.0101,NA
+"mixed","xpt",2000000,18,257,"1 thread","polarsreadstat",0.137,NA
+"mixed","zsav",2000000,18,169,"first read","haven",3.11,392
+"mixed","zsav",2000000,18,169,"first read","polarsreadstat",0.159,639
+"mixed","zsav",2000000,18,169,"full","haven",3.06,NA
+"mixed","zsav",2000000,18,169,"full","polarsreadstat",0.145,NA
+"mixed","zsav",2000000,18,169,"3 columns","haven",0.642,NA
+"mixed","zsav",2000000,18,169,"3 columns","polarsreadstat",0.113,NA
+"mixed","zsav",2000000,18,169,"1 thread","polarsreadstat",0.623,NA
+"randhrs1992_2022v1","sav",45234,19880,1026,"first read","haven",66.4,7378
+"randhrs1992_2022v1","sav",45234,19880,1026,"first read","polarsreadstat",8.45,21218
+"randhrs1992_2022v1","sav",45234,19880,1026,"full","haven",61.2,NA
+"randhrs1992_2022v1","sav",45234,19880,1026,"full","polarsreadstat",9.29,NA
+"randhrs1992_2022v1","sav",45234,19880,1026,"3 columns","haven",9.61,NA
+"randhrs1992_2022v1","sav",45234,19880,1026,"3 columns","polarsreadstat",0.667,NA
+"randhrs1992_2022v1","sav",45234,19880,1026,"1 thread","polarsreadstat",17.9,NA
+"strings","dta",1000000,4,549,"first read","haven",1.34,143
+"strings","dta",1000000,4,549,"first read","polarsreadstat",0.0714,371
+"strings","dta",1000000,4,549,"full","haven",1.34,NA
+"strings","dta",1000000,4,549,"full","polarsreadstat",0.0525,NA
+"strings","dta",1000000,4,549,"3 columns","haven",0.945,NA
+"strings","dta",1000000,4,549,"3 columns","polarsreadstat",0.0376,NA
+"strings","dta",1000000,4,549,"1 thread","polarsreadstat",0.253,NA
+"strings","sas7bdat",1000000,4,558,"first read","haven",1.39,143
+"strings","sas7bdat",1000000,4,558,"first read","polarsreadstat",0.0672,372
+"strings","sas7bdat",1000000,4,558,"full","haven",1.4,NA
+"strings","sas7bdat",1000000,4,558,"full","polarsreadstat",0.0734,NA
+"strings","sas7bdat",1000000,4,558,"3 columns","haven",0.989,NA
+"strings","sas7bdat",1000000,4,558,"3 columns","polarsreadstat",0.0517,NA
+"strings","sas7bdat",1000000,4,558,"1 thread","polarsreadstat",0.254,NA
+"strings","sav",1000000,4,538,"first read","haven",2.64,143
+"strings","sav",1000000,4,538,"first read","polarsreadstat",0.101,464
+"strings","sav",1000000,4,538,"full","haven",2.69,NA
+"strings","sav",1000000,4,538,"full","polarsreadstat",0.0881,NA
+"strings","sav",1000000,4,538,"3 columns","haven",1.92,NA
+"strings","sav",1000000,4,538,"3 columns","polarsreadstat",0.0659,NA
+"strings","sav",1000000,4,538,"1 thread","polarsreadstat",0.313,NA
+"wide","dta",20000,2000,297,"first read","haven",2.09,429
+"wide","dta",20000,2000,297,"first read","polarsreadstat",0.0644,497
+"wide","dta",20000,2000,297,"full","haven",1.98,NA
+"wide","dta",20000,2000,297,"full","polarsreadstat",0.0397,NA
+"wide","dta",20000,2000,297,"3 columns","haven",0.12,NA
+"wide","dta",20000,2000,297,"3 columns","polarsreadstat",0.0112,NA
+"wide","dta",20000,2000,297,"1 thread","polarsreadstat",0.0944,NA
+"wide","sas7bdat",20000,2000,313,"first read","haven",2.06,429
+"wide","sas7bdat",20000,2000,313,"first read","polarsreadstat",0.0751,540
+"wide","sas7bdat",20000,2000,313,"full","haven",1.97,NA
+"wide","sas7bdat",20000,2000,313,"full","polarsreadstat",0.0465,NA
+"wide","sas7bdat",20000,2000,313,"3 columns","haven",0.113,NA
+"wide","sas7bdat",20000,2000,313,"3 columns","polarsreadstat",0.0145,NA
+"wide","sas7bdat",20000,2000,313,"1 thread","polarsreadstat",0.112,NA
+"wide","sav",20000,2000,333,"first read","haven",2.14,428
+"wide","sav",20000,2000,333,"first read","polarsreadstat",0.109,595
+"wide","sav",20000,2000,333,"full","haven",2.04,NA
+"wide","sav",20000,2000,333,"full","polarsreadstat",0.0798,NA
+"wide","sav",20000,2000,333,"3 columns","haven",0.332,NA
+"wide","sav",20000,2000,333,"3 columns","polarsreadstat",0.0259,NA
+"wide","sav",20000,2000,333,"1 thread","polarsreadstat",0.142,NA

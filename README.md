@@ -324,33 +324,48 @@ Where `polarsreadstat` and `haven` differ, it is on purpose:
 
 ## Benchmark
 
-Median time in seconds to read whole files written by `haven`, on Apple
-M5, with R version 4.6.2 (2026-10-29), `polarsreadstat` 0.2.0, `polars`
-2.1.0 and `haven` 2.6.0:
+Mean time of 3 runs in seconds to read whole files, as the first read of
+an R session (loading the package isn’t timed), on Apple M5, with R
+version 4.6.2 (2026-10-29), `polarsreadstat` 0.3.0, `ferry` 0.1.0,
+`polars` 2.2.0 and `haven` 2.6.1:
 
-| File | Size (MB) | Rows × columns | haven | polarsreadstat | Speedup | \+ as.data.frame() |
-|:---|---:|---:|---:|---:|---:|---:|
-| mixed.dta | 179 | 2,000,000 × 18 | 2.82 | 0.08 | 35× | 1.94 |
-| mixed.sas7bdat | 260 | 2,000,000 × 18 | 2.69 | 0.04 | 61× | 1.45 |
-| mixed.sav | 287 | 2,000,000 × 18 | 2.86 | 0.11 | 26× | 1.93 |
-| mixed.xpt | 257 | 2,000,000 × 18 | 3.34 | 0.07 | 51× | 1.42 |
-| mixed.zsav | 169 | 2,000,000 × 18 | 3.11 | 0.19 | 16× | 2.05 |
-| strings.dta | 549 | 1,000,000 × 4 | 1.46 | 0.11 | 13× | 1.30 |
-| strings.sas7bdat | 558 | 1,000,000 × 4 | 1.43 | 0.06 | 25× | 1.17 |
-| strings.sav | 538 | 1,000,000 × 4 | 2.89 | 0.17 | 17× | 1.43 |
-| wide.dta | 297 | 20,000 × 2,000 | 2.10 | 0.12 | 17× | 0.88 |
-| wide.sas7bdat | 313 | 20,000 × 2,000 | 2.23 | 0.08 | 29× | 0.57 |
-| wide.sav | 333 | 20,000 × 2,000 | 2.41 | 0.21 | 12× | 0.92 |
+| File | Size (MB) | Rows × columns | haven (s) | polarsreadstat (s) | Speedup |
+|:---|---:|---:|---:|---:|---:|
+| randhrs1992_2022v1.sav | 1026 | 45,234 × 19,880 | 66.40 | 8.45 | 8× |
+| clinical.sas7bdat | 452 | 600,000 × 10 | 1.29 | 0.05 | 25× |
+| clinical.xpt | 446 | 600,000 × 10 | 1.45 | 0.03 | 44× |
+| clinical-binary.sas7bdat | 61 | 600,000 × 10 | 1.26 | 0.03 | 40× |
+| clinical-char.sas7bdat | 57 | 600,000 × 10 | 1.28 | 0.03 | 43× |
+| mixed.dta | 179 | 2,000,000 × 18 | 2.76 | 0.04 | 64× |
+| mixed.sas7bdat | 260 | 2,000,000 × 18 | 2.70 | 0.06 | 43× |
+| mixed.sav | 287 | 2,000,000 × 18 | 2.86 | 0.07 | 39× |
+| mixed.xpt | 257 | 2,000,000 × 18 | 3.37 | 0.04 | 86× |
+| mixed.zsav | 169 | 2,000,000 × 18 | 3.11 | 0.16 | 20× |
+| strings.dta | 549 | 1,000,000 × 4 | 1.34 | 0.07 | 19× |
+| strings.sas7bdat | 558 | 1,000,000 × 4 | 1.39 | 0.07 | 21× |
+| strings.sav | 538 | 1,000,000 × 4 | 2.64 | 0.10 | 26× |
+| wide.dta | 297 | 20,000 × 2,000 | 2.09 | 0.06 | 32× |
+| wide.sas7bdat | 313 | 20,000 × 2,000 | 2.06 | 0.08 | 27× |
+| wide.sav | 333 | 20,000 × 2,000 | 2.14 | 0.11 | 20× |
 
-`polarsreadstat` is 12 to 61 times faster than `haven` at reading a file
-into a DataFrame, and 3 to 31 times faster at reading 3 of its columns.
-Converting the DataFrame to an R data frame is done by Polars and
-dominated by creating R strings; numeric data converts almost for free.
+`polarsreadstat` is 8 to 86 times faster than `haven` at reading a file
+into a DataFrame, and 6 to 67 times faster at reading 3 of its columns.
+If you want an R data frame, read the file with
+[`ferry`](https://ferry.yousa-mirage.com/): that is faster than
+converting a Polars DataFrame.
 
-`mixed` is typical survey data (numbers, integer codes, short strings, a
-date, a labelled column); `wide` has 2,000 columns; `strings` has 3 long
-text columns. For more information about the benchmark, see
-[`bench/`](bench/).
+`randhrs1992_2022v1` is a real survey with thousands of labelled
+variables; the other files were written by `haven`. `mixed` is typical
+survey data (numbers, integer codes, short strings, a date, a labelled
+column); `wide` has 2,000 columns; `strings` has 3 long text columns;
+`clinical` is like laboratory data of clinical trials, with short text
+in wide columns. See [`bench/`](bench/) for how they were made and
+timed.
+
+A very wide file with many labelled columns takes a lot of memory, as
+Polars needs 16 bytes for each text value: up to 21 GB for
+`randhrs1992_2022v1`. Select the columns you need with `col_select`, or
+use `value_labels = FALSE`.
 
 ## Acknowledgements
 

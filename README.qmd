@@ -199,9 +199,9 @@ results <- read.csv("bench/results.csv")
 session <- read.csv("bench/session.csv")
 session <- setNames(session$value, session$key)
 
-full <- subset(results, task == "full")
+first <- subset(results, task == "first read")
 wide <- reshape(
-  full[c(
+  first[c(
     "dataset",
     "format",
     "size_mb",
@@ -215,7 +215,9 @@ wide <- reshape(
   direction = "wide"
 )
 names(wide) <- sub("^seconds[.]", "", names(wide))
-speedup <- function(a, b) sprintf("%.0f×", a / b)
+# The real file first.
+is_real <- startsWith(wide$dataset, "randhrs")
+wide <- wide[order(!is_real), ]
 fmt <- function(x) sprintf("%.2f", x)
 table <- data.frame(
   File = paste0(wide$dataset, ".", wide$format),
@@ -225,10 +227,9 @@ table <- data.frame(
     " × ",
     format(wide$columns, big.mark = ",", trim = TRUE)
   ),
-  haven = fmt(wide$haven),
-  polarsreadstat = fmt(wide$polarsreadstat),
-  Speedup = speedup(wide$haven, wide$polarsreadstat),
-  `+ as.data.frame()` = fmt(wide$`polarsreadstat + as.data.frame()`),
+  `haven (s)` = fmt(wide$haven),
+  `polarsreadstat (s)` = fmt(wide$polarsreadstat),
+  Speedup = sprintf("%.0f×", wide$haven / wide$polarsreadstat),
   check.names = FALSE
 )
 
@@ -243,16 +244,18 @@ range_speedup <- range(wide$haven / wide$polarsreadstat)
 range_cols <- range(cols$seconds.haven / cols$seconds.polarsreadstat)
 ```
 
-Median time in seconds to read whole files written by `haven`, on `r session[["cpu"]]`, with `r session[["r"]]`, `polarsreadstat` `r session[["polarsreadstat"]]`, `polars` `r session[["polars"]]` and `haven` `r session[["haven"]]`:
+Mean time of 3 runs in seconds to read whole files, as the first read of an R session (loading the package isn't timed), on `r session[["cpu"]]`, with `r session[["r"]]`, `polarsreadstat` `r session[["polarsreadstat"]]`, `ferry` `r session[["ferry"]]`, `polars` `r session[["polars"]]` and `haven` `r session[["haven"]]`:
 
 ```{r}
 #| echo: false
-knitr::kable(table, align = "lrrrrrr")
+knitr::kable(table, align = "lrrrrr")
 ```
 
-`polarsreadstat` is `r sprintf("%.0f to %.0f", range_speedup[1], range_speedup[2])` times faster than `haven` at reading a file into a DataFrame, and `r sprintf("%.0f to %.0f", range_cols[1], range_cols[2])` times faster at reading 3 of its columns. Converting the DataFrame to an R data frame is done by Polars and dominated by creating R strings; numeric data converts almost for free.
+`polarsreadstat` is `r sprintf("%.0f to %.0f", range_speedup[1], range_speedup[2])` times faster than `haven` at reading a file into a DataFrame, and `r sprintf("%.0f to %.0f", range_cols[1], range_cols[2])` times faster at reading 3 of its columns. If you want an R data frame, read the file with [`ferry`](https://ferry.yousa-mirage.com/): that is faster than converting a Polars DataFrame.
 
-`mixed` is typical survey data (numbers, integer codes, short strings, a date, a labelled column); `wide` has 2,000 columns; `strings` has 3 long text columns. For more information about the benchmark, see [`bench/`](bench/).
+`randhrs1992_2022v1` is a real survey with thousands of labelled variables; the other files were written by `haven`. `mixed` is typical survey data (numbers, integer codes, short strings, a date, a labelled column); `wide` has 2,000 columns; `strings` has 3 long text columns; `clinical` is like laboratory data of clinical trials, with short text in wide columns. See [`bench/`](bench/) for how they were made and timed.
+
+A very wide file with many labelled columns takes a lot of memory, as Polars needs 16 bytes for each text value: up to `r round(subset(first, startsWith(dataset, "randhrs") & reader == "polarsreadstat")$memory_mb / 1024)` GB for `randhrs1992_2022v1`. Select the columns you need with `col_select`, or use `value_labels = FALSE`.
 
 ## Acknowledgements
 

@@ -26,6 +26,7 @@ pak
 parsers
 polars
 pushdown
+randhrs
 readstat
 reimplementation
 sas
